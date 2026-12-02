@@ -49,8 +49,28 @@
 				<form id="run-form" method="dialog">
 					<h3 id="run-title">Run</h3>
 					<div id="run-fields"></div>
+					<fieldset id="run-keep" class="keep-box">
+						<legend>Keep outputs</legend>
+						<p class="muted small">Kept outputs outlive the job, so you can publish them as data once it succeeds. The list follows this draft: publish it again (a new version) after changing its steps.</p>
+						<div id="run-keep-list"></div>
+					</fieldset>
 					<p id="run-error" class="field-problem" role="alert"></p>
 					<menu><button type="button" id="run-cancel">Cancel</button><button type="submit" id="run-start" class="primary">Start</button></menu>
+				</form>
+			</dialog>
+			<dialog id="publish-dialog">
+				<form id="publish-form" method="dialog">
+					<h3 id="publish-title">Publish</h3>
+					<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-data" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
+					<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="1.0.0"></label>
+					<label class="field"><span class="field-title">title *</span><input name="title"></label>
+					<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
+					<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public (in the catalog)</option></select></label>
+					<p class="muted small">Period (optional): public data says when it is; without one, the output's manifest gives it.</p>
+					<label class="field"><span class="field-title">from</span><input name="start" type="date"></label>
+					<label class="field"><span class="field-title">to</span><input name="end" type="date"></label>
+					<p id="publish-error" class="field-problem" role="alert"></p>
+					<menu><button type="button" id="publish-cancel">Cancel</button><button type="submit" id="publish-start" class="primary">Publish</button></menu>
 				</form>
 			</dialog>
 		</div>

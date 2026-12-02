@@ -4,6 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf } from "./editor.js";
 import { renderStep, runProblem } from "./form.js";
+import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js";
 import * as P from "./pipeline.js";
 
 const root = document.getElementById("root");
@@ -11,6 +12,10 @@ const api = new Api(root.dataset.api);
 const POLL_MS = Math.max(2, Number(root.dataset.pollSeconds) || 10) * 1000;
 const STORE = "hydrowf-studio.drafts";
 const ACTIVE = ["accepted", "running"];
+// kept outputs published or deleted from this page, per job id: /ogc keeps listing them under `kept` (the run's
+// record), so a reopened job remembers them while the page is open (a reload forgets: /ogc then answers for itself)
+const handled = new Map();
+const handledOf = (jobId) => handled.get(jobId) ?? handled.set(jobId, { published: new Set(), deleted: new Set() }).get(jobId);
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -55,7 +60,7 @@ function answered() {
 }
 
 /** Show what went wrong. A failure that isn't the API's is a bug: logged, and the user told something did. */
-function failed(err, where = say) {
+function failed(err, where = say, unknown = "look in Jobs before trying again") {
   if (!(err instanceof ApiError)) {
     console.error(err);
     where("something went wrong in the page; reload it, your drafts are kept", "error");
@@ -65,7 +70,7 @@ function failed(err, where = say) {
     $("login").hidden = false;
     $("login-link").href = err.login;
   }
-  where(err.outcome === "unknown" ? `${err.message} — look in Jobs before trying again` : err.message, "error");
+  where(err.outcome === "unknown" ? `${err.message} — ${unknown}` : err.message, "error");
 }
 
 // ---- the editor and the side panel
@@ -224,6 +229,20 @@ async function openRun() {
   const error = $("run-error");
   error.textContent = "";
   fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input)));
+  const keepList = $("run-keep-list");
+  keepList.replaceChildren(...keepChoices(d, state.tools).map((choice) => {
+    const box = document.createElement("input");
+    Object.assign(box, { type: "checkbox", value: choice.ref });
+    const label = document.createElement("label");
+    label.className = "keep";
+    label.append(box, ` ${choice.ref} `);
+    const kind = document.createElement("small");
+    kind.className = "muted";
+    kind.textContent = choice.type;
+    label.append(kind);
+    return label;
+  }));
+  $("run-keep").hidden = !keepList.children.length;
   $("run-title").textContent = `Run ${id}`;
   $("run-form").onsubmit = async (event) => {
     event.preventDefault();
@@ -238,9 +257,11 @@ async function openRun() {
       if (value === "") continue;
       inputs[control.dataset.input] = control.type === "number" ? Number(value) : value;
     }
+    const keep = [...keepList.querySelectorAll("input:checked")].map((box) => box.value);
+    if (keep.length > MAX_KEEP) { error.textContent = `keep at most ${MAX_KEEP} outputs`; return; }
     start.disabled = true;                                    // one run per click
     try {
-      const started = await api.run(id, inputs);
+      const started = await api.run(id, inputs, keep);
       answered();
       $("run-dialog").close();
       say(`started job ${started.jobID}`);
@@ -318,7 +339,7 @@ function closeJob() {
 
 async function showJob(id) {
   stopPolling();
-  state.job = { id, generation, record: null, steps: {}, results: null };
+  state.job = { id, generation, record: null, steps: {}, kept: [], ...handledOf(id), results: null };
   await pollJob(state.job);
 }
 
@@ -327,14 +348,16 @@ async function pollJob(job) {
   try {
     const record = await api.job(job.id);
     if (!current()) return;
-    const steps = (await api.steps(job.id)).steps ?? {};
+    const answer = await api.steps(job.id);
     if (!current()) return;
+    const steps = answer.steps ?? {};
+    const kept = Array.isArray(answer.kept) ? answer.kept : [];
     let results = job.results;
     if (record.status === "successful" && !results) {
       results = await api.results(job.id);
       if (!current()) return;
     }
-    Object.assign(job, { record, steps, results });
+    Object.assign(job, { record, steps, kept, results });
     answered();
   } catch (err) {
     if (!current()) return;
@@ -364,11 +387,17 @@ function jobPanel() {
   }));
   box.append(head);
   if (job.results) box.append(resultList(job.results));
+  if (job.kept.length) box.append(keptList(job));
   const dismiss = document.createElement("button");
   dismiss.className = "danger";
-  dismiss.textContent = ACTIVE.includes(job.record.status) ? "Stop and delete" : "Delete job and outputs";
+  const left = job.kept.filter((ref) => !job.deleted.has(ref) && !job.published.has(ref));   // kept, still nobody's data
+  dismiss.textContent = ACTIVE.includes(job.record.status) ? "Stop and delete" : left.length ? "Delete job" : "Delete job and outputs";
   dismiss.addEventListener("click", async () => {
-    if (!confirm(`Delete job ${job.id} and its outputs?`)) return;
+    const warning = left.length
+      ? `Delete job ${job.id}? Its ${left.length} kept output(s) stay and count against your storage; once the job is ` +
+        "gone they can't be published or deleted from here. Publish or delete them first to keep track of them."
+      : `Delete job ${job.id} and its outputs?`;
+    if (!confirm(warning)) return;
     stopPolling();
     try {
       await api.dismiss(job.id);
@@ -382,6 +411,86 @@ function jobPanel() {
     }
   });
   box.append(dismiss);
+}
+
+/** A job's kept outputs: each can be published as data once the job has succeeded. */
+function keptList(job) {
+  const box = document.createElement("div");
+  box.className = "kept";
+  const title = document.createElement("h4");
+  title.textContent = "Kept outputs";
+  const list = document.createElement("ul");
+  const done = job.record.status === "successful";
+  const why = ACTIVE.includes(job.record.status) ? "once the job has succeeded" : `the job ${job.record.status}: nothing to publish`;
+  list.append(...job.kept.map((ref) => {
+    const item = document.createElement("li");
+    const name = document.createElement("code");
+    name.textContent = ref;
+    const button = document.createElement("button");
+    button.className = "small";
+    button.textContent = "Publish…";
+    const gone = job.deleted.has(ref);
+    const published = job.published.has(ref);
+    button.disabled = !done || gone || published;
+    button.title = gone ? "deleted" : published ? "published: it is your data now" : done ? "Publish it as a data lego of yours" : why;
+    button.addEventListener("click", () => openPublish(job, ref));
+    const remove = document.createElement("button");
+    remove.className = "small danger";
+    remove.textContent = "Delete";
+    remove.disabled = ACTIVE.includes(job.record.status) || gone || published;
+    remove.title = gone ? "deleted" : published ? "published: delete that data instead"
+      : "Delete this kept output (not one published: delete that data instead)";
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Delete the kept output ${ref} of job ${job.id}? It can't be published afterwards.`)) return;
+      const [step, output] = ref.split("/");
+      remove.disabled = true;                                 // one delete per click
+      try {
+        await api.deleteOutput(job.id, step, output);
+        answered();
+        job.deleted.add(ref);
+        say(`deleted ${ref} of job ${job.id}`);
+      } catch (err) {
+        failed(err, say, "it may be gone already; deleting again is safe");
+      } finally {
+        if (state.job === job) jobPanel();
+      }
+    });
+    item.append(name, " ", button, " ", remove);
+    return item;
+  }));
+  box.append(title, list);
+  return box;
+}
+
+function openPublish(job, ref) {
+  const jobId = job.id;
+  const [step, output] = ref.split("/");
+  const form = $("publish-form");
+  form.reset();                                             // nothing carried over from another output's publish
+  const error = $("publish-error");
+  error.textContent = "";
+  $("publish-title").textContent = `Publish ${ref} of job ${jobId}`;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    const problem = publishProblem(fields);
+    if (problem) { error.textContent = problem; return; }
+    const start = $("publish-start");
+    start.disabled = true;                                    // one publish per click
+    try {
+      const stored = await api.publishOutput(jobId, step, output, publishBody(fields));
+      answered();
+      $("publish-dialog").close();
+      say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
+      job.published.add(ref);
+      if (state.job === job) jobPanel();
+    } catch (err) {
+      failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
+    } finally {
+      start.disabled = false;
+    }
+  };
+  $("publish-dialog").showModal();
 }
 
 function resultList(results) {
@@ -461,6 +570,7 @@ function wire() {
   $("tool-filter").addEventListener("input", palette);
   $("refresh-jobs").addEventListener("click", listJobs);
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
+  $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
   $("delete-draft").addEventListener("click", () => {
     if (!confirm("Delete this draft from this browser?")) return;
     delete state.drafts[state.current];

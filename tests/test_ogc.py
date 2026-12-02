@@ -48,6 +48,10 @@ class FakeOgc:
                 return 200, self.results[job_id]
             if parts[2:] == ["results"]:
                 return 404, {"code": "ResultNotReady", "description": "job results not ready"}
+            if parts[2:] == ["outputs", "to-cng", "cng"] and method == "DELETE":
+                return 200, {"job": job_id, "output": "to-cng/cng", "deleted": 3}           # /ogc's shape
+            if parts[2:-1] == ["outputs", "to-cng", "cng"] and parts[-1] == "publish" and method == "POST":
+                return 201, {**body, "kind": "data", "owner": "u1"}
             if parts[2:] == ["steps"]:
                 return 200, {"jobID": job_id, "steps": {"sim": "successful", "rerun": "running"}}
             if method == "DELETE":
@@ -102,6 +106,28 @@ def test_execute_starts_an_async_job_with_the_inputs(client, ogc):
     assert status_info["status"] == "accepted" and status_info["jobID"] in ogc.jobs
     assert request["headers"]["Prefer"] == "respond-async"
     assert request["body"] == {"inputs": {"cng": CNG}}
+
+
+def test_execute_keeps_the_outputs_asked_for_and_sends_no_keep_otherwise(client, ogc):
+    client.execute("ngiab-rerun", {"cng": CNG}, ["to-cng/cng"])
+    assert ogc.requests[-1]["body"] == {"inputs": {"cng": CNG}, "keep": ["to-cng/cng"]}
+
+
+def test_a_kept_output_is_published_as_the_user(client, ogc):
+    job_id = start(client)
+    stored = client.publish_output(job_id, "to-cng", "cng", {"id": "alice/my-run", "version": "1.0.0"})
+    request = ogc.requests[-1]
+    assert stored == {"id": "alice/my-run", "version": "1.0.0", "kind": "data", "owner": "u1"}
+    assert request["method"] == "POST" and request["path"].startswith(f"/ogc/jobs/{job_id}/outputs/to-cng/cng/publish")
+    assert request["body"] == {"id": "alice/my-run", "version": "1.0.0"}
+
+
+def test_a_kept_output_is_deleted_as_the_user_and_the_job_stays(client, ogc):
+    job_id = start(client)
+    assert client.delete_output(job_id, "to-cng", "cng")["deleted"] == 3
+    request = ogc.requests[-1]
+    assert request["method"] == "DELETE" and request["path"].startswith(f"/ogc/jobs/{job_id}/outputs/to-cng/cng")
+    assert job_id in ogc.jobs
 
 
 def test_a_job_is_ogcs_record_and_jobs_list_them(client, ogc):

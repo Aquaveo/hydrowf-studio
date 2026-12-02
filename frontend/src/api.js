@@ -1,3 +1,5 @@
+import { runBody } from "./outputs.js";
+
 // The studio's JSON API (controllers.py, api.py): every call runs on the server as the logged-in user.
 // A failure is an ApiError with the server's status and message; `login` (a 401) is where to log in again,
 // and outcome "unknown" means a run or dismiss may have happened anyway.
@@ -47,7 +49,11 @@ export class Api {
   pipelines() { return this.call("GET", "legos/?kind=pipeline"); }
   publish(pipeline) { return this.call("POST", "legos/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }
-  run(id, inputs) { return this.call("POST", `processes/${part(id)}/execution/`, { inputs }); }
+  run(id, inputs, keep = []) { return this.call("POST", `processes/${part(id)}/execution/`, runBody(inputs, keep)); }
+  publishOutput(job, step, output, body) {
+    return this.call("POST", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/publish/`, body);
+  }
+  deleteOutput(job, step, output) { return this.call("DELETE", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/`); }
   jobs() { return this.call("GET", "jobs/"); }
   job(id) { return this.call("GET", `jobs/${part(id)}/`); }
   steps(id) { return this.call("GET", `jobs/${part(id)}/steps/`); }
