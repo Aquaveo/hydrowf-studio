@@ -3,7 +3,7 @@ their own), their jobs, each job's steps and results. Answers are /ogc's JSON, p
 Errors: see service.py."""
 from collections.abc import Sequence
 
-from .service import ServiceClient, ServiceError, part
+from .service import ServiceClient, ServiceError, key_path, part
 
 
 class OgcClient(ServiceClient):
@@ -29,6 +29,28 @@ class OgcClient(ServiceClient):
         """Delete a kept output of the user's finished job, never published: /ogc's answer. A kept output outlives
         its job, so this is the way to remove one before the job is dismissed."""
         return self._dict("DELETE", f"/jobs/{part(job_id)}/outputs/{part(step)}/{part(output)}")
+
+    def data(self, mine: bool = False) -> list[dict]:
+        """The data legos the user may use (public, and their own), or only their own: /ogc's summaries."""
+        return listed(self._dict("GET", "/data", params={"owner": "me"} if mine else None), "data")
+
+    def datum(self, namespace: str, name: str, version: str) -> dict:
+        """One data lego as published, with its files and links when it is kept in the bucket."""
+        return self._dict("GET", f"/data/{part(namespace)}/{part(name)}/{part(version)}")
+
+    def file_location(self, namespace: str, name: str, version: str, path: str) -> str:
+        """Where the user downloads one file of a data lego: /ogc's redirect, a presigned address that expires.
+        Asked with the user's token, so their private data's files are found too."""
+        return self._request("GET", f"/data/{part(namespace)}/{part(name)}/{part(version)}/files/{key_path(path)}",
+                             redirect=True)
+
+    def usage(self) -> dict:
+        """The user's storage by part (runs, data, uploads, other), the total and their quota, in bytes."""
+        return self._dict("GET", "/data/usage")
+
+    def delete_data(self, namespace: str, name: str, version: str) -> dict:
+        """Withdraw one of the user's data legos and delete its bytes. OutcomeUnknown if it may have anyway."""
+        return self._dict("DELETE", f"/data/{part(namespace)}/{part(name)}/{part(version)}")
 
     def jobs(self) -> list[dict]:
         return listed(self._dict("GET", "/jobs"), "jobs")

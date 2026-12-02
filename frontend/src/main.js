@@ -4,12 +4,14 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf } from "./editor.js";
 import { renderStep, runProblem } from "./form.js";
+import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js";
 import * as P from "./pipeline.js";
 
 const root = document.getElementById("root");
 const api = new Api(root.dataset.api);
 const POLL_MS = Math.max(2, Number(root.dataset.pollSeconds) || 10) * 1000;
+const STAC_BROWSER = root.dataset.stacBrowser ?? "";
 const STORE = "hydrowf-studio.drafts";
 const ACTIVE = ["accepted", "running"];
 // kept outputs published or deleted from this page, per job id: /ogc keeps listing them under `kept` (the run's
@@ -484,6 +486,7 @@ function openPublish(job, ref) {
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
       job.published.add(ref);
       if (state.job === job) jobPanel();
+      listData();
     } catch (err) {
       failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
     } finally {
@@ -515,6 +518,114 @@ function resultList(results) {
     list.append(item);
   }
   return list;
+}
+
+// ---- data: the user's own and public data legos (/ogc's /data), their files and catalog links
+
+let dataMine = true;
+let dataGeneration = 0;                                     // a newer listing wins over a slower older one
+let datumGeneration = 0;                                    // and a newer detail (or a tab switch) over an older one
+
+async function listData() {
+  const mine = dataMine;
+  const generation = ++dataGeneration;
+  $("data-mine").setAttribute("aria-pressed", String(mine));
+  $("data-public").setAttribute("aria-pressed", String(!mine));
+  // the usage is its own call: without `downloads`, or with the bucket down, /ogc can't say it, and the list still shows
+  api.usage().then((usage) => {
+    if (generation !== dataGeneration) return;
+    $("usage").textContent = usageText(usage) + (atQuota(usage) ? ": new runs and uploads are refused until you delete some" : "");
+  }, () => { if (generation === dataGeneration) $("usage").textContent = "storage use can't be read right now"; });
+  try {
+    const legos = await api.data(mine);
+    if (generation !== dataGeneration) return;
+    answered();
+    const shown = mine ? legos : sharedOrPublic(legos);
+    $("data-list").replaceChildren(...shown.map((lego) => {
+      const item = document.createElement("button");
+      item.className = "job";
+      item.innerHTML = "<strong></strong><small></small>";
+      item.querySelector("strong").textContent = lego.title || lego.id;
+      item.querySelector("small").textContent = `${lego.id}@${lego.version} · ${lego.type?.id ?? ""} · ${lego.visibility}`;
+      item.addEventListener("click", () => showDatum(lego, mine));
+      return item;
+    }));
+    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No shared or public data.";
+  } catch (err) {
+    if (generation !== dataGeneration) return;
+    $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
+    failed(err);
+  }
+}
+
+async function showDatum(lego, mine) {
+  const box = $("datum");
+  const parts = idParts(lego.id);
+  if (!parts) return;
+  const generation = ++datumGeneration;
+  let detail;
+  try { detail = await api.datum(parts, lego.version); } catch (err) {
+    if (generation === datumGeneration) failed(err);
+    return;
+  }
+  if (generation !== datumGeneration) return;             // another lego was opened, or the tab changed
+  answered();
+  box.replaceChildren();
+  const head = document.createElement("div");
+  head.innerHTML = "<h4></h4><p class='muted small'></p>";
+  head.querySelector("h4").textContent = `${detail.title || detail.id} · ${detail.id}@${detail.version}`;
+  head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
+                                         detail.visibility].filter(Boolean).join(" · ");
+  box.append(head);
+  const links = catalogLinks(lego, STAC_BROWSER);
+  if (links.length) {
+    const p = document.createElement("p");
+    for (const link of links) {
+      const a = document.createElement("a");
+      Object.assign(a, { href: link.href, textContent: link.label, target: "_blank", rel: "noopener noreferrer" });
+      p.append(a, " ");
+    }
+    box.append(p);
+  }
+  const { files, truncated, unreadable } = fileLinks(detail, (path) => api.fileHref(parts, detail.version, path));
+  if (unreadable) box.append("Its files can't be listed right now.");
+  if (files.length) {
+    const list = document.createElement("ul");
+    list.className = "results";
+    list.append(...files.map((file) => {
+      const li = document.createElement("li");
+      if (file.href) {
+        const a = document.createElement("a");
+        Object.assign(a, { href: file.href, textContent: file.path, target: "_blank", rel: "noopener noreferrer" });
+        li.append(a);
+      } else li.append(file.path);
+      if (file.size != null) li.append(` (${size(file.size)})`);
+      return li;
+    }));
+    box.append(list);
+    if (truncated) box.append("(more files than shown)");
+  }
+  if (mine) {
+    const remove = document.createElement("button");
+    remove.className = "danger";
+    remove.textContent = "Delete this data";
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Delete ${detail.id}@${detail.version}? It is withdrawn (runs naming it are refused) and its files ` +
+                   "are deleted. This can't be undone.")) return;
+      remove.disabled = true;                               // one delete per click
+      try {
+        const answer = await api.deleteData(parts, detail.version);
+        answered();
+        say(deletedText(detail.id, detail.version, answer));
+        if (generation === datumGeneration) box.replaceChildren();   // unless another lego is shown by now
+        listData();
+      } catch (err) {
+        failed(err, say, "it may be deleted already; deleting again is safe");
+        remove.disabled = false;
+      }
+    });
+    box.append(remove);
+  }
 }
 
 // ---- import, export, startup
@@ -569,6 +680,10 @@ function wire() {
   $("import").addEventListener("change", (e) => { if (e.target.files[0]) importDraft(e.target.files[0]); e.target.value = ""; });
   $("tool-filter").addEventListener("input", palette);
   $("refresh-jobs").addEventListener("click", listJobs);
+  $("refresh-data").addEventListener("click", listData);
+  const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listData(); };
+  $("data-mine").addEventListener("click", () => tab(true));
+  $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
   $("delete-draft").addEventListener("click", () => {
@@ -597,3 +712,4 @@ wire();
 if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(state.drafts)[0]);
 refreshCatalogue();
 listJobs();
+listData();

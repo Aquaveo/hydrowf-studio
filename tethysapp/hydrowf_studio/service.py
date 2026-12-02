@@ -81,7 +81,9 @@ class ServiceClient:
 
     @sensitive_variables("headers")
     def _request(self, method: str, path: str, headers: dict | None = None, params: dict | None = None,
-                 **kwargs) -> dict | list:
+                 redirect: bool = False, **kwargs) -> dict | list | str:
+        """The answer's JSON; with `redirect`, the http(s) address a 302 or 307 sends the caller to (a presigned
+        download), which is never followed here."""
         headers = {"Authorization": f"Bearer {usable(self.token())}", "Accept": "application/json",
                    **(headers or {})}
         try:
@@ -101,6 +103,13 @@ class ServiceClient:
             raise Unavailable(f"{self.name} can't answer right now ({status})")
         if status >= 400:
             raise Refused(status, reason(response, self.name))
+        if redirect and status in (302, 307):
+            location = response.headers.get("Location", "")
+            if location.startswith(("https://", "http://")):
+                return location
+            raise ServiceError(f"{self.name} answered {status} without an http(s) address to go to")
+        if redirect:
+            raise ServiceError(f"{self.name} answered {status} where a redirect to a download was expected")
         if status >= 300:
             raise ServiceError(f"{self.name} answered {status}, a redirect: check its URL setting")
         try:
@@ -141,6 +150,14 @@ def never_sent(err: requests.RequestException) -> bool:
     if isinstance(err, requests.exceptions.SSLError):     # the handshake failed: urllib3 wraps it at connect time;
         return isinstance(cause, MaxRetryError) and isinstance(cause.reason, TLSError)   # a read's is raw
     return isinstance(err, requests.ConnectionError) and isinstance(getattr(cause, "reason", None), NewConnectionError)
+
+
+def key_path(value: str) -> str:
+    """A key below a lego's location, escaped part by part ("/" kept): refused when a part is empty, "." or "..",
+    which a URL would resolve away."""
+    if not isinstance(value, str) or any(p in ("", ".", "..") for p in value.split("/")):
+        raise Refused(400, f"{value!r} is not a file's path")
+    return "/".join(quote(p, safe="") for p in value.split("/"))
 
 
 def part(value: str) -> str:

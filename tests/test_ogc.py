@@ -14,6 +14,8 @@ from tethysapp.hydrowf_studio.service import OutcomeUnknown, Refused, ServiceErr
 
 TOKEN = "token-1"
 CNG = "s3://hydrowf/job-1/cng/"
+DATA = [{"id": "alice/my-run", "version": "1.0.0", "owner": "u1", "visibility": "public"},
+        {"id": "hydrowf/conus", "version": "2.2.0", "owner": "tool-authors", "visibility": "public"}]
 
 
 class FakeOgc:
@@ -35,6 +37,23 @@ class FakeOgc:
             return 200, {"processes": [{"id": "ngiab-rerun", "version": "0.1.0"}], "links": []}
         if parts == ["processes", "ngiab-rerun"]:
             return 200, {"id": "ngiab-rerun", "inputs": {"cng": {}}, "outputs": {"cng": {}}}
+        if parts == ["data"]:
+            mine = "owner=me" in path
+            return 200, {"data": [d for d in DATA if not mine or d["owner"] == "u1"]}
+        if parts == ["data", "usage"]:
+            return 200, {"runs": 3, "data": 2, "uploads": 1, "other": 0, "total": 6, "quota": 50}
+        if parts[:1] == ["data"] and len(parts) > 5 and parts[4] == "files":
+            if parts[1:4] != ["alice", "my-run", "1.0.0"]:
+                return 404, {"error": "no such data"}
+            target = "https://s3.example/my-bucket/" + "/".join(parts[5:]) + "?X-Amz-Signature=abc"
+            return 302, "", "text/plain", {"Location": target, "Cache-Control": "no-store"}
+        if parts[:1] == ["data"] and len(parts) == 4:
+            found = [d for d in DATA if d["id"] == "/".join(parts[1:3]) and d["version"] == parts[3]]
+            if not found:
+                return 404, {"error": "no such data"}
+            if method == "DELETE":
+                return 200, {"id": found[0]["id"], "version": parts[3], "deleted": 4, "kept_for": []}
+            return 200, {**found[0], "files": []}
         if parts == ["jobs"]:
             return 200, {"jobs": [{"jobID": job_id, "status": status} for job_id, status in self.jobs.items()],
                          "links": []}
@@ -128,6 +147,53 @@ def test_a_kept_output_is_deleted_as_the_user_and_the_job_stays(client, ogc):
     request = ogc.requests[-1]
     assert request["method"] == "DELETE" and request["path"].startswith(f"/ogc/jobs/{job_id}/outputs/to-cng/cng")
     assert job_id in ogc.jobs
+
+
+def test_data_is_listed_whole_or_only_the_users_and_read_one_at_a_time(client, ogc):
+    assert [d["id"] for d in client.data()] == ["alice/my-run", "hydrowf/conus"]
+    assert [d["id"] for d in client.data(mine=True)] == ["alice/my-run"]
+    assert "owner=me" in ogc.requests[-1]["path"]
+    assert client.datum("alice", "my-run", "1.0.0")["files"] == []
+    assert client.usage()["total"] == 6
+
+
+def test_a_files_presigned_address_is_found_as_the_user_and_never_followed(client, ogc):
+    assert client.file_location("alice", "my-run", "1.0.0", "gridded/a b.tif") == \
+        "https://s3.example/my-bucket/gridded/a%20b.tif?X-Amz-Signature=abc"
+    request = ogc.requests[-1]
+    assert request["path"].startswith("/ogc/data/alice/my-run/1.0.0/files/gridded/a%20b.tif")
+    assert request["headers"]["Authorization"] == f"Bearer {TOKEN}"
+    with pytest.raises(Refused) as err:
+        client.file_location("alice", "gone", "1.0.0", "a.tif")
+    assert err.value.status == 404
+
+
+@pytest.mark.parametrize("path", ["", "a//b", "../a", "a/./b", "a/"])
+def test_a_files_path_that_a_url_would_resolve_away_is_refused_unsent(client, ogc, path):
+    sent = len(ogc.requests)
+    with pytest.raises(Refused, match="not a file's path"):
+        client.file_location("alice", "my-run", "1.0.0", path)
+    assert len(ogc.requests) == sent
+
+
+def test_an_answer_other_than_a_redirect_is_no_download(client, ogc):
+    ogc.answer = (200, {"location": "https://elsewhere"})
+    with pytest.raises(ServiceError, match="redirect to a download was expected"):
+        client.file_location("alice", "my-run", "1.0.0", "a.tif")
+
+
+def test_a_redirect_without_an_http_address_is_not_followed_anywhere(client, ogc):
+    ogc.answer = (302, "", "text/plain", {"Location": "javascript:alert(1)"})
+    with pytest.raises(ServiceError, match="without an http"):
+        client.file_location("alice", "my-run", "1.0.0", "a.tif")
+
+
+def test_deleting_data_withdraws_it_and_an_unknown_one_is_refused(client, ogc):
+    assert client.delete_data("alice", "my-run", "1.0.0")["deleted"] == 4
+    assert ogc.requests[-1]["method"] == "DELETE"
+    with pytest.raises(Refused) as err:
+        client.delete_data("alice", "gone", "1.0.0")
+    assert err.value.status == 404
 
 
 def test_a_job_is_ogcs_record_and_jobs_list_them(client, ogc):

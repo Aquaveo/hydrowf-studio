@@ -83,13 +83,33 @@ def test_the_calls_reach_the_right_service():
     api.run(clients, "my-flow@0.1.0", b'{"inputs": {}, "keep": ["to-cng/cng"]}')
     api.publish_output(clients, "j", "to-cng", "cng", b'{"id": "alice/my-run"}')
     api.delete_output(clients, "j", "to-cng", "cng")
+    api.data(clients, "me")
+    api.data(clients, None)
+    api.datum(clients, "alice", "my-run", "1.0.0")
+    api.usage(clients)
+    assert api.file_location(clients, "alice", "my-run", "1.0.0", "a.tif") == {"location": None}
+    api.delete_data(clients, "alice", "my-run", "1.0.0")
     assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
     api.legos(clients, "")
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
-                         ("delete_output", "j", "to-cng", "cng"), ("dismiss", "j")]
+                         ("delete_output", "j", "to-cng", "cng"), ("data", True), ("data", False),
+                         ("datum", "alice", "my-run", "1.0.0"), ("usage",),
+                         ("file_location", "alice", "my-run", "1.0.0", "a.tif"),
+                         ("delete_data", "alice", "my-run", "1.0.0"),
+                         ("dismiss", "j")]
     assert registry.calls == [("publish", {"id": "my-flow"}), ("legos", None)]
+
+
+def test_a_file_is_named_by_path():
+    with pytest.raises(api.BadRequest, match="path="):
+        api.file_location(api.Clients(None, None), "alice", "my-run", "1.0.0", None)
+
+
+def test_data_is_mine_or_everything_i_may_use_and_nothing_else():
+    with pytest.raises(api.BadRequest, match="owner is me"):
+        api.data(api.Clients(None, None), "bob")
 
 
 # ---- respond: one api/ request

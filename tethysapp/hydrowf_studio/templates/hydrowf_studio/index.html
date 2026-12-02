@@ -10,7 +10,7 @@
 	</head>
 	<body>
 		<noscript>The studio needs JavaScript.</noscript>
-		<div id="root" data-api="{% url 'hydrowf_studio:home' %}api/" data-poll-seconds="{{ poll_seconds }}">
+		<div id="root" data-api="{% url 'hydrowf_studio:home' %}api/" data-poll-seconds="{{ poll_seconds }}" data-stac-browser="{{ stac_browser_url }}">
 			<header class="bar">
 				<a class="brand" href="{% url 'app_library' %}">hydrowf studio</a>
 				<span id="draft-name" class="draft-name"></span>
@@ -42,6 +42,16 @@
 						<h3>Jobs <button id="refresh-jobs" class="small">Refresh</button></h3>
 						<div id="jobs" class="job-list"></div>
 						<div id="job" class="job-view"></div>
+					</div>
+					<div class="data-box">
+						<h3>Data
+							<button id="data-mine" class="small" aria-pressed="true">Mine</button>
+							<button id="data-public" class="small" aria-pressed="false">Shared &amp; public</button>
+							<button id="refresh-data" class="small">Refresh</button>
+						</h3>
+						<p id="usage" class="muted small"></p>
+						<div id="data-list" class="job-list"></div>
+						<div id="datum" class="job-view"></div>
 					</div>
 				</aside>
 			</main>

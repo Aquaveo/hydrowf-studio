@@ -3,7 +3,9 @@
 The api/ routes answer JSON only: Tethys' login redirect is off for them (login_required=False), and
 api.respond answers 401 with the login URL instead, which the page can follow.
 """
-from django.http import JsonResponse
+import json
+
+from django.http import HttpResponseRedirect, JsonResponse
 from django.urls import reverse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from tethys_sdk.routing import controller
@@ -19,7 +21,8 @@ PROCESS_ID = r"[0-9A-Za-z._-]+(?:@[0-9A-Za-z._-]+)?"    # <id> or <id>@<version>
 @ensure_csrf_cookie                                      # the page's POST and DELETE send it back (X-CSRFToken)
 def home(request):
     """The studio page: the editor talks to the api/ routes below."""
-    return App.render(request, "index.html", {"poll_seconds": App.get_custom_setting("poll_seconds")})
+    return App.render(request, "index.html", {"poll_seconds": App.get_custom_setting("poll_seconds"),
+                                              "stac_browser_url": App.get_custom_setting("stac_browser_url") or ""})
 
 
 def respond(request, methods: dict, ok: int = 200) -> JsonResponse:
@@ -56,6 +59,35 @@ def process(request, process_id):
 @controller(url="api/processes/{process_id}/execution", regex=PROCESS_ID, login_required=False)
 def run(request, process_id):
     return respond(request, {"POST": lambda c: api.run(c, process_id, request.body)}, ok=201)
+
+
+@controller(url="api/data", login_required=False)
+def data(request):
+    return respond(request, {"GET": lambda c: api.data(c, request.GET.get("owner"))})
+
+
+@controller(url="api/data/usage", login_required=False)
+def data_usage(request):
+    return respond(request, {"GET": api.usage})
+
+
+@controller(url="api/data/{namespace}/{name}/{version}", login_required=False)
+def datum(request, namespace, name, version):
+    return respond(request, {"GET": lambda c: api.datum(c, namespace, name, version),
+                             "DELETE": lambda c: api.delete_data(c, namespace, name, version)})
+
+
+@controller(url="api/data/{namespace}/{name}/{version}/file", login_required=False)
+def datum_file(request, namespace, name, version):
+    """A link the page opens: a redirect to the file's presigned address, found as the user (/ogc's file route,
+    asked without a token, finds public data only). The address expires, so the redirect is never cached."""
+    path = request.GET.get("path")
+    response = respond(request, {"GET": lambda c: api.file_location(c, namespace, name, version, path)})
+    if response.status_code != 200:
+        return response
+    redirect = HttpResponseRedirect(json.loads(response.content)["location"])
+    redirect["Cache-Control"] = "no-store"
+    return redirect
 
 
 @controller(url="api/jobs", login_required=False)

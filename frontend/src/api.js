@@ -54,6 +54,16 @@ export class Api {
     return this.call("POST", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/publish/`, body);
   }
   deleteOutput(job, step, output) { return this.call("DELETE", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/`); }
+  data(mine = false) { return this.call("GET", mine ? "data/?owner=me" : "data/"); }
+  datum([namespace, name], version) { return this.call("GET", `data/${part(namespace)}/${part(name)}/${part(version)}/`); }
+  deleteData([namespace, name], version) {
+    return this.call("DELETE", `data/${part(namespace)}/${part(name)}/${part(version)}/`);
+  }
+  usage() { return this.call("GET", "data/usage/"); }
+  /** A link the page opens (not a fetch): the studio redirects to the file's presigned address, as the user. */
+  fileHref([namespace, name], version, path) {
+    return `${this.base}data/${part(namespace)}/${part(name)}/${part(version)}/file/?path=${encodeURIComponent(path)}`;
+  }
   jobs() { return this.call("GET", "jobs/"); }
   job(id) { return this.call("GET", `jobs/${part(id)}/`); }
   steps(id) { return this.call("GET", `jobs/${part(id)}/steps/`); }
