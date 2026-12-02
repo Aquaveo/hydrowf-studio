@@ -48,6 +48,7 @@
 							<button id="data-mine" class="small" aria-pressed="true">Mine</button>
 							<button id="data-public" class="small" aria-pressed="false">Shared &amp; public</button>
 							<button id="refresh-data" class="small">Refresh</button>
+							<button id="upload" class="small">Upload…</button>
 						</h3>
 						<p id="usage" class="muted small"></p>
 						<div id="data-list" class="job-list"></div>
@@ -66,6 +67,27 @@
 					</fieldset>
 					<p id="run-error" class="field-problem" role="alert"></p>
 					<menu><button type="button" id="run-cancel">Cancel</button><button type="submit" id="run-start" class="primary">Start</button></menu>
+				</form>
+			</dialog>
+			<dialog id="upload-dialog">
+				<form id="upload-form" method="dialog">
+					<h3>Upload data</h3>
+					<p class="muted small">Files go straight to storage, then are published as your data. An upload not published goes after a day or two.</p>
+					<label class="field"><span class="field-title">files</span><input id="upload-files" type="file" multiple></label>
+					<label class="field"><span class="field-title">or a folder</span><input id="upload-folder" type="file" webkitdirectory></label>
+					<p id="upload-chosen" class="muted small"></p>
+					<label class="field"><span class="field-title">type *</span><select name="type" id="upload-type"></select></label>
+					<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-data" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
+					<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="1.0.0"></label>
+					<label class="field"><span class="field-title">title *</span><input name="title"></label>
+					<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
+					<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public (in the catalog)</option></select></label>
+					<p class="muted small">Period (optional): public data says when it is; without one, a manifest.json in a folder gives it.</p>
+					<label class="field"><span class="field-title">from</span><input name="start" type="date"></label>
+					<label class="field"><span class="field-title">to</span><input name="end" type="date"></label>
+					<progress id="upload-progress" value="0" max="1" hidden></progress>
+					<p id="upload-error" class="field-problem" role="alert"></p>
+					<menu><button type="button" id="upload-cancel">Cancel</button><button type="submit" id="upload-start" class="primary">Upload and publish</button></menu>
 				</form>
 			</dialog>
 			<dialog id="publish-dialog">

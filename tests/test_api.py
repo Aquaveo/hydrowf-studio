@@ -88,6 +88,8 @@ def test_the_calls_reach_the_right_service():
     api.datum(clients, "alice", "my-run", "1.0.0")
     api.usage(clients)
     assert api.file_location(clients, "alice", "my-run", "1.0.0", "a.tif") == {"location": None}
+    api.start_upload(clients)
+    api.publish_upload(clients, "up1", b'{"id": "alice/region"}')
     api.delete_data(clients, "alice", "my-run", "1.0.0")
     assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
@@ -96,10 +98,17 @@ def test_the_calls_reach_the_right_service():
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
                          ("delete_output", "j", "to-cng", "cng"), ("data", True), ("data", False),
                          ("datum", "alice", "my-run", "1.0.0"), ("usage",),
-                         ("file_location", "alice", "my-run", "1.0.0", "a.tif"),
+                         ("file_location", "alice", "my-run", "1.0.0", "a.tif"), ("start_upload",),
+                         ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
                          ("dismiss", "j")]
     assert registry.calls == [("publish", {"id": "my-flow"}), ("legos", None)]
+
+
+@pytest.mark.parametrize("raw", [b"", b"[]", b'"x"'])
+def test_an_upload_to_publish_is_an_object(raw):
+    with pytest.raises(api.BadRequest):
+        api.publish_upload(api.Clients(None, None), "up1", raw)
 
 
 def test_a_file_is_named_by_path():
