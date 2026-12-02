@@ -40,4 +40,10 @@ class App(TethysAppBase):
                 required=True,
                 default="10",
             ),
+            CustomSetting(
+                name="stac_browser_url",
+                type=CustomSetting.TYPE_STRING,
+                description="A STAC Browser pointed at /ogc's catalog (/ogc/stac), for the data panel's link; optional",
+                required=False,
+            ),
         )

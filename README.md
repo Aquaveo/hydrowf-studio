@@ -28,6 +28,13 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
   from the output's manifest), or deleted. A kept output outlives its job: dismissing the job leaves it, counting
   against the user's storage, and the studio then has no way to reach it, so the job panel warns first. What
   was published or deleted is remembered while the page is open (/ogc keeps listing it under the job's `kept`).
+- **Data.** The Data panel lists the user's own data legos (Mine), or all group and public data they may use,
+  with the user's storage against the quota (left out when /ogc can't say it). A data lego shows its files, linked
+  through the studio (`api/data/.../file/?path=`: a redirect to a presigned address, found as the user, so private
+  files open too), its STAC Item when it is public, and a link to a STAC Browser when the optional
+  `stac_browser_url` setting names one. The user's own data can be deleted: withdrawn (runs naming it are
+  refused) and its files deleted, unless other data of theirs still uses them. A delete whose answer was lost
+  after the withdraw leaves the files, and the data is no longer listed to delete again: ask an operator.
 - **Drafts.** Drafts live in the browser (localStorage). Export and Import move them between browsers as
   JSON. Import also opens a published pipeline's JSON.
 
@@ -38,6 +45,7 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
 | `ogc_url` | `http://localhost:8000/ogc` | hydrowf-ogc's `/ogc` |
 | `registry_url` | `http://localhost:8002` | hydrowf-registry (8001 is /ogc's step-key vendor port) |
 | `poll_seconds` | `10` | How often the page reads a running job's steps |
+| `stac_browser_url` | (none) | A STAC Browser pointed at /ogc's catalog (`/ogc/stac`), linked from the data panel |
 
 Every call to the two services carries the user's Keycloak access token. Over an `http://` URL that token
 crosses the network unencrypted. Use `https://`, or keep the services on a private cluster network.

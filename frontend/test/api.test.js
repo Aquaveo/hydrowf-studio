@@ -73,3 +73,16 @@ test("a run sends what to keep; a kept output is published or deleted at its own
   assert.equal(calls[2].method, "DELETE");
   assert.equal(calls[2].headers["X-CSRFToken"], "t");
 });
+
+test("data is listed whole or as mine, read and deleted by its two escaped id parts, and usage has its route", async () => {
+  const { get, calls } = fakeFetch(200, {});
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  await api.data();
+  await api.data(true);
+  await api.datum(["alice", "my run"], "1.0.0");
+  await api.deleteData(["alice", "my-run"], "1.0.0");
+  await api.usage();
+  assert.deepEqual(calls.map((c) => [c.method, c.url]), [
+    ["GET", "/api/data/"], ["GET", "/api/data/?owner=me"], ["GET", "/api/data/alice/my%20run/1.0.0/"],
+    ["DELETE", "/api/data/alice/my-run/1.0.0/"], ["GET", "/api/data/usage/"]]);
+});

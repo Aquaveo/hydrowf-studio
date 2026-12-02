@@ -139,6 +139,30 @@ def delete_output(c: Clients, job_id: str, step: str, output: str) -> dict:
     return c.ogc.delete_output(job_id, step, output)
 
 
+def data(c: Clients, owner: str | None) -> list:
+    if owner not in (None, "", "me"):
+        raise BadRequest("owner is me, or left out")
+    return c.ogc.data(owner == "me")
+
+
+def datum(c: Clients, namespace: str, name: str, version: str) -> dict:
+    return c.ogc.datum(namespace, name, version)
+
+
+def file_location(c: Clients, namespace: str, name: str, version: str, path: str | None) -> dict:
+    if not path:
+        raise BadRequest("name the file with ?path=")
+    return {"location": c.ogc.file_location(namespace, name, version, path)}
+
+
+def usage(c: Clients) -> dict:
+    return c.ogc.usage()
+
+
+def delete_data(c: Clients, namespace: str, name: str, version: str) -> dict:
+    return c.ogc.delete_data(namespace, name, version)
+
+
 def jobs(c: Clients) -> list:
     return c.ogc.jobs()
 
