@@ -35,6 +35,15 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
   `stac_browser_url` setting names one. The user's own data can be deleted: withdrawn (runs naming it are
   refused) and its files deleted, unless other data of theirs still uses them. A delete whose answer was lost
   after the withdraw leaves the files, and the data is no longer listed to delete again: ask an operator.
+- **Upload.** Files or a folder go straight from the browser to S3 with the short-lived keys /ogc hands out for one
+  upload (signed in the page by aws4fetch; files above 64 MiB in parts), then /ogc publishes them as the user's
+  data of the chosen stac datatype: one file is published as that file, a folder whole. Names are checked first as
+  /ogc checks them (letters, digits, `-_./`, no empty, `.` or `..` part). The bucket must answer this portal's
+  CORS preflights: hydrowf-deploy's `s3-writer.sh` sets the rule (`STUDIO_ORIGINS`). The keys expire (15 minutes
+  by default, /ogc's `uploads.duration`), so a very large upload may need another try. Once the files are written,
+  a publish /ogc refuses (a field to fix, a version that exists) is tried again with the same files without
+  writing them again; an upload never published goes after a day or two. The dialog can't be closed while it
+  writes.
 - **Drafts.** Drafts live in the browser (localStorage). Export and Import move them between browsers as
   JSON. Import also opens a published pipeline's JSON.
 

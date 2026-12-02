@@ -44,6 +44,16 @@ class OgcClient(ServiceClient):
         return self._request("GET", f"/data/{part(namespace)}/{part(name)}/{part(version)}/files/{key_path(path)}",
                              redirect=True)
 
+    def start_upload(self) -> dict:
+        """A new upload of the user's: its id, bucket, prefix, S3 endpoint and region, and STS keys that may only
+        write it for a while. They are the user's to use; never stored or logged here."""
+        return self._dict("POST", "/data/uploads")
+
+    def publish_upload(self, upload_id: str, body: dict) -> dict:
+        """The user's upload published as a data lego of theirs: the stored lego. OutcomeUnknown if it may have
+        been published anyway (publishing again answers that it exists)."""
+        return self._dict("POST", f"/data/uploads/{part(upload_id)}/publish", json=body)
+
     def usage(self) -> dict:
         """The user's storage by part (runs, data, uploads, other), the total and their quota, in bytes."""
         return self._dict("GET", "/data/usage")

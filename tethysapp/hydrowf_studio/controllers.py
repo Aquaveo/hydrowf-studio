@@ -90,6 +90,19 @@ def datum_file(request, namespace, name, version):
     return redirect
 
 
+@controller(url="api/uploads", login_required=False)
+def uploads(request):
+    """A new upload and its write keys (the user's, for the page to write with): never cached."""
+    response = respond(request, {"POST": api.start_upload}, ok=201)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@controller(url="api/uploads/{upload_id}/publish", login_required=False)
+def upload_publish(request, upload_id):
+    return respond(request, {"POST": lambda c: api.publish_upload(c, upload_id, request.body)}, ok=201)
+
+
 @controller(url="api/jobs", login_required=False)
 def jobs(request):
     return respond(request, {"GET": api.jobs})

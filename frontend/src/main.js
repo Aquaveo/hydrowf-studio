@@ -5,7 +5,10 @@ import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf } from "./editor.js";
 import { renderStep, runProblem } from "./form.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
+import { AwsClient } from "aws4fetch";
 import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js";
+import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
+  writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
 
 const root = document.getElementById("root");
@@ -628,6 +631,97 @@ async function showDatum(lego, mine) {
   }
 }
 
+// ---- uploads: files straight to S3 with the keys /ogc hands out, then published as the user's data
+
+let chosen = { files: [], folder: false };   // from an input's Files (upload.js selection), never re-made from entries
+let written = null;                 // {key, uploadId, items, folder}: written to S3, its publish not accepted yet
+let uploading = false;              // while true the dialog stays open and its selection can't change
+
+function showChosen() {
+  const total = chosen.files.reduce((sum, f) => sum + f.size, 0);
+  const again = chosen.files.length && !nextStep(chosen, written).write;
+  $("upload-chosen").textContent = chosen.files.length
+    ? `${chosen.files.length} file(s), ${size(total)}${chosen.folder ? " (a folder: published whole)" : ""}` +
+      (again ? " · already uploaded: only published this time" : "") : "";
+}
+
+function busy(on) {
+  uploading = on;
+  for (const id of ["upload-start", "upload-cancel", "upload-files", "upload-folder"]) $(id).disabled = on;
+}
+
+function openUpload() {
+  const form = $("upload-form");
+  form.reset();
+  chosen = selection([], false);
+  showChosen();
+  $("upload-error").textContent = "";
+  $("upload-progress").hidden = true;
+  const types = uploadTypes(state.dataLegos);
+  $("upload-type").replaceChildren(...types.map((t) => new Option(`${t.title || t.id} (${t.id}@${t.version})`, P.key(t))));
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const error = $("upload-error");
+    const picked = chosen;                                  // this submit's selection, whatever changes later
+    const fields = Object.fromEntries(new FormData(form));
+    const type = types.find((t) => P.key(t) === fields.type);
+    const plan = uploadPlan(picked.files);
+    const problem = plan.problem ?? (type ? null : "choose the data's type") ?? publishProblem(fields);
+    if (problem) { error.textContent = problem; return; }
+    const blobs = new Map(picked.files.map((f) => [f.name, f.file]));
+    const step = nextStep(picked, written);
+    const progress = $("upload-progress");
+    let phase = "start";
+    let expires = null;
+    busy(true);
+    error.textContent = "";
+    try {
+      if (step.write) {                                     // a new selection: a new upload, written to S3
+        written = null;
+        const keys = await api.startUpload();
+        expires = keys.expiration ?? null;
+        phase = "write";
+        const client = new AwsClient({ accessKeyId: keys.access_key_id, secretAccessKey: keys.secret_access_key,
+                                       sessionToken: keys.session_token, region: keys.region, service: "s3", retries: 2 });
+        Object.assign(progress, { hidden: false, value: 0 });
+        await writeAll({ client, endpoint: keys.endpoint, bucket: keys.bucket, prefix: keys.prefix, items: plan.items,
+                         blobOf: (name) => blobs.get(name), onProgress: (sent, total) => { progress.value = total ? sent / total : 1; } });
+        written = { key: step.key, uploadId: keys.upload_id, items: plan.items, folder: picked.folder };
+      } else {
+        progress.hidden = true;                             // nothing to write: the files are there already
+      }
+      phase = "publish";
+      const stored = await api.publishUpload(written.uploadId,
+                                             uploadPublishBody(publishBody(fields), type, written.items, written.folder));
+      written = null;
+      answered();
+      busy(false);
+      $("upload-dialog").close();
+      say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
+      listData();
+    } catch (err) {
+      const show = (text) => { error.textContent = text; };
+      if (err instanceof ApiError) {
+        const { keep, hint } = uploadFailure(phase, err.status, err.outcome);
+        if (!keep) written = null;
+        failed(err, show, hint);
+        if (hint && err.outcome !== "unknown") show(`${err.message} — ${hint}`);
+      } else if (err instanceof StorageUnreachable) {
+        show(`${err.message} (offline, or the bucket's CORS rule doesn't name this portal)`);
+      } else if (err instanceof StorageRefused) {
+        show(`${err.message}${expires ? `; the write keys last until ${expires}, so a larger upload may need another try` : ""}`);
+      } else {
+        console.error(err);
+        show("something went wrong in the page; reload it, your drafts are kept");
+      }
+      showChosen();                                         // says whether the next try writes or only publishes
+    } finally {
+      if (uploading) busy(false);
+    }
+  };
+  $("upload-dialog").showModal();
+}
+
 // ---- import, export, startup
 
 function exportDraft() {
@@ -681,6 +775,20 @@ function wire() {
   $("tool-filter").addEventListener("input", palette);
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
+  $("upload").addEventListener("click", openUpload);
+  $("upload-cancel").addEventListener("click", () => { if (!uploading) $("upload-dialog").close(); });
+  $("upload-dialog").addEventListener("cancel", (e) => { if (uploading) e.preventDefault(); });   // Escape mid-upload
+  $("upload-dialog").addEventListener("close", () => { if (uploading) $("upload-dialog").showModal(); });   // a second Escape
+  $("upload-files").addEventListener("change", (e) => {
+    $("upload-folder").value = "";
+    chosen = selection([...e.target.files], false);
+    showChosen();
+  });
+  $("upload-folder").addEventListener("change", (e) => {
+    $("upload-files").value = "";
+    chosen = selection([...e.target.files], true);
+    showChosen();
+  });
   const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listData(); };
   $("data-mine").addEventListener("click", () => tab(true));
   $("data-public").addEventListener("click", () => tab(false));

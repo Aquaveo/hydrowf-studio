@@ -40,6 +40,12 @@ class FakeOgc:
         if parts == ["data"]:
             mine = "owner=me" in path
             return 200, {"data": [d for d in DATA if not mine or d["owner"] == "u1"]}
+        if parts == ["data", "uploads"] and method == "POST":
+            return 201, {"upload_id": "up1", "bucket": "my-bucket", "prefix": "uploads/u1/up1/",
+                         "endpoint": "http://s3.test", "region": "us-east-1", "access_key_id": "AK",
+                         "secret_access_key": "SK", "session_token": "ST"}
+        if parts[:2] == ["data", "uploads"] and parts[3:] == ["publish"] and method == "POST":
+            return 201, {**body, "kind": "data", "location": f"users/u1/data/{body['id']}/1.0.0/c1/"}
         if parts == ["data", "usage"]:
             return 200, {"runs": 3, "data": 2, "uploads": 1, "other": 0, "total": 6, "quota": 50}
         if parts[:1] == ["data"] and len(parts) > 5 and parts[4] == "files":
@@ -186,6 +192,15 @@ def test_a_redirect_without_an_http_address_is_not_followed_anywhere(client, ogc
     ogc.answer = (302, "", "text/plain", {"Location": "javascript:alert(1)"})
     with pytest.raises(ServiceError, match="without an http"):
         client.file_location("alice", "my-run", "1.0.0", "a.tif")
+
+
+def test_an_upload_is_started_and_published_as_the_user(client, ogc):
+    started = client.start_upload()
+    assert started["prefix"] == "uploads/u1/up1/" and started["session_token"] == "ST"
+    stored = client.publish_upload("up1", {"id": "alice/region", "version": "1.0.0"})
+    request = ogc.requests[-1]
+    assert request["path"].startswith("/ogc/data/uploads/up1/publish") and request["body"]["id"] == "alice/region"
+    assert stored["location"] == "users/u1/data/alice/region/1.0.0/c1/"
 
 
 def test_deleting_data_withdraws_it_and_an_unknown_one_is_refused(client, ogc):

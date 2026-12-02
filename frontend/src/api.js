@@ -60,6 +60,8 @@ export class Api {
     return this.call("DELETE", `data/${part(namespace)}/${part(name)}/${part(version)}/`);
   }
   usage() { return this.call("GET", "data/usage/"); }
+  startUpload() { return this.call("POST", "uploads/"); }
+  publishUpload(id, body) { return this.call("POST", `uploads/${part(id)}/publish/`, body); }
   /** A link the page opens (not a fetch): the studio redirects to the file's presigned address, as the user. */
   fileHref([namespace, name], version, path) {
     return `${this.base}data/${part(namespace)}/${part(name)}/${part(version)}/file/?path=${encodeURIComponent(path)}`;

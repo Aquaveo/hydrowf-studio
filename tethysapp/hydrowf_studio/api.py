@@ -155,6 +155,15 @@ def file_location(c: Clients, namespace: str, name: str, version: str, path: str
     return {"location": c.ogc.file_location(namespace, name, version, path)}
 
 
+def start_upload(c: Clients) -> dict:
+    return c.ogc.start_upload()
+
+
+def publish_upload(c: Clients, upload_id: str, raw: bytes) -> dict:
+    body = object_body(raw, "publish an upload")             # checked before /ogc is asked
+    return c.ogc.publish_upload(upload_id, body)
+
+
 def usage(c: Clients) -> dict:
     return c.ogc.usage()
 
