@@ -110,3 +110,10 @@ def test_an_object_where_a_list_belongs_is_an_error(client, registry):
     registry.answer = (200, {"legos": []})
     with pytest.raises(ServiceError, match="where a list was expected"):
         client.legos()
+
+
+def test_datatypes_are_listed_by_kind_too(client, registry):
+    """Ports name datatypes: the editor reads them to tell which data legos fit a port."""
+    registry.legos.append({"kind": "datatype", "id": "hydrowf/ngen-run", "version": "1.0.0", "visibility": "public",
+                           "storage": {"driver": "stac", "archive": "tgz"}})
+    assert [x["id"] for x in client.legos("datatype")] == ["hydrowf/ngen-run"]
