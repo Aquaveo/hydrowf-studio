@@ -29,17 +29,24 @@ const TOOLS = Object.fromEntries([
     outputs: [] },
 ].map((t) => [P.key(t), t]));
 const tool = (id) => Object.values(TOOLS).find((t) => t.id === id);
+// The registry's data and datatype legos, as /legos serves them: ports name datatypes, data names its datatype.
+const datatype = (id, storage, version = "1.0.0") => ({ kind: "datatype", id, version, storage });
+const data = (id, version, type, place) => ({ kind: "data", id, version, type, location: null, url: null, tables: null, ...place });
 const DATA = [
-  { id: "hydrofabric-gpkg", version: "2.2.0", data_kind: "managed", storage: { driver: "stac", location: "managed/hf/conus.gpkg" } },
-  { id: "hydrofabric-gpkg", version: "2.10.0", data_kind: "managed", storage: { driver: "stac", location: "managed/hf/v210/" } },
-  { id: "hydrofabric-gpkg", version: "9.0.0", data_kind: "output", storage: { driver: "stac" } },
-  { id: "nwm-forcing", version: "1.0.0", data_kind: "external", storage: { driver: "external", url: "s3://noaa/x" } },
-  { id: "ngen-run", version: "1.0.0", data_kind: "output", storage: { driver: "stac", archive: "tgz" } },
-  { id: "teehr-timeseries", version: "1.0.0", data_kind: "output", storage: { driver: "stac", archive: "none" } },
+  datatype("hydrofabric-gpkg", { driver: "stac", archive: "none" }),
+  datatype("nwm-forcing", { driver: "external" }),
+  datatype("ngen-run", { driver: "stac", archive: "tgz" }),
+  datatype("teehr-timeseries", { driver: "stac", archive: "none" }),
+  data("hydrowf/hf-conus", "2.2.0", { id: "hydrofabric-gpkg", version: "1.0.0" }, { location: "platform/hf-conus/2.2.0/c1/conus.gpkg" }),
+  data("hydrowf/hf-conus", "2.10.0", { id: "hydrofabric-gpkg", version: "1.0.0" }, { location: "platform/hf-conus/2.10.0/c1/" }),   // a folder
+  data("hydrowf/hf-conus", "9.0.0", { id: "hydrofabric-gpkg", version: "9.9.9" }, { location: "platform/hf-conus/9.0.0/c1/x.gpkg" }),  // no such datatype
+  data("alice/my-run", "1.0.0", { id: "ngen-run", version: "1.0.0" }, { location: "users/u1/runs/j1/run/ngen-run/ngen-run.tgz" }),  // another type
+  data("hydrowf/nwm-forcing-3", "1.0.0", { id: "nwm-forcing", version: "1.0.0" }, { url: "s3://noaa/x" }),
 ];
+const DATUM = (id, version) => DATA.find((d) => d.kind === "data" && d.id === id && d.version === version);
 
 function chain() {
-  let d = { ...P.emptyDraft(), id: "my-flow", title: "My flow" };
+  let d = { ...P.emptyDraft(), id: "alice/my-flow", title: "My flow" };
   for (const id of ["ngiab-preprocess", "ngiab-run", "ngiab-to-cng"]) d = P.addStep(d, tool(id)).draft;
   d = P.link(d, TOOLS, { step: "ngiab-preprocess", output: "ngen_run" }, { step: "ngiab-run", port: "ngen_run" });
   d = P.link(d, TOOLS, { step: "ngiab-run", output: "ngen_run" }, { step: "ngiab-to-cng", port: "ngen_run" });
@@ -101,16 +108,16 @@ test("removing a step removes its links and results", () => {
 test("the pipeline JSON: run inputs, constants, links, formats and outputs as hydrowf-core has them", () => {
   let d = chain();
   d = P.setSource(d, "ngiab-preprocess", "feature", { input: true });
-  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrofabric-gpkg", version: "2.2.0" } });
+  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
   d = P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "ngiab_mine" });
   d = P.setFormat(d, "ngiab-to-cng", "cng", "ngen-cng");
   d = P.setResult(d, "ngiab-run", "ngen_run", true);
   assert.deepEqual(P.toPipeline(d, TOOLS), {
-    kind: "pipeline", id: "my-flow", version: "0.1.0", title: "My flow", description: "", visibility: "owner",
+    kind: "pipeline", id: "alice/my-flow", version: "0.1.0", title: "My flow", description: "", visibility: "owner",
     inputs: [{ name: "feature", type: "string", pattern: "^(?:gage-[0-9]+)$" }],          // no `path`
     steps: [
       { name: "ngiab-preprocess", tool: { id: "ngiab-preprocess", version: "0.1.0" },
-        inputs: { feature: { input: "feature" }, hydrofabric: { data: { id: "hydrofabric-gpkg", version: "2.2.0" } } } },
+        inputs: { feature: { input: "feature" }, hydrofabric: { data: { id: "hydrowf/hf-conus", version: "2.2.0" } } } },
       { name: "ngiab-run", tool: { id: "ngiab-run", version: "2.1.0" },
         inputs: { ngen_run: { step: "ngiab-preprocess", output: "ngen_run" } } },
       { name: "ngiab-to-cng", tool: { id: "ngiab-to-cng", version: "0.4.1" },
@@ -145,7 +152,7 @@ test("a published pipeline opens as a draft that publishes the same pipeline", (
 
 test("problems name what the registry would refuse", () => {
   assert.deepEqual(P.problems(P.emptyDraft(), TOOLS),
-                   ["the pipeline needs an id: lowercase letters, digits, . and -, at most 63", "the pipeline needs a title",
+                   ["the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .", "the pipeline needs a title",
                     "add at least one step"]);
   assert.deepEqual(P.problems(chain(), TOOLS),
                    ["ngiab-preprocess: feature is required", "ngiab-preprocess: hydrofabric is required"]);
@@ -167,11 +174,11 @@ test("a constant must be what hydrowf-core's value_problem takes: typed, and mat
 
 test("problems check every constant, data lego, link and format the editor can see", () => {
   let d = P.setSource(chain(), "ngiab-preprocess", "feature", { value: "gage-01" });
-  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrofabric-gpkg", version: "2.2.0" } });
+  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
   assert.deepEqual(P.problems(d, TOOLS, DATA), []);
   const bad = P.setSource(d, "ngiab-preprocess", "feature", { value: "station-1" });
   assert.deepEqual(P.problems(bad, TOOLS, DATA), ['ngiab-preprocess.feature: "station-1" does not match ^(?:gage-[0-9]+)$']);
-  const dir = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrofabric-gpkg", version: "2.10.0" } });
+  const dir = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.10.0" } });
   assert.match(P.problems(dir, TOOLS, DATA)[0], /is a directory .* wants a file/);
   const stray = P.setSource(d, "ngiab-run", "colour", { value: "red" });
   assert.deepEqual(P.problems(stray, TOOLS, DATA), ["ngiab-run: ngiab-run has no input colour"]);
@@ -187,7 +194,7 @@ test("changing a format re-checks the links that read it", () => {
   assert.ok(P.problems(d, TOOLS, DATA).some((p) => p.startsWith("teehr-evaluate.timeseries: ngiab-to-cng.cng is directory of ngen-cng")));
 });
 
-test("a dataset port can't read in place an output its data lego keeps as one .tgz", () => {
+test("a dataset port can't read in place an output its datatype keeps as one .tgz", () => {
   const d = P.addStep(chain(), tool("run-reader")).draft;
   const from = { step: "ngiab-run", output: "ngen_run" };
   const to = { step: "run-reader", port: "ngen_run" };
@@ -195,15 +202,33 @@ test("a dataset port can't read in place an output its data lego keeps as one .t
   assert.equal(P.linkProblem(d, TOOLS, from, to, []), null);                            // unknown storage: allowed
 });
 
-test("a port is offered the data legos it can take by id, oldest version first", () => {
+test("a port is offered the data legos of its datatype it can take, oldest version first", () => {
   const hf = tool("ngiab-preprocess").inputs[1];
-  assert.deepEqual(P.dataChoices(hf, tool("ngiab-preprocess"), DATA).map((x) => x.version), ["2.2.0"]);  // not the dir, not output
+  // not the folder copy, not a lego of an unregistered datatype version, not another datatype's
+  assert.deepEqual(P.dataChoices(hf, tool("ngiab-preprocess"), DATA).map(P.key), ["hydrowf/hf-conus@2.2.0"]);
   const forcing = tool("forcing-reader").inputs[0];
-  assert.deepEqual(P.dataChoices(forcing, tool("forcing-reader"), DATA).map((x) => x.id), ["nwm-forcing"]);
-  assert.match(P.dataSourceProblem(forcing, DATA[3], { ...tool("forcing-reader"), network: false }), /must declare network: true/);
-  assert.match(P.dataSourceProblem({ ...forcing, type: "file" }, DATA[3], tool("forcing-reader")), /feeds a dataset port/);
-  assert.match(P.dataSourceProblem(hf, { id: "hydrofabric-gpkg", storage: { driver: "iceberg" } }, tool("ngiab-preprocess")),
-               /iceberg data .* feeds a dataset port/);
+  assert.deepEqual(P.dataChoices(forcing, tool("forcing-reader"), DATA).map((x) => x.id), ["hydrowf/nwm-forcing-3"]);
+  const external = DATUM("hydrowf/nwm-forcing-3", "1.0.0");
+  assert.match(P.dataSourceProblem(forcing, external, { ...tool("forcing-reader"), network: false }, DATA), /must declare network: true/);
+  assert.match(P.dataSourceProblem({ ...forcing, type: "file" }, external, tool("forcing-reader"), DATA), /feeds a dataset port/);
+  assert.match(P.dataSourceProblem(hf, DATUM("alice/my-run", "1.0.0"), tool("ngiab-preprocess"), DATA),
+               /data alice\/my-run is ngen-run, the port wants hydrofabric-gpkg/);
+  assert.match(P.dataSourceProblem(hf, DATUM("hydrowf/hf-conus", "9.0.0"), tool("ngiab-preprocess"), DATA),
+               /hydrofabric-gpkg@9\.9\.9 is not a registered datatype/);
+  const iceberg = [datatype("hydrofabric-gpkg", { driver: "iceberg", tables: { network: {} } }, "3.0.0"),
+                   data("hydrowf/hf-tables", "1.0.0", { id: "hydrofabric-gpkg", version: "3.0.0" }, { tables: { network: "hf.network" } })];
+  assert.match(P.dataSourceProblem(hf, iceberg[1], tool("ngiab-preprocess"), iceberg), /iceberg data .* feeds a dataset port/);
+});
+
+test("data at a place its datatype's driver doesn't read is refused, as the registry would (data_problem)", () => {
+  const types = DATA.filter((d) => d.kind === "datatype");
+  assert.equal(P.dataProblem(DATUM("hydrowf/hf-conus", "2.2.0"), types), null);
+  assert.match(P.dataProblem(data("x", "1.0.0", { id: "hydrofabric-gpkg", version: "1.0.0" }, { url: "s3://a/b" }), types),
+               /is stac data, which is at a `location`, not a `url`/);
+  assert.match(P.dataProblem(data("x", "1.0.0", { id: "ngen-run", version: "1.0.0" }, { location: "users/u1/runs/j/run/x/" }), types),
+               /keeps each copy as one \.tgz/);
+  assert.equal(P.hostedProblem("x", "users/u1/runs/j/run/ngen-run.tgz", "directory", "tgz"), null);   // Argo unpacks it
+  assert.match(P.hostedProblem("x", "a/b.tgz", "dataset", "tgz"), /reads files in place, not a \.tgz/);
 });
 
 test("the outputs a port could be linked from, for choosing without a pointer", () => {
@@ -233,17 +258,29 @@ test("a new run input never takes a name another input has", () => {
 });
 
 test("a pipeline whose tools give no file or directory output can still be published", () => {
-  let d = { ...P.emptyDraft(), id: "reader", title: "Reader" };
+  let d = { ...P.emptyDraft(), id: "alice/reader", title: "Reader" };
   d = P.addStep(d, tool("run-reader")).draft;
   d = P.setSource(d, "run-reader", "ngen_run", { input: true });
   assert.deepEqual(P.problems(d, TOOLS, DATA), []);
 });
 
 test("length limits are hydrowf-core's", () => {
-  const d = { ...chain(), id: "a".repeat(64), title: "t".repeat(201) };
+  const d = { ...chain(), id: `alice/${"a".repeat(64)}`, title: "t".repeat(201) };    // a name is at most 63
   const found = P.problems(d, TOOLS, DATA);
-  assert.ok(found.includes("the pipeline needs an id: lowercase letters, digits, . and -, at most 63"));
+  assert.ok(found.includes("the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold ."));
   assert.ok(found.includes("the title is at most 200 characters"));
+});
+
+test("a pipeline id is hydrowf-core's LegoId: <namespace>/<name>, no reserved namespace, no odd sequences", () => {
+  for (const ok of ["alice/my-flow", "a/b", "usu-hydrology/flow.v2", `${"n".repeat(39)}/${"x".repeat(63)}`]) {
+    assert.equal(P.legoIdProblem(ok), null, ok);
+  }
+  for (const bad of ["my-flow", "alice/", "/flow", "Alice/flow", "a.b/flow", "-a/flow", "a/flow-", "a/b/c",
+                     `${"n".repeat(40)}/flow`, "alice/a b"]) {
+    assert.match(P.legoIdProblem(bad), /needs an id <namespace>\/<name>/, bad);
+  }
+  assert.match(P.legoIdProblem("users/flow"), /namespace users is reserved/);
+  assert.match(P.legoIdProblem("alice/a..b"), /holds no/);
 });
 
 test("a stored or imported draft is checked and completed before it is kept", () => {

@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   tools: {},                 // "id@version" -> tool lego (every version the user may see)
-  dataLegos: [],
+  dataLegos: [],             // data and datatype legos (pipeline.js tells them apart by kind)
   pipelines: [],             // the newest version of each pipeline the user may see: templates
   drafts: load(),            // key -> draft
   current: null,             // the open draft's key
@@ -131,7 +131,7 @@ function panel() {
 function settingsForm(d) {
   const form = document.createElement("div");
   form.innerHTML = `<h3>Pipeline</h3>
-    <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false" placeholder="my-pipeline"></label>
+    <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false" placeholder="your-namespace/my-pipeline" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
     <label class="field"><span class="field-title">version</span><input name="version" spellcheck="false"></label>
     <label class="field"><span class="field-title">title</span><input name="title"></label>
     <label class="field"><span class="field-title">description</span><textarea name="description" rows="3"></textarea></label>
@@ -434,10 +434,11 @@ async function importDraft(file) {
 
 async function refreshCatalogue() {
   try {
-    const [tools, dataLegos, pipelines] = await Promise.all([api.tools(), api.dataLegos(), api.pipelines()]);
+    const [tools, dataLegos, datatypes, pipelines] = await Promise.all([api.tools(), api.dataLegos(), api.datatypes(),
+                                                                       api.pipelines()]);
     answered();
     state.tools = Object.fromEntries(tools.map((t) => [P.key(t), t]));
-    state.dataLegos = dataLegos;
+    state.dataLegos = [...dataLegos, ...datatypes];
     state.pipelines = newest(pipelines);
     palette();
     show();

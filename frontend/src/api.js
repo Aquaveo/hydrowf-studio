@@ -43,6 +43,7 @@ export class Api {
 
   tools() { return this.call("GET", "legos/?kind=tool"); }
   dataLegos() { return this.call("GET", "legos/?kind=data"); }
+  datatypes() { return this.call("GET", "legos/?kind=datatype"); }
   pipelines() { return this.call("GET", "legos/?kind=pipeline"); }
   publish(pipeline) { return this.call("POST", "legos/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }

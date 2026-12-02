@@ -14,7 +14,8 @@ export function modeOf(src) {
 }
 
 /** One field per tool input: its port, its current source, and the modes it can take. `dataLegos`: the
- *  registry's data legos (a port is offered those it can take by id); `linkChoices(port)`: the step outputs
+ *  registry's data and datatype legos (a port is offered the data legos of its datatype it can
+ *  take); `linkChoices(port)`: the step outputs
  *  that could feed it ("step.output"), so a link can be made without a pointer. */
 export function fieldsFor(step, tool, dataLegos = [], linkChoices = () => []) {
   return tool.inputs.map((port) => {
@@ -142,7 +143,8 @@ export function renderStep(container, { step, tool, draft, dataLegos, linkChoice
       if (mode.value === "unset") onSource(port.name, null);
       else if (mode.value === "run") onSource(port.name, { input: true });
       else if (mode.value === "data") {
-        const d = field.dataChoices.at(-1);                        // the newest version
+        const first = field.dataChoices[0].id;                    // the first id's newest version: a start, the
+        const d = field.dataChoices.filter((c) => c.id === first).at(-1);   // list below picks any copy
         onSource(port.name, { data: { id: d.id, version: d.version } });
       } else if (mode.value === "linked") {
         const [stepName, output] = field.linkChoices[0].split(".");

@@ -10,10 +10,14 @@ const TOOL = {
   outputs: [{ name: "cng", type: "directory", formats: ["ngen-cng", "teehr-timeseries"] },
             { name: "count", type: "int" }],
 };
-const DATA = [{ id: "hydrofabric-gpkg", version: "2.2.0", data_kind: "managed",
-                storage: { driver: "stac", location: "managed/hf/conus.gpkg" } },
-              { id: "hydrofabric-gpkg", version: "9.0.0", data_kind: "output", storage: { driver: "stac" } },   // not by id
-              { id: "ngen-run", version: "1.0.0", data_kind: "output", storage: { driver: "stac" } }];
+const DATA = [{ kind: "datatype", id: "hydrofabric-gpkg", version: "1.0.0", storage: { driver: "stac", archive: "none" } },
+              { kind: "datatype", id: "ngen-run", version: "1.0.0", storage: { driver: "stac", archive: "tgz" } },
+              { kind: "data", id: "hydrowf/hf-conus", version: "2.2.0", type: { id: "hydrofabric-gpkg", version: "1.0.0" },
+                location: "platform/hf-conus/2.2.0/c1/conus.gpkg" },
+              { kind: "data", id: "hydrowf/hf-conus", version: "3.0.0", type: { id: "hydrofabric-gpkg", version: "1.0.0" },
+                location: "platform/hf-conus/3.0.0/c1/" },                                                  // a folder: not a file port's
+              { kind: "data", id: "alice/my-run", version: "1.0.0", type: { id: "ngen-run", version: "1.0.0" },
+                location: "users/u1/runs/j1/run/ngen-run/ngen-run.tgz" }];
 
 test("each source shape has its mode", () => {
   assert.deepEqual([null, { step: "a", output: "b" }, { input: true }, { data: { id: "x", version: "1.0.0" } },
@@ -25,7 +29,8 @@ test("a field offers the modes its port can take", () => {
   const [linked, name, hydrofabric] = fieldsFor(step, TOOL, DATA, (port) => (port.name === "hydrofabric" ? ["prep.hf"] : []));
   assert.equal(linked.mode, "linked");
   assert.equal(linked.linkedFrom, "run.ngen_run");
-  assert.deepEqual(linked.modes, ["unset", "run", "linked"]);             // no output data by id
+  assert.deepEqual(linked.modes, ["unset", "run", "data", "linked"]);     // a published run (one .tgz) fits it
+  assert.deepEqual(linked.dataChoices.map((d) => d.id), ["alice/my-run"]);
   assert.deepEqual(name.modes, ["unset", "value", "run"]);
   assert.equal(name.required, false);                                     // it has a default
   assert.deepEqual(hydrofabric.modes, ["unset", "run", "data", "linked"]);          // linkable without a pointer

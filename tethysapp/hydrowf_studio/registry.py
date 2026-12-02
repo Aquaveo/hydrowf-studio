@@ -4,7 +4,7 @@ refuses is Refused with its problems as the reason (422), 409 for a version that
 that's someone else's."""
 from .service import Refused, ServiceClient, part
 
-KINDS = ("tool", "data", "pipeline")
+KINDS = ("tool", "datatype", "data", "pipeline")
 
 
 class RegistryClient(ServiceClient):

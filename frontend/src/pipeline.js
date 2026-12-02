@@ -13,10 +13,22 @@
 // publishes. The rules here are hydrowf-core's (models/lego.py, registry/validate.py), so what the editor
 // allows the registry takes; the registry still has the last word.
 //
-// `tools` maps "id@version" to a tool lego as the registry serves it; `dataLegos` is the registry's data list.
+// `tools` maps "id@version" to a tool lego as the registry serves it; `dataLegos` is the registry's data and
+// datatype legos, one list (`kind` tells them apart): a port names a datatype, a data lego its datatype (`type`).
 
 export const STEP_NAME = /^[a-z][a-z0-9-]*$/;            // StepName, also the Argo task name; at most 40
-export const LEGO_ID = /^[a-z0-9][a-z0-9.-]*$/;          // LegoId; at most 63
+// LegoId (models/lego.py): <namespace>/<name>, the namespace a GitHub-style handle, the name a DNS-label-like part
+export const LEGO_ID = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/;
+const RESERVED_NAMESPACES = ["users", "platform", "uploads", "admin", "api"];
+/** Why `id` isn't a lego id hydrowf-core takes, or null. */
+export function legoIdProblem(id) {
+  const rule = "the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .";
+  if (typeof id !== "string" || !LEGO_ID.test(id)) return rule;
+  const [namespace, name] = id.split("/");
+  if (RESERVED_NAMESPACES.includes(namespace)) return `the namespace ${namespace} is reserved`;
+  if (["..", ".-", "-."].some((seq) => name.includes(seq))) return 'a name holds no "..", ".-" or "-."';
+  return null;
+}
 export const SEMVER = /^\d+\.\d+\.\d+$/;                 // SemVer; at most 32
 export const PORT_NAME = /^[a-z_][a-z0-9_]*$/;
 export const LINKABLE_OUTPUT = ["file", "directory"];
@@ -31,7 +43,7 @@ export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", descript
 const semverKey = (v) => String(v).split(".").map((n) => n.padStart(10, "0")).join(".");
 export const byVersion = (a, b) => (semverKey(a.version) < semverKey(b.version) ? -1 : semverKey(a.version) > semverKey(b.version) ? 1 : 0);
 
-/** The data lego a step writes to its tool's `output`: the step's choice, else the port's first format. */
+/** The datatype a step writes to its tool's `output`: the step's choice, else the port's first format. */
 export function chosenFormat(step, port) {
   return step.formats?.[port.name] ?? port.formats?.[0] ?? port.data ?? null;
 }
@@ -59,36 +71,71 @@ export function valueProblem(port, value) {
   return null;
 }
 
-/** Why data lego `data` can't feed `port` of `tool` (registry/validate.py data_source_problem), or null. */
-export function dataSourceProblem(port, data, tool) {
+const ofKind = (legos, kind) => legos.filter((l) => l.kind === kind);
+const PLACE = { stac: "location", external: "url", iceberg: "tables" };
+
+/** Why `data` doesn't fit its datatype (registry/validate.py data_problem): the datatype isn't registered, or the
+ *  place isn't the one its driver reads. */
+export function dataProblem(data, datatypes) {
+  const datatype = datatypes.find((t) => t.id === data.type?.id && t.version === data.type?.version);
+  if (!datatype) return `type ${data.type?.id}@${data.type?.version} is not a registered datatype`;
+  const driver = datatype.storage?.driver;
+  const place = PLACE[driver];
+  if (place && data[place] == null) {
+    const given = Object.values(PLACE).find((name) => data[name] != null) ?? "place";
+    return `${datatype.id} is ${driver} data, which is at a \`${place}\`, not a \`${given}\``;
+  }
+  if (driver === "stac" && datatype.storage.archive === "tgz" && !data.location.endsWith(".tgz")) {
+    return `${datatype.id} keeps each copy as one .tgz, so its location ends in .tgz, not ${JSON.stringify(data.location)}`;
+  }
+  if (driver === "iceberg") {
+    const want = Object.keys(datatype.storage.tables ?? {}).sort();
+    const have = Object.keys(data.tables).sort();
+    if (have.join(",") !== want.join(",")) return `its tables ${JSON.stringify(have)} are not ${datatype.id}'s ${JSON.stringify(want)}`;
+  }
+  return null;
+}
+
+/** Why hosted data at `location` can't feed a `portType` port (validate.py hosted_problem): Argo stages it as the
+ *  file or directory the location names (a "/"-ended key, or one .tgz, is a directory); a dataset port reads
+ *  files in place, so never a .tgz. */
+export function hostedProblem(dataId, location, portType, archive = "none") {
+  if (portType === "dataset") return archive === "tgz" ? `data ${dataId} is one .tgz (${location}): a dataset port reads files in place, not a .tgz` : null;
+  const kind = location.endsWith("/") || archive === "tgz" ? "directory" : "file";
+  return kind === portType ? null : `data ${dataId} is a ${kind} (${location}), the port wants a ${portType}`;
+}
+
+/** Why data lego `data` can't feed `port` of `tool` (registry/validate.py data_source_problem), or null.
+ *  `dataLegos`: the registry's data and datatype legos (required: without the datatypes nothing fits). */
+export function dataSourceProblem(port, data, tool, dataLegos) {
   if (!DATA_PORT.includes(port.type)) return `a ${port.type} port can't take a data lego`;
-  if (!data) return "that data lego isn't in the registry";
-  if (port.data !== data.id) return `data lego ${data.id} doesn't fit a port of ${port.data}`;
-  const storage = data.storage ?? {};
+  if (!data || data.kind !== "data") return "that data lego isn't in the registry";
+  if (port.data !== data.type?.id) return `data ${data.id} is ${data.type?.id}, the port wants ${port.data}`;
+  const datatypes = ofKind(dataLegos, "datatype");
+  const problem = dataProblem(data, datatypes);
+  if (problem) return `data ${data.id}: ${problem}`;
+  const storage = datatypes.find((t) => t.id === data.type.id && t.version === data.type.version).storage;
   if (storage.driver === "external") {
     if (port.type !== "dataset") return `external data ${data.id} is read in place: it feeds a dataset port, not a ${port.type} port`;
     if (!tool.network) return `external data ${data.id} is read from the internet: ${tool.id} must declare network: true`;
     return null;
   }
-  if (storage.driver === "stac" && storage.location != null) {
-    if (port.type === "dataset") return null;
-    const kind = storage.location.endsWith("/") ? "directory" : "file";
-    return kind === port.type ? null : `managed data ${data.id} is a ${kind} (${storage.location}), the port wants a ${port.type}`;
-  }
-  if (storage.driver === "stac") return `${data.id} is output data: a run's output is passed as a link or an s3:// input, not by id`;
+  if (storage.driver === "stac") return hostedProblem(data.id, data.location, port.type, storage.archive);
   if (port.type !== "dataset") return `${storage.driver} data ${data.id} is read in place: it feeds a dataset port, not a ${port.type} port`;
   return null;
 }
 
-/** The data legos `port` of `tool` can take by id, oldest version first. */
+/** The data legos `port` of `tool` can take (their type is the port's datatype): copies of one datatype under
+ *  several ids, so by id, then oldest version first. */
 export function dataChoices(port, tool, dataLegos) {
-  return dataLegos.filter((d) => d.id === port.data && !dataSourceProblem(port, d, tool)).sort(byVersion);
+  return ofKind(dataLegos, "data").filter((d) => d.type?.id === port.data && !dataSourceProblem(port, d, tool, dataLegos))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : byVersion(a, b)));
 }
 
 /** Why the output `from` can't feed the input `to`, ignoring what feeds `to` now (validate.py source_problem):
- *  only file and directory outputs link; a link carries the format its step chose, and fits a port of the same
- *  type and data lego, or a dataset port of that data lego, read in place unless that lego keeps outputs as one
- *  .tgz (linked_read_problem). */
+ *  only file and directory outputs link; a link carries the datatype its step chose, and fits a port of the same
+ *  type and datatype, or a dataset port of that datatype, read in place unless the datatype's newest version keeps
+ *  outputs as one .tgz (linked_read_problem). */
 export function linkFit(draft, tools, from, to, dataLegos = []) {
   const source = draft.steps.find((s) => s.name === from.step);
   const target = draft.steps.find((s) => s.name === to.step);
@@ -100,7 +147,7 @@ export function linkFit(draft, tools, from, to, dataLegos = []) {
   if (!LINKABLE_OUTPUT.includes(output.type)) return `${from.step}.${from.output} is a ${output.type} output`;
   const data = chosenFormat(source, output);
   if (port.type === "dataset" && data === port.data) {
-    const newest = dataLegos.filter((d) => d.id === data).sort(byVersion).at(-1);
+    const newest = ofKind(dataLegos, "datatype").filter((d) => d.id === data).sort(byVersion).at(-1);   // render stores by it
     if (newest?.storage?.driver === "stac" && newest.storage.archive === "tgz") {
       return `${from.step}.${from.output} is stored as one .tgz (${data}): a dataset port can't read it in place`;
     }
@@ -342,7 +389,8 @@ export function normalizeDraft(raw) {
 /** What the registry would refuse that the editor can see: hints before publishing. */
 export function problems(draft, tools, dataLegos = []) {
   const found = [];
-  if (!LEGO_ID.test(draft.id) || draft.id.length > 63) found.push("the pipeline needs an id: lowercase letters, digits, . and -, at most 63");
+  const idProblem = legoIdProblem(draft.id);
+  if (idProblem) found.push(idProblem);
   if (!SEMVER.test(draft.version) || draft.version.length > 32) found.push("the version is three numbers, like 0.1.0");
   if (!draft.title.trim()) found.push("the pipeline needs a title");
   if (draft.title.length > 200) found.push("the title is at most 200 characters");
@@ -365,7 +413,7 @@ export function problems(draft, tools, dataLegos = []) {
         const problem = valueProblem(port, src.value);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
       } else if ("data" in src) {
-        const problem = dataSourceProblem(port, dataByKey.get(key(src.data)), tool);
+        const problem = dataSourceProblem(port, dataByKey.get(key(src.data)), tool, dataLegos);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
       } else if (isLink(src)) {
         const problem = linkFit(draft, tools, { step: src.step, output: src.output }, { step: s.name, port: port.name }, dataLegos);
