@@ -63,18 +63,30 @@ def json_body(raw: bytes) -> Any:
 
 def lego_body(raw: bytes) -> dict:
     """A lego to publish: a JSON object. What makes it a valid lego is the registry's to say."""
+    return object_body(raw, "publish a lego")
+
+
+MAX_KEEP = 64                                 # /ogc's limit on outputs kept by one run
+
+
+def execute_body(raw: bytes) -> tuple[dict, list[str]]:
+    """An execute body: {"inputs": {name: value}, "keep"?: ["<step>/<output>", ...]}, as (inputs, keep). Whether
+    they fit the pipeline is /ogc's to say; the shape is checked here."""
+    body = json_body(raw)
+    if not isinstance(body, dict) or not isinstance(body.get("inputs"), dict) or not set(body) <= {"inputs", "keep"}:
+        raise BadRequest('run a pipeline with {"inputs": {<name>: <value>, ...}, "keep": ["<step>/<output>", ...]}')
+    keep = body.get("keep", [])
+    if not isinstance(keep, list) or len(keep) > MAX_KEEP or not all(
+            isinstance(ref, str) and ref.count("/") == 1 and all(ref.split("/")) for ref in keep):
+        raise BadRequest(f'keep is a list of at most {MAX_KEEP} "<step>/<output>" names')
+    return body["inputs"], keep
+
+
+def object_body(raw: bytes, what: str) -> dict:
     body = json_body(raw)
     if not isinstance(body, dict):
-        raise BadRequest("publish a lego as a JSON object")
+        raise BadRequest(f"{what} as a JSON object")
     return body
-
-
-def inputs_body(raw: bytes) -> dict:
-    """An execute body: {"inputs": {name: value}}. Whether the inputs fit the pipeline is /ogc's to say."""
-    body = json_body(raw)
-    if not isinstance(body, dict) or not isinstance(body.get("inputs"), dict) or set(body) != {"inputs"}:
-        raise BadRequest('run a pipeline with {"inputs": {<name>: <value>, ...}}')
-    return body["inputs"]
 
 
 def respond(method: str, methods: dict[str, Callable[[Clients], Any]], authenticated: bool,
@@ -113,7 +125,18 @@ def process(c: Clients, process_id: str) -> dict:
 
 
 def run(c: Clients, process_id: str, raw: bytes) -> dict:
-    return c.ogc.execute(process_id, inputs_body(raw))
+    inputs, keep = execute_body(raw)
+    return c.ogc.execute(process_id, inputs, keep)
+
+
+def publish_output(c: Clients, job_id: str, step: str, output: str, raw: bytes) -> dict:
+    """A kept output of the user's job as a data lego of theirs: {id, version, title, ...} (what /ogc takes)."""
+    lego = object_body(raw, "publish an output")             # checked before /ogc is asked
+    return c.ogc.publish_output(job_id, step, output, lego)
+
+
+def delete_output(c: Clients, job_id: str, step: str, output: str) -> dict:
+    return c.ogc.delete_output(job_id, step, output)
 
 
 def jobs(c: Clients) -> list:

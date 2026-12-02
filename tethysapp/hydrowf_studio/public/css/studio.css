@@ -48,6 +48,11 @@ h3 { margin: 4px 0 8px; font-size: 15px; } h4 { margin: 12px 0 4px; font-size: 1
 .status-failed, .status-dismissed { color: var(--danger); } .status-skipped, .status-pending { color: var(--skip); }
 dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 360px; }
 dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
+.keep-box { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 4px 8px 8px; }
+.keep-box label.keep { display: block; color: var(--ink); }
+.kept ul { list-style: none; margin: 4px 0; padding: 0; }
+.kept li { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.kept code { font-size: 11px; }
 /* the canvas */
 .node-box { fill: var(--node); stroke: var(--line); stroke-width: 1.5; }
 .node-head { fill: var(--node-head); }

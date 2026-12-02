@@ -58,3 +58,18 @@ test("csrfToken reads the cookie", () => {
   assert.equal(csrfToken("csrftoken=abc"), "abc");
   assert.equal(csrfToken("other=1"), "");
 });
+
+test("a run sends what to keep; a kept output is published or deleted at its own escaped address", async () => {
+  const { get, calls } = fakeFetch(201, { id: "alice/my-run" });
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  await api.run("alice/flow@0.1.0", { a: 1 }, ["to-cng/cng"]);
+  assert.equal(calls[0].body, JSON.stringify({ inputs: { a: 1 }, keep: ["to-cng/cng"] }));
+  await api.publishOutput("j 1", "to-cng", "cng", { id: "alice/my-run" });
+  assert.equal(calls[1].url, "/api/jobs/j%201/outputs/to-cng/cng/publish/");
+  assert.equal(calls[1].method, "POST");
+  assert.equal(calls[1].body, JSON.stringify({ id: "alice/my-run" }));
+  await api.deleteOutput("j", "../run", "ngen_run");
+  assert.equal(calls[2].url, "/api/jobs/j/outputs/..%2Frun/ngen_run/");
+  assert.equal(calls[2].method, "DELETE");
+  assert.equal(calls[2].headers["X-CSRFToken"], "t");
+});

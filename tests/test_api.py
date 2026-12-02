@@ -36,14 +36,25 @@ def test_anything_else_is_left_to_the_portal():
 
 
 @pytest.mark.parametrize("raw", [b"", b"not json", b"\xff", b"[]", b'"x"', b'{"inputs": []}',
-                                 b'{"inputs": {}, "x": 1}'])
-def test_an_execute_body_is_inputs_only(raw):
+                                 b'{"inputs": {}, "x": 1}', b'{"inputs": {}, "keep": "run/out"}',
+                                 b'{"inputs": {}, "keep": ["run"]}', b'{"inputs": {}, "keep": ["run/out/x"]}',
+                                 b'{"inputs": {}, "keep": ["/out"]}', b'{"inputs": {}, "keep": [3]}',
+                                 b'{"inputs": {}, "keep": [' + b", ".join([b'"s/o"'] * 65) + b']}'])
+def test_an_execute_body_is_inputs_and_what_to_keep(raw):
     with pytest.raises(api.BadRequest):
-        api.inputs_body(raw)
+        api.execute_body(raw)
 
 
-def test_an_execute_body_gives_its_inputs():
-    assert api.inputs_body(b'{"inputs": {"feature": "gage-01031510"}}') == {"feature": "gage-01031510"}
+def test_an_execute_body_gives_its_inputs_and_keep():
+    assert api.execute_body(b'{"inputs": {"feature": "gage-01031510"}}') == ({"feature": "gage-01031510"}, [])
+    assert api.execute_body(b'{"inputs": {}, "keep": ["to-cng/cng", "run/ngen_run"]}') == (
+        {}, ["to-cng/cng", "run/ngen_run"])
+
+
+@pytest.mark.parametrize("raw", [b"", b"[]", b'"x"', b"{"])
+def test_an_output_to_publish_is_an_object(raw):
+    with pytest.raises(api.BadRequest):
+        api.publish_output(api.Clients(None, None), "j", "run", "out", raw)
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b"3", b"{"])
@@ -69,10 +80,15 @@ def test_the_calls_reach_the_right_service():
     ogc, registry = Recorder(execute={"jobID": "j"}), Recorder(publish={"id": "my-flow"})
     clients = api.Clients(ogc, registry)
     assert api.run(clients, "my-flow@0.1.0", b'{"inputs": {"a": 1}}') == {"jobID": "j"}
+    api.run(clients, "my-flow@0.1.0", b'{"inputs": {}, "keep": ["to-cng/cng"]}')
+    api.publish_output(clients, "j", "to-cng", "cng", b'{"id": "alice/my-run"}')
+    api.delete_output(clients, "j", "to-cng", "cng")
     assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
     api.legos(clients, "")
-    assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}), ("dismiss", "j")]
+    assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
+                         ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
+                         ("delete_output", "j", "to-cng", "cng"), ("dismiss", "j")]
     assert registry.calls == [("publish", {"id": "my-flow"}), ("legos", None)]
 
 

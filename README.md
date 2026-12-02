@@ -21,6 +21,13 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
 - **Publish and run.** Publish stores the pipeline in hydrowf-registry as the user's own (owner
   visibility). /ogc then offers it to that user alone, as `<id>@<version>`, within a minute. Run starts
   it as one job.
+- **Keep and publish.** The run dialog lists every step's file and directory outputs; the ones checked are kept
+  past the job (hydrowf-ogc's `keep`, at most 64). A finished job lists what it kept (from `/ogc`'s steps
+  answer), and each kept output can be published as a data lego of the user's: id `<namespace>/<name>`,
+  version, title, visibility, and an optional period (public data says when it is; without one, /ogc reads it
+  from the output's manifest), or deleted. A kept output outlives its job: dismissing the job leaves it, counting
+  against the user's storage, and the studio then has no way to reach it, so the job panel warns first. What
+  was published or deleted is remembered while the page is open (/ogc keeps listing it under the job's `kept`).
 - **Drafts.** Drafts live in the browser (localStorage). Export and Import move them between browsers as
   JSON. Import also opens a published pipeline's JSON.
 

@@ -73,6 +73,16 @@ def job_steps(request, job_id):
     return respond(request, {"GET": lambda c: api.steps(c, job_id)})
 
 
+@controller(url="api/jobs/{job_id}/outputs/{step}/{output}/publish", login_required=False)
+def job_output_publish(request, job_id, step, output):
+    return respond(request, {"POST": lambda c: api.publish_output(c, job_id, step, output, request.body)}, ok=201)
+
+
+@controller(url="api/jobs/{job_id}/outputs/{step}/{output}", login_required=False)
+def job_output(request, job_id, step, output):
+    return respond(request, {"DELETE": lambda c: api.delete_output(c, job_id, step, output)})
+
+
 @controller(url="api/jobs/{job_id}/results", login_required=False)
 def job_results(request, job_id):
     return respond(request, {"GET": lambda c: api.results(c, job_id)})

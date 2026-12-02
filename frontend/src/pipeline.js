@@ -20,9 +20,9 @@ export const STEP_NAME = /^[a-z][a-z0-9-]*$/;            // StepName, also the A
 // LegoId (models/lego.py): <namespace>/<name>, the namespace a GitHub-style handle, the name a DNS-label-like part
 export const LEGO_ID = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/;
 const RESERVED_NAMESPACES = ["users", "platform", "uploads", "admin", "api"];
-/** Why `id` isn't a lego id hydrowf-core takes, or null. */
-export function legoIdProblem(id) {
-  const rule = "the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .";
+/** Why `id` isn't a lego id hydrowf-core takes, or null; `what` names the lego in the message. */
+export function legoIdProblem(id, what = "pipeline") {
+  const rule = `the ${what} needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .`;
   if (typeof id !== "string" || !LEGO_ID.test(id)) return rule;
   const [namespace, name] = id.split("/");
   if (RESERVED_NAMESPACES.includes(namespace)) return `the namespace ${namespace} is reserved`;
