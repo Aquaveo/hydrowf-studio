@@ -70,8 +70,15 @@ class OgcClient(ServiceClient):
         return self._dict("GET", f"/jobs/{part(job_id)}")
 
     def steps(self, job_id: str) -> dict:
-        """{"jobID", "steps": {step: pending|running|successful|failed|skipped}}, in the pipeline's order."""
+        """{"jobID", "steps": {step: pending|running|successful|failed|skipped}}, in the pipeline's order, and
+        while the job is paused at the storage quota, "paused": {"since", "until"}."""
         return self._dict("GET", f"/jobs/{part(job_id)}/steps")
+
+    def resume(self, job_id: str) -> dict:
+        """Carry on a job paused at the storage quota, at its next step. Refused 409 when it isn't paused, 413
+        (the usage in the message) while the user is still at the quota. Resuming twice changes nothing, so an
+        OutcomeUnknown (/ogc's 503: storage unreadable, before anything changed) is safe to retry."""
+        return self._dict("POST", f"/jobs/{part(job_id)}/resume")
 
     def results(self, job_id: str) -> dict:
         """Each output's link ({"href"} and/or {"s3"}, a directory's "files"). Only for a successful job."""

@@ -53,6 +53,8 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .kept ul { list-style: none; margin: 4px 0; padding: 0; }
 .kept li { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .kept code { font-size: 11px; }
+.paused { border-left: 3px solid var(--run); padding: 4px 8px; margin: 8px 0; }
+.paused p { margin: 0 0 6px; }
 /* the canvas */
 .node-box { fill: var(--node); stroke: var(--line); stroke-width: 1.5; }
 .node-head { fill: var(--node-head); }

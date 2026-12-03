@@ -118,6 +118,11 @@ def job_steps(request, job_id):
     return respond(request, {"GET": lambda c: api.steps(c, job_id)})
 
 
+@controller(url="api/jobs/{job_id}/resume", login_required=False)
+def job_resume(request, job_id):
+    return respond(request, {"POST": lambda c: api.resume(c, job_id)})
+
+
 @controller(url="api/jobs/{job_id}/outputs/{step}/{output}/publish", login_required=False)
 def job_output_publish(request, job_id, step, output):
     return respond(request, {"POST": lambda c: api.publish_output(c, job_id, step, output, request.body)}, ok=201)

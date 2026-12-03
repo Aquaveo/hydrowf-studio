@@ -42,7 +42,8 @@ class Unauthorized(ServiceError):
 
 
 class Refused(ServiceError):
-    """The service answered no (400 bad input, 403 not allowed, 404 unknown, 409 exists, 422 invalid)."""
+    """The service answered no (400 bad input, 403 not allowed, 404 unknown, 409 exists or not paused, 413 storage full,
+    422 invalid)."""
 
     def __init__(self, status: int, reason: str):
         super().__init__(reason)
