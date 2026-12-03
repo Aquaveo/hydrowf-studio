@@ -86,3 +86,12 @@ test("data is listed whole or as mine, read and deleted by its two escaped id pa
     ["GET", "/api/data/"], ["GET", "/api/data/?owner=me"], ["GET", "/api/data/alice/my%20run/1.0.0/"],
     ["DELETE", "/api/data/alice/my-run/1.0.0/"], ["GET", "/api/data/usage/"]]);
 });
+
+test("resume posts to the job's resume route", async () => {
+  const { get, calls } = fakeFetch(200, { jobID: "j 1", status: "running" });
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  assert.deepEqual(await api.resume("j 1"), { jobID: "j 1", status: "running" });
+  assert.equal(calls[0].url, "/api/jobs/j%201/resume/");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].headers["X-CSRFToken"], "t");
+});

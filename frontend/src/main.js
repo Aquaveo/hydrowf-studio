@@ -344,7 +344,7 @@ function closeJob() {
 
 async function showJob(id) {
   stopPolling();
-  state.job = { id, generation, record: null, steps: {}, kept: [], ...handledOf(id), results: null };
+  state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null };
   await pollJob(state.job);
 }
 
@@ -357,12 +357,13 @@ async function pollJob(job) {
     if (!current()) return;
     const steps = answer.steps ?? {};
     const kept = Array.isArray(answer.kept) ? answer.kept : [];
+    const paused = answer.paused && typeof answer.paused === "object" ? answer.paused : null;   // at the quota
     let results = job.results;
     if (record.status === "successful" && !results) {
       results = await api.results(job.id);
       if (!current()) return;
     }
-    Object.assign(job, { record, steps, kept, results });
+    Object.assign(job, { record, steps, kept, paused, results });
     answered();
   } catch (err) {
     if (!current()) return;
@@ -391,6 +392,7 @@ function jobPanel() {
     return li;
   }));
   box.append(head);
+  if (job.paused) box.append(pausedNotice(job));
   if (job.results) box.append(resultList(job.results));
   if (job.kept.length) box.append(keptList(job));
   const dismiss = document.createElement("button");
@@ -416,6 +418,35 @@ function jobPanel() {
     }
   });
   box.append(dismiss);
+}
+
+/** A job paused at the storage quota: /ogc's message says why and until when; Resume once data is deleted
+ *  (/ogc refuses with the usage while still at the quota). */
+function pausedNotice(job) {
+  const box = document.createElement("div");
+  box.className = "paused";
+  const text = document.createElement("p");
+  text.textContent = job.paused.since
+    ? "Paused: your storage is full. Delete data (the Data panel, or kept outputs), then resume this job." +
+      ` If it is still paused at ${String(job.paused.until).replace("T", " ").slice(0, 16)} UTC it is stopped;` +
+      " its kept outputs stay."
+    : "Pausing: your storage is full. The step at work finishes first; then delete data and resume this job.";
+  const resume = document.createElement("button");
+  resume.textContent = "Resume";
+  resume.addEventListener("click", async () => {
+    resume.disabled = true;
+    stopPolling();                                         // no poll rebuilds the panel (a fresh button) meanwhile
+    try {
+      await api.resume(job.id);
+      answered();
+      say(`job ${job.id} resumed`);
+    } catch (err) {
+      failed(err);
+    }
+    if (state.job === job) showJob(job.id);              // its new state, whatever the answer
+  });
+  box.append(text, resume);
+  return box;
 }
 
 /** A job's kept outputs: each can be published as data once the job has succeeded. */

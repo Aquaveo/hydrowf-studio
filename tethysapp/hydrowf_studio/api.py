@@ -8,7 +8,7 @@ is the Tethys glue.
 What a failure becomes for the browser (always {"error": <text>}):
 - BadRequest (a body the browser shouldn't send): 400
 - Unauthorized: 401 ({"login": <url>} is added by the controller)
-- Refused: the service's own status (400, 403, 404, 409, 422)
+- Refused: the service's own status (400, 403, 404, 409, 413, 422)
 - Unavailable: 503; OutcomeUnknown: 502 with "outcome": "unknown"; any other ServiceError: 502
 """
 import json
@@ -182,6 +182,10 @@ def job(c: Clients, job_id: str) -> dict:
 
 def steps(c: Clients, job_id: str) -> dict:
     return c.ogc.steps(job_id)
+
+
+def resume(c: Clients, job_id: str) -> dict:
+    return c.ogc.resume(job_id)
 
 
 def results(c: Clients, job_id: str) -> dict:

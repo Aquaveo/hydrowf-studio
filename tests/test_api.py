@@ -93,6 +93,7 @@ def test_the_calls_reach_the_right_service():
     api.delete_data(clients, "alice", "my-run", "1.0.0")
     assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
+    api.resume(clients, "j")
     api.legos(clients, "")
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
@@ -101,7 +102,7 @@ def test_the_calls_reach_the_right_service():
                          ("file_location", "alice", "my-run", "1.0.0", "a.tif"), ("start_upload",),
                          ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
-                         ("dismiss", "j")]
+                         ("dismiss", "j"), ("resume", "j")]
     assert registry.calls == [("publish", {"id": "my-flow"}), ("legos", None)]
 
 

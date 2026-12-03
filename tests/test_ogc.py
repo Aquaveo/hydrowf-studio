@@ -23,6 +23,7 @@ class FakeOgc:
 
     def __init__(self):
         self.jobs, self.results, self.requests = {}, {}, []
+        self.paused, self.room = set(), True     # jobs paused at the quota; whether the user has room again
         self.answer = None                  # (status, body, content type): the next answer, whatever the route
 
     def handle(self, method, path, headers, body):
@@ -77,6 +78,14 @@ class FakeOgc:
                 return 200, {"job": job_id, "output": "to-cng/cng", "deleted": 3}           # /ogc's shape
             if parts[2:-1] == ["outputs", "to-cng", "cng"] and parts[-1] == "publish" and method == "POST":
                 return 201, {**body, "kind": "data", "owner": "u1"}
+            if parts[2:] == ["resume"] and method == "POST":           # hydrowf-ogc's answers
+                if job_id not in self.paused:
+                    return 409, {"error": f"job {job_id} is Running, not paused at the storage quota"}
+                if not self.room:
+                    return 413, {"error": "you're using 50.2 of 50 GB (runs 41.0 GB, data 9.2 GB, uploads 0.0 GB): "
+                                          "delete data to resume it", "usage": {"total": 50_200_000_000}}
+                self.paused.discard(job_id)
+                return 200, {"jobID": job_id, "status": "running"}
             if parts[2:] == ["steps"]:
                 return 200, {"jobID": job_id, "steps": {"sim": "successful", "rerun": "running"}}
             if method == "DELETE":
@@ -220,6 +229,21 @@ def test_a_job_is_ogcs_record_and_jobs_list_them(client, ogc):
 
 def test_steps_are_each_steps_status(client):
     assert client.steps(start(client))["steps"] == {"sim": "successful", "rerun": "running"}
+
+
+def test_a_paused_job_resumes_once_there_is_room(client, ogc):
+    job_id = start(client)
+    ogc.paused.add(job_id)
+    ogc.room = False
+    with pytest.raises(Refused) as err:
+        client.resume(job_id)
+    assert err.value.status == 413 and "delete data to resume it" in str(err.value)
+    ogc.room = True
+    assert client.resume(job_id) == {"jobID": job_id, "status": "running"}
+    with pytest.raises(Refused) as err:                  # resumed: not paused any more
+        client.resume(job_id)
+    assert err.value.status == 409
+    assert (ogc.requests[-1]["method"], ogc.requests[-1]["path"]) == ("POST", f"/ogc/jobs/{job_id}/resume?f=json")
 
 
 def test_a_dismissed_job_is_gone(client, ogc):

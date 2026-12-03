@@ -70,6 +70,7 @@ export class Api {
   job(id) { return this.call("GET", `jobs/${part(id)}/`); }
   steps(id) { return this.call("GET", `jobs/${part(id)}/steps/`); }
   results(id) { return this.call("GET", `jobs/${part(id)}/results/`); }
+  resume(id) { return this.call("POST", `jobs/${part(id)}/resume/`); }
   dismiss(id) { return this.call("DELETE", `jobs/${part(id)}/`); }
 }
 
