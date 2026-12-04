@@ -24,8 +24,8 @@ const handledOf = (jobId) => handled.get(jobId) ?? handled.set(jobId, { publishe
 const $ = (id) => document.getElementById(id);
 
 const state = {
-  tools: {},                 // "id@version" -> tool lego (every version the user may see)
-  dataLegos: [],             // data and datatype legos (pipeline.js tells them apart by kind)
+  tools: {},                 // "id@version" -> tool (every version the user may see)
+  dataSources: [],             // data sources and datatypes (pipeline.js tells them apart by kind)
   pipelines: [],             // the newest version of each pipeline the user may see: templates
   drafts: load(),            // key -> draft
   current: null,             // the open draft's key
@@ -106,7 +106,7 @@ function statusesFor(d) {
 
 function canvas() {
   const d = draft();
-  editor.show(d, state.tools, { dataLegos: state.dataLegos, statuses: statusesFor(d) });
+  editor.show(d, state.tools, { dataSources: state.dataSources, statuses: statusesFor(d) });
   $("draft-name").textContent = d.title || d.id || "untitled";
 }
 
@@ -121,11 +121,11 @@ function panel() {
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   if (step && state.tools[P.key(step.tool)]) {
     renderStep(box, {
-      step, tool: state.tools[P.key(step.tool)], draft: d, dataLegos: state.dataLegos, readOnly: false,
-      linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataLegos),
+      step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: false,
+      linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
-          if (src && P.isLink(src)) update(P.link(P.setSource(d, step.name, port, null), state.tools, src, { step: step.name, port }, state.dataLegos));
+          if (src && P.isLink(src)) update(P.link(P.setSource(d, step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
           else update(P.setSource(d, step.name, port, src));
         } catch (err) { say(err.message, "error"); }
       },
@@ -154,7 +154,7 @@ function settingsForm(d) {
     input.value = d[name] ?? "";
     input.addEventListener("change", () => update({ ...draft(), [name]: input.value.trim() }));
   }
-  const problems = P.problems(d, state.tools, state.dataLegos);
+  const problems = P.problems(d, state.tools, state.dataSources);
   form.querySelector(".problems").append(...(problems.length ? problems : ["nothing: ready to publish"]).map((p) => {
     const li = document.createElement("li");
     li.textContent = p;
@@ -211,7 +211,7 @@ function palette() {
 
 async function publish() {
   const d = draft();
-  const problems = P.problems(d, state.tools, state.dataLegos);
+  const problems = P.problems(d, state.tools, state.dataSources);
   if (problems.length) return say(`not yet: ${problems[0]}`, "error");
   try {
     const stored = await api.publish(P.toPipeline(d, state.tools));
@@ -468,7 +468,7 @@ function keptList(job) {
     const gone = job.deleted.has(ref);
     const published = job.published.has(ref);
     button.disabled = !done || gone || published;
-    button.title = gone ? "deleted" : published ? "published: it is your data now" : done ? "Publish it as a data lego of yours" : why;
+    button.title = gone ? "deleted" : published ? "published: it is your data now" : done ? "Publish it as a data source of yours" : why;
     button.addEventListener("click", () => openPublish(job, ref));
     const remove = document.createElement("button");
     remove.className = "small danger";
@@ -554,7 +554,7 @@ function resultList(results) {
   return list;
 }
 
-// ---- data: the user's own and public data legos (/ogc's /data), their files and catalog links
+// ---- data: the user's own and public data sources (/ogc's /data), their files and catalog links
 
 let dataMine = true;
 let dataGeneration = 0;                                     // a newer listing wins over a slower older one
@@ -571,17 +571,17 @@ async function listData() {
     $("usage").textContent = usageText(usage) + (atQuota(usage) ? ": new runs and uploads are refused until you delete some" : "");
   }, () => { if (generation === dataGeneration) $("usage").textContent = "storage use can't be read right now"; });
   try {
-    const legos = await api.data(mine);
+    const entries = await api.data(mine);
     if (generation !== dataGeneration) return;
     answered();
-    const shown = mine ? legos : sharedOrPublic(legos);
-    $("data-list").replaceChildren(...shown.map((lego) => {
+    const shown = mine ? entries : sharedOrPublic(entries);
+    $("data-list").replaceChildren(...shown.map((entry) => {
       const item = document.createElement("button");
       item.className = "job";
       item.innerHTML = "<strong></strong><small></small>";
-      item.querySelector("strong").textContent = lego.title || lego.id;
-      item.querySelector("small").textContent = `${lego.id}@${lego.version} · ${lego.type?.id ?? ""} · ${lego.visibility}`;
-      item.addEventListener("click", () => showDatum(lego, mine));
+      item.querySelector("strong").textContent = entry.title || entry.id;
+      item.querySelector("small").textContent = `${entry.id}@${entry.version} · ${entry.type?.id ?? ""} · ${entry.visibility}`;
+      item.addEventListener("click", () => showDatum(entry, mine));
       return item;
     }));
     if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No shared or public data.";
@@ -592,17 +592,17 @@ async function listData() {
   }
 }
 
-async function showDatum(lego, mine) {
+async function showDatum(entry, mine) {
   const box = $("datum");
-  const parts = idParts(lego.id);
+  const parts = idParts(entry.id);
   if (!parts) return;
   const generation = ++datumGeneration;
   let detail;
-  try { detail = await api.datum(parts, lego.version); } catch (err) {
+  try { detail = await api.datum(parts, entry.version); } catch (err) {
     if (generation === datumGeneration) failed(err);
     return;
   }
-  if (generation !== datumGeneration) return;             // another lego was opened, or the tab changed
+  if (generation !== datumGeneration) return;             // another entry was opened, or the tab changed
   answered();
   box.replaceChildren();
   const head = document.createElement("div");
@@ -611,7 +611,7 @@ async function showDatum(lego, mine) {
   head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
                                          detail.visibility].filter(Boolean).join(" · ");
   box.append(head);
-  const links = catalogLinks(lego, STAC_BROWSER);
+  const links = catalogLinks(entry, STAC_BROWSER);
   if (links.length) {
     const p = document.createElement("p");
     for (const link of links) {
@@ -651,7 +651,7 @@ async function showDatum(lego, mine) {
         const answer = await api.deleteData(parts, detail.version);
         answered();
         say(deletedText(detail.id, detail.version, answer));
-        if (generation === datumGeneration) box.replaceChildren();   // unless another lego is shown by now
+        if (generation === datumGeneration) box.replaceChildren();   // unless another entry is shown by now
         listData();
       } catch (err) {
         failed(err, say, "it may be deleted already; deleting again is safe");
@@ -688,7 +688,7 @@ function openUpload() {
   showChosen();
   $("upload-error").textContent = "";
   $("upload-progress").hidden = true;
-  const types = uploadTypes(state.dataLegos);
+  const types = uploadTypes(state.dataSources);
   $("upload-type").replaceChildren(...types.map((t) => new Option(`${t.title || t.id} (${t.id}@${t.version})`, P.key(t))));
   form.onsubmit = async (event) => {
     event.preventDefault();
@@ -779,11 +779,11 @@ async function importDraft(file) {
 
 async function refreshCatalogue() {
   try {
-    const [tools, dataLegos, datatypes, pipelines] = await Promise.all([api.tools(), api.dataLegos(), api.datatypes(),
+    const [tools, dataSources, datatypes, pipelines] = await Promise.all([api.tools(), api.dataSources(), api.datatypes(),
                                                                        api.pipelines()]);
     answered();
     state.tools = Object.fromEntries(tools.map((t) => [P.key(t), t]));
-    state.dataLegos = [...dataLegos, ...datatypes];
+    state.dataSources = [...dataSources, ...datatypes];
     state.pipelines = newest(pipelines);
     palette();
     show();

@@ -7,7 +7,7 @@ Every failure is a ServiceError, and its class says what the caller should do:
 - Unauthorized: the user logs in again.
 - Refused: the service said no (bad input, not theirs, unknown, already exists); asking again won't change it.
 - Unavailable: the request didn't get a usable answer and changed nothing; ask again later.
-- OutcomeUnknown: a POST or DELETE may or may not have done its work (started a job, published a lego,
+- OutcomeUnknown: a POST or DELETE may or may not have done its work (started a job, published an entry,
   dismissed a job); check first.
 - ServiceError itself: an answer this client doesn't understand.
 No message ever holds the token.
@@ -154,7 +154,7 @@ def never_sent(err: requests.RequestException) -> bool:
 
 
 def key_path(value: str) -> str:
-    """A key below a lego's location, escaped part by part ("/" kept): refused when a part is empty, "." or "..",
+    """A key below an entry's location, escaped part by part ("/" kept): refused when a part is empty, "." or "..",
     which a URL would resolve away."""
     if not isinstance(value, str) or any(p in ("", ".", "..") for p in value.split("/")):
         raise Refused(400, f"{value!r} is not a file's path")
@@ -171,7 +171,7 @@ def part(value: str) -> str:
 
 def reason(response: requests.Response, name: str) -> str:
     """The reason in an error body: pygeoapi's {"description"}, hydrowf-ogc's {"error"}, or FastAPI's
-    {"detail"} (a text, or a list of {"loc", "msg"} problems, as the registry sends a lego's)."""
+    {"detail"} (a text, or a list of {"loc", "msg"} problems, as the registry sends an entry's)."""
     try:
         body = response.json()
         if isinstance(body, dict) and isinstance(body.get("detail"), list):

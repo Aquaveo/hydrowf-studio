@@ -19,13 +19,13 @@ test("usage: the total against the quota, then the parts that hold anything", ()
 
 test("catalog links: the Item /ogc gives public data, and the STAC Browser when one is set", () => {
   const item = "http://localhost:8010/ogc/stac/collections/hydrowf:ngen-cng/items/alice:my-run@1.0.0";
-  const lego = { links: [{ rel: "self", href: "http://x/ogc/data/alice/my-run/1.0.0" }, { rel: "item", href: item }] };
-  assert.deepEqual(catalogLinks(lego, "http://localhost:8081/"),
+  const entry = { links: [{ rel: "self", href: "http://x/ogc/data/alice/my-run/1.0.0" }, { rel: "item", href: item }] };
+  assert.deepEqual(catalogLinks(entry, "http://localhost:8081/"),
                    [{ label: "STAC Item", href: item }, { label: "Browse the catalog", href: "http://localhost:8081/" }]);
-  assert.deepEqual(catalogLinks(lego), [{ label: "STAC Item", href: item }]);
+  assert.deepEqual(catalogLinks(entry), [{ label: "STAC Item", href: item }]);
   assert.deepEqual(catalogLinks({ links: [{ rel: "self", href: "http://x" }] }, "http://localhost:8081/"), []);   // not public
   assert.deepEqual(catalogLinks({ links: [{ rel: "item", href: "javascript:alert(1)" }] }), []);
-  assert.deepEqual(catalogLinks(lego, "javascript:alert(1)"), [{ label: "STAC Item", href: item }]);
+  assert.deepEqual(catalogLinks(entry, "javascript:alert(1)"), [{ label: "STAC Item", href: item }]);
 });
 
 test("file links go through the studio (as the user), never /ogc's own hrefs", () => {
@@ -42,8 +42,8 @@ test("file links go through the studio (as the user), never /ogc's own hrefs", (
 });
 
 test("the shared tab shows what others share with a group or publish", () => {
-  const legos = [{ id: "a/x", visibility: "owner" }, { id: "b/y", visibility: "group" }, { id: "c/z", visibility: "public" }];
-  assert.deepEqual(sharedOrPublic(legos).map((l) => l.id), ["b/y", "c/z"]);
+  const entries = [{ id: "a/x", visibility: "owner" }, { id: "b/y", visibility: "group" }, { id: "c/z", visibility: "public" }];
+  assert.deepEqual(sharedOrPublic(entries).map((l) => l.id), ["b/y", "c/z"]);
 });
 
 test("a delete says when the files stay because other data still uses them", () => {
@@ -52,7 +52,7 @@ test("a delete says when the files stay because other data still uses them", () 
                "withdrew alice/run@1.0.0; its files stay, since alice/run@2.0.0 still use them");
 });
 
-test("a lego id splits into its two path parts", () => {
+test("an entry id splits into its two path parts", () => {
   assert.deepEqual(idParts("alice/my-run"), ["alice", "my-run"]);
   for (const bad of ["my-run", "a/b/c", "/b", "a/", "../b", "a/.."]) assert.equal(idParts(bad), null, bad);
 });

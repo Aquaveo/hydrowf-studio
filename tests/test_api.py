@@ -58,9 +58,9 @@ def test_an_output_to_publish_is_an_object(raw):
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b"3", b"{"])
-def test_a_lego_to_publish_is_an_object(raw):
+def test_an_entry_to_publish_is_an_object(raw):
     with pytest.raises(api.BadRequest):
-        api.lego_body(raw)
+        api.entry_body(raw)
 
 
 class Recorder:
@@ -94,7 +94,7 @@ def test_the_calls_reach_the_right_service():
     assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
     api.resume(clients, "j")
-    api.legos(clients, "")
+    api.entries(clients, "")
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
                          ("delete_output", "j", "to-cng", "cng"), ("data", True), ("data", False),
@@ -103,7 +103,7 @@ def test_the_calls_reach_the_right_service():
                          ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
                          ("dismiss", "j"), ("resume", "j")]
-    assert registry.calls == [("publish", {"id": "my-flow"}), ("legos", None)]
+    assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None)]
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b'"x"'])

@@ -126,8 +126,8 @@ export function uploadPublishBody(body, type, items, folder) {
 }
 
 /** The datatypes an upload can be: stac ones (a place in the bucket), the newest version of each, by id. */
-export function uploadTypes(legos) {
-  return newest(legos.filter((lego) => lego.kind === "datatype" && lego.storage?.driver === "stac"))
+export function uploadTypes(entries) {
+  return newest(entries.filter((entry) => entry.kind === "datatype" && entry.storage?.driver === "stac"))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

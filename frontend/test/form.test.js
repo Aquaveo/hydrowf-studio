@@ -62,7 +62,7 @@ test("typed values are parsed as hydrowf-core checks them; a refused one is kept
 });
 
 
-test("a data source stays shown as data when its data lego can no longer be chosen", () => {
+test("a data input stays shown as data when its data source can no longer be chosen", () => {
   const step = { name: "to-cng", inputs: { hydrofabric: { data: { id: "hydrofabric-gpkg", version: "1.0.0" } } }, formats: {} };
   const hydrofabric = fieldsFor(step, TOOL, [])[2];
   assert.equal(hydrofabric.mode, "data");
