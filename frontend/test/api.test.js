@@ -49,9 +49,9 @@ test("Django's HTML 403 (a stale CSRF token) asks for a reload; other non-JSON i
   await assert.rejects(new Api("/api/", { fetch: down, cookie: () => "" }).jobs(), (err) => err.status === 0);
 });
 
-test("the newest version of each lego, by version order", () => {
-  const legos = [{ id: "a", version: "0.9.0" }, { id: "a", version: "0.10.0" }, { id: "b", version: "1.0.0" }];
-  assert.deepEqual(newest(legos).map((l) => `${l.id}@${l.version}`), ["a@0.10.0", "b@1.0.0"]);
+test("the newest version of each entry, by version order", () => {
+  const entries = [{ id: "a", version: "0.9.0" }, { id: "a", version: "0.10.0" }, { id: "b", version: "1.0.0" }];
+  assert.deepEqual(newest(entries).map((l) => `${l.id}@${l.version}`), ["a@0.10.0", "b@1.0.0"]);
 });
 
 test("csrfToken reads the cookie", () => {

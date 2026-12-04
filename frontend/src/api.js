@@ -43,11 +43,11 @@ export class Api {
     return answer;
   }
 
-  tools() { return this.call("GET", "legos/?kind=tool"); }
-  dataLegos() { return this.call("GET", "legos/?kind=data"); }
-  datatypes() { return this.call("GET", "legos/?kind=datatype"); }
-  pipelines() { return this.call("GET", "legos/?kind=pipeline"); }
-  publish(pipeline) { return this.call("POST", "legos/", pipeline); }
+  tools() { return this.call("GET", "entries/?kind=tool"); }
+  dataSources() { return this.call("GET", "entries/?kind=data"); }
+  datatypes() { return this.call("GET", "entries/?kind=datatype"); }
+  pipelines() { return this.call("GET", "entries/?kind=pipeline"); }
+  publish(pipeline) { return this.call("POST", "entries/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }
   run(id, inputs, keep = []) { return this.call("POST", `processes/${part(id)}/execution/`, runBody(inputs, keep)); }
   publishOutput(job, step, output, body) {
@@ -75,11 +75,11 @@ export class Api {
 }
 
 /** The newest version of each id, from a registry list (by id, then version oldest first). */
-export function newest(legos) {
+export function newest(entries) {
   const byId = new Map();
-  for (const lego of legos) {
-    const seen = byId.get(lego.id);
-    if (!seen || semver(lego.version) > semver(seen.version)) byId.set(lego.id, lego);
+  for (const entry of entries) {
+    const seen = byId.get(entry.id);
+    if (!seen || semver(entry.version) > semver(seen.version)) byId.set(entry.id, entry);
   }
   return [...byId.values()];
 }

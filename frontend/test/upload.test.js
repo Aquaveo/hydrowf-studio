@@ -127,14 +127,14 @@ test("the publish body names the datatype, and the file when the upload is one f
 });
 
 test("an upload's datatype is a stac one, its newest version, by id", () => {
-  const legos = [{ kind: "datatype", id: "hydrowf/ngen-cng", version: "1.0.0", storage: { driver: "stac" } },
+  const entries = [{ kind: "datatype", id: "hydrowf/ngen-cng", version: "1.0.0", storage: { driver: "stac" } },
                  { kind: "datatype", id: "hydrowf/ngen-cng", version: "2.0.0", storage: { driver: "stac" } },
                  { kind: "datatype", id: "hydrowf/forcing", version: "1.0.0", storage: { driver: "external" } },
                  { kind: "datatype", id: "hydrowf/fabric", version: "1.0.0", storage: { driver: "iceberg" } },
                  { kind: "data", id: "alice/x", version: "1.0.0", storage: { driver: "stac" } },
                  { kind: "datatype", id: "hydrowf/a-gpkg", version: "1.10.0", storage: { driver: "stac" } },
                  { kind: "datatype", id: "hydrowf/a-gpkg", version: "1.9.0", storage: { driver: "stac" } }];
-  assert.deepEqual(uploadTypes(legos).map((t) => `${t.id}@${t.version}`), ["hydrowf/a-gpkg@1.10.0", "hydrowf/ngen-cng@2.0.0"]);
+  assert.deepEqual(uploadTypes(entries).map((t) => `${t.id}@${t.version}`), ["hydrowf/a-gpkg@1.10.0", "hydrowf/ngen-cng@2.0.0"]);
 });
 
 test("a selection names a folder's files by their path below it, and a file by its name, keeping the File", () => {

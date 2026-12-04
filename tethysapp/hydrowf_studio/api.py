@@ -61,9 +61,9 @@ def json_body(raw: bytes) -> Any:
         raise BadRequest("the body isn't JSON") from None
 
 
-def lego_body(raw: bytes) -> dict:
-    """A lego to publish: a JSON object. What makes it a valid lego is the registry's to say."""
-    return object_body(raw, "publish a lego")
+def entry_body(raw: bytes) -> dict:
+    """An entry to publish: a JSON object. What makes it a valid entry is the registry's to say."""
+    return object_body(raw, "publish an entry")
 
 
 MAX_KEEP = 64                                 # /ogc's limit on outputs kept by one run
@@ -108,16 +108,16 @@ def respond(method: str, methods: dict[str, Callable[[Clients], Any]], authentic
 
 # ---- the calls, by route: (clients, request body) -> the answer
 
-def legos(c: Clients, kind: str | None) -> list:
-    return c.registry.legos(kind or None)
+def entries(c: Clients, kind: str | None) -> list:
+    return c.registry.entries(kind or None)
 
 
-def lego(c: Clients, lego_id: str, version: str) -> dict:
-    return c.registry.lego(lego_id, version)
+def entry(c: Clients, entry_id: str, version: str) -> dict:
+    return c.registry.entry(entry_id, version)
 
 
 def publish(c: Clients, raw: bytes) -> dict:
-    return c.registry.publish(lego_body(raw))
+    return c.registry.publish(entry_body(raw))
 
 
 def process(c: Clients, process_id: str) -> dict:
@@ -130,9 +130,9 @@ def run(c: Clients, process_id: str, raw: bytes) -> dict:
 
 
 def publish_output(c: Clients, job_id: str, step: str, output: str, raw: bytes) -> dict:
-    """A kept output of the user's job as a data lego of theirs: {id, version, title, ...} (what /ogc takes)."""
-    lego = object_body(raw, "publish an output")             # checked before /ogc is asked
-    return c.ogc.publish_output(job_id, step, output, lego)
+    """A kept output of the user's job as a data source of theirs: {id, version, title, ...} (what /ogc takes)."""
+    entry = object_body(raw, "publish an output")             # checked before /ogc is asked
+    return c.ogc.publish_output(job_id, step, output, entry)
 
 
 def delete_output(c: Clients, job_id: str, step: str, output: str) -> dict:

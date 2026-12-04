@@ -42,7 +42,7 @@ export class Editor {
     Object.assign(this, { svg, onChange, onSelect, onProblem });
     this.draft = P.emptyDraft();
     this.tools = {};
-    this.dataLegos = [];
+    this.dataSources = [];
     this.statuses = {};                        // step -> a job's step status, while one is shown
     this.readOnly = false;
     this.selected = null;                      // {kind: "step"|"link", id}
@@ -68,8 +68,8 @@ export class Editor {
     });
   }
 
-  show(draft, tools, { dataLegos = this.dataLegos, statuses = {}, readOnly = false } = {}) {
-    Object.assign(this, { draft, tools, dataLegos, statuses, readOnly });
+  show(draft, tools, { dataSources = this.dataSources, statuses = {}, readOnly = false } = {}) {
+    Object.assign(this, { draft, tools, dataSources, statuses, readOnly });
     if (this.selected && !this.exists(this.selected)) this.select(null);
     this.render();
   }
@@ -178,7 +178,7 @@ export class Editor {
     const cy = HEAD + index * ROW + ROW / 2;
     let fit = "";
     if (this.drag?.kind === "wire" && side === "in") {
-      fit = P.linkProblem(this.draft, this.tools, this.drag.from, { step: step.name, port: name }, this.dataLegos)
+      fit = P.linkProblem(this.draft, this.tools, this.drag.from, { step: step.name, port: name }, this.dataSources)
         ? " refuses" : " accepts";
     }
     const port = el("circle", { class: `port port-${side}${fit}`, cx, cy, r: 6,
@@ -257,7 +257,7 @@ export class Editor {
       if (port) {
         try {
           this.change(P.link(this.draft, this.tools, drag.from, { step: port.dataset.step, port: port.dataset.port },
-                             this.dataLegos));
+                             this.dataSources));
         } catch (err) {
           this.onProblem(err.message);
         }

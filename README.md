@@ -11,25 +11,25 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
                                                 └─► Argo (or HPC): runs every step of the pipeline
 ```
 
-- **Steps and links.** A pipeline is a hydrowf-core `Pipeline`. Each node is a step: one tool lego at a
+- **Steps and links.** A pipeline is a hydrowf-core `Pipeline`. Each node is a step: one tool at a
   pinned version. A link passes a step's file or directory output to a later step's input.
 - **Step inputs.** Each step input is set to one of:
   - a constant;
   - an input asked when the pipeline runs;
-  - a registered data lego;
+  - a registered data source;
   - a link.
 - **Publish and run.** Publish stores the pipeline in hydrowf-registry as the user's own (owner
   visibility). /ogc then offers it to that user alone, as `<id>@<version>`, within a minute. Run starts
   it as one job.
 - **Keep and publish.** The run dialog lists every step's file and directory outputs; the ones checked are kept
   past the job (hydrowf-ogc's `keep`, at most 64). A finished job lists what it kept (from `/ogc`'s steps
-  answer), and each kept output can be published as a data lego of the user's: id `<namespace>/<name>`,
+  answer), and each kept output can be published as a data source of the user's: id `<namespace>/<name>`,
   version, title, visibility, and an optional period (public data says when it is; without one, /ogc reads it
   from the output's manifest), or deleted. A kept output outlives its job: dismissing the job leaves it, counting
   against the user's storage, and the studio then has no way to reach it, so the job panel warns first. What
   was published or deleted is remembered while the page is open (/ogc keeps listing it under the job's `kept`).
-- **Data.** The Data panel lists the user's own data legos (Mine), or all group and public data they may use,
-  with the user's storage against the quota (left out when /ogc can't say it). A data lego shows its files, linked
+- **Data.** The Data panel lists the user's own data sources (Mine), or all group and public data they may use,
+  with the user's storage against the quota (left out when /ogc can't say it). A data source shows its files, linked
   through the studio (`api/data/.../file/?path=`: a redirect to a presigned address, found as the user, so private
   files open too), its STAC Item when it is public, and a link to a STAC Browser when the optional
   `stac_browser_url` setting names one. The user's own data can be deleted: withdrawn (runs naming it are

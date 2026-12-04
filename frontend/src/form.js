@@ -13,14 +13,14 @@ export function modeOf(src) {
   return "value";
 }
 
-/** One field per tool input: its port, its current source, and the modes it can take. `dataLegos`: the
- *  registry's data and datatype legos (a port is offered the data legos of its datatype it can
+/** One field per tool input: its port, its current source, and the modes it can take. `dataSources`: the
+ *  registry's data sources and datatypes (a port is offered the data sources of its datatype it can
  *  take); `linkChoices(port)`: the step outputs
  *  that could feed it ("step.output"), so a link can be made without a pointer. */
-export function fieldsFor(step, tool, dataLegos = [], linkChoices = () => []) {
+export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) {
   return tool.inputs.map((port) => {
     const src = step.inputs[port.name];
-    const data = DATA_PORT.includes(port.type) ? dataChoices(port, tool, dataLegos) : [];
+    const data = DATA_PORT.includes(port.type) ? dataChoices(port, tool, dataSources) : [];
     const links = DATA_PORT.includes(port.type) ? linkChoices(port) : [];
     const mode = modeOf(src);
     const modes = ["unset", ...(SCALARS.includes(port.type) ? ["value"] : []), "run", ...(data.length || mode === "data" ? ["data"] : []),
@@ -123,14 +123,14 @@ function choiceControl(label, options, current, readOnly, onPick) {
 
 /** The panel for one step. Callbacks: onSource(port, source|null), onFormat(output, dataId),
  *  onResult(output, kept), onRemove(). */
-export function renderStep(container, { step, tool, draft, dataLegos, linkChoices, readOnly, onSource, onFormat, onResult, onRemove }) {
+export function renderStep(container, { step, tool, draft, dataSources, linkChoices, readOnly, onSource, onFormat, onResult, onRemove }) {
   container.replaceChildren();
   container.append(el("h3", {}, step.name),
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 
   container.append(el("h4", {}, "Inputs"));
-  for (const field of fieldsFor(step, tool, dataLegos, linkChoices)) {
+  for (const field of fieldsFor(step, tool, dataSources, linkChoices)) {
     const { port } = field;
     const title = el("span", { class: "field-title", title: port.description || "" },
                      port.name, field.required ? " *" : "",
@@ -158,7 +158,7 @@ export function renderStep(container, { step, tool, draft, dataLegos, linkChoice
     if (field.mode === "value") row.append(...valueControl(field, readOnly, (parsed) => onSource(port.name, { value: parsed.value })));
     if (field.mode === "data") {
       const current = field.src.data ? `${field.src.data.id}@${field.src.data.version}` : "";
-      row.append(choiceControl(`${port.name} data lego`, field.dataChoices.map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
+      row.append(choiceControl(`${port.name} data source`, field.dataChoices.map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
                                current, readOnly, (picked) => {
         const [id, version] = picked.split("@");
         onSource(port.name, { data: { id, version } });

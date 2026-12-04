@@ -1,6 +1,6 @@
 // What a run keeps, and publishing a kept output (hydrowf-ogc docs/ogc.md "Where a job's outputs go, and keeping
 // them", "Publishing a kept output"). Pure: main.js draws the forms.
-import { LINKABLE_OUTPUT, SEMVER, key, legoIdProblem } from "./pipeline.js";
+import { LINKABLE_OUTPUT, SEMVER, key, entryIdProblem } from "./pipeline.js";
 
 export const MAX_KEEP = 64;                               // /ogc's limit on outputs kept by one run
 export const VISIBILITIES = ["owner", "public"];
@@ -26,7 +26,7 @@ const validDay = (text) => DAY.test(text) && !Number.isNaN(Date.parse(`${text}T0
  *  won't do, or null. /ogc and the registry check again. Public data says when it is: without a period, /ogc
  *  reads it from the output's manifest, and refuses (422) when there is none. */
 export function publishProblem(fields) {
-  const idProblem = legoIdProblem(String(fields.id ?? "").trim(), "data");
+  const idProblem = entryIdProblem(String(fields.id ?? "").trim(), "data");
   if (idProblem) return idProblem;
   const version = String(fields.version ?? "").trim();
   if (!SEMVER.test(version) || version.length > 32) return "the version is three numbers: 1.0.0";

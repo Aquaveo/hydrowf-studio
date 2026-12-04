@@ -20,10 +20,10 @@ class OgcClient(ServiceClient):
         return self._dict("POST", f"/processes/{part(process_id)}/execution", json=body,
                           headers={"Prefer": "respond-async"})
 
-    def publish_output(self, job_id: str, step: str, output: str, lego: dict) -> dict:
-        """Publish a kept output of the user's job as a data lego of theirs: the registry's stored lego.
+    def publish_output(self, job_id: str, step: str, output: str, entry: dict) -> dict:
+        """Publish a kept output of the user's job as a data source of theirs: the registry's stored entry.
         OutcomeUnknown if it may have been published anyway."""
-        return self._dict("POST", f"/jobs/{part(job_id)}/outputs/{part(step)}/{part(output)}/publish", json=lego)
+        return self._dict("POST", f"/jobs/{part(job_id)}/outputs/{part(step)}/{part(output)}/publish", json=entry)
 
     def delete_output(self, job_id: str, step: str, output: str) -> dict:
         """Delete a kept output of the user's finished job, never published: /ogc's answer. A kept output outlives
@@ -31,15 +31,15 @@ class OgcClient(ServiceClient):
         return self._dict("DELETE", f"/jobs/{part(job_id)}/outputs/{part(step)}/{part(output)}")
 
     def data(self, mine: bool = False) -> list[dict]:
-        """The data legos the user may use (public, and their own), or only their own: /ogc's summaries."""
+        """The data sources the user may use (public, and their own), or only their own: /ogc's summaries."""
         return listed(self._dict("GET", "/data", params={"owner": "me"} if mine else None), "data")
 
     def datum(self, namespace: str, name: str, version: str) -> dict:
-        """One data lego as published, with its files and links when it is kept in the bucket."""
+        """One data source as published, with its files and links when it is kept in the bucket."""
         return self._dict("GET", f"/data/{part(namespace)}/{part(name)}/{part(version)}")
 
     def file_location(self, namespace: str, name: str, version: str, path: str) -> str:
-        """Where the user downloads one file of a data lego: /ogc's redirect, a presigned address that expires.
+        """Where the user downloads one file of a data source: /ogc's redirect, a presigned address that expires.
         Asked with the user's token, so their private data's files are found too."""
         return self._request("GET", f"/data/{part(namespace)}/{part(name)}/{part(version)}/files/{key_path(path)}",
                              redirect=True)
@@ -50,7 +50,7 @@ class OgcClient(ServiceClient):
         return self._dict("POST", "/data/uploads")
 
     def publish_upload(self, upload_id: str, body: dict) -> dict:
-        """The user's upload published as a data lego of theirs: the stored lego. OutcomeUnknown if it may have
+        """The user's upload published as a data source of theirs: the stored entry. OutcomeUnknown if it may have
         been published anyway (publishing again answers that it exists)."""
         return self._dict("POST", f"/data/uploads/{part(upload_id)}/publish", json=body)
 
@@ -59,7 +59,7 @@ class OgcClient(ServiceClient):
         return self._dict("GET", "/data/usage")
 
     def delete_data(self, namespace: str, name: str, version: str) -> dict:
-        """Withdraw one of the user's data legos and delete its bytes. OutcomeUnknown if it may have anyway."""
+        """Withdraw one of the user's data sources and delete its bytes. OutcomeUnknown if it may have anyway."""
         return self._dict("DELETE", f"/data/{part(namespace)}/{part(name)}/{part(version)}")
 
     def jobs(self) -> list[dict]:

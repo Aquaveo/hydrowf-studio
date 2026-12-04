@@ -40,15 +40,15 @@ def respond(request, methods: dict, ok: int = 200) -> JsonResponse:
     return response
 
 
-@controller(url="api/legos", login_required=False)
-def legos(request):
-    return respond(request, {"GET": lambda c: api.legos(c, request.GET.get("kind")),
+@controller(url="api/entries", login_required=False)
+def entries(request):
+    return respond(request, {"GET": lambda c: api.entries(c, request.GET.get("kind")),
                              "POST": lambda c: api.publish(c, request.body)}, ok=201)
 
 
-@controller(url="api/legos/{lego_id}/{version}", login_required=False)
-def lego(request, lego_id, version):
-    return respond(request, {"GET": lambda c: api.lego(c, lego_id, version)})
+@controller(url="api/entries/{entry_id}/{version}", login_required=False)
+def entry(request, entry_id, version):
+    return respond(request, {"GET": lambda c: api.entry(c, entry_id, version)})
 
 
 @controller(url="api/processes/{process_id}", regex=PROCESS_ID, login_required=False)
