@@ -8,7 +8,14 @@ import requests
 from social_core import exceptions as social_errors
 from social_core.exceptions import AuthException
 
-from .service import Unauthorized, Unavailable, sensitive_variables
+from hydrowf.service import Unauthorized, Unavailable
+
+try:  # Django's error reports leave these locals out of this module's frames: defence in depth, not a reason to
+    # run a portal with DEBUG=True where real tokens flow (the SDK's own frames keep no token)
+    from django.views.decorators.debug import sensitive_variables
+except ImportError:                           # outside a portal (the tests): nothing to hide from
+    def sensitive_variables(*names):
+        return lambda function: function
 
 PROVIDER = "keycloak"
 # Keycloak couldn't answer, whatever social-auth-core's version calls it: up to 5.x an AuthConnectionError

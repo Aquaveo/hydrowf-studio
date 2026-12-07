@@ -6,12 +6,15 @@ build-backend = "setuptools.build_meta"
 name = "tethysapp-hydrowf_studio"
 description =  "Visual Pipeline Studio for NextGen in a Box"
 readme = "README.md"
+requires-python = ">=3.11"           # hydrowf-py's
 license = {text = "MIT"}
 keywords = ["CIROH",  "NGIAB"]
 authors = [
     {name = "Elkin Romero", email = "gromero@aquaveo.com"},
 ]
 dependencies = [
+    # the SDK's clients (and hydrowf-core through it); pinned: git, not PyPI
+    "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@9408701254b6e1e59101efa9ef877665b5995212",
     "requests",
     "social-auth-app-django",
 ]
@@ -24,7 +27,8 @@ classifiers = [
      "Operating System :: OS Independent",
      "Programming Language :: Python",
      "Programming Language :: Python :: 3",
-     "Programming Language :: Python :: 3.10",
+     "Programming Language :: Python :: 3.11",
+     "Programming Language :: Python :: 3.12",
      "Topic :: Internet :: WWW/HTTP",
      "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
 ]

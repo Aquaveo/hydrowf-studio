@@ -3,8 +3,14 @@ from contextlib import contextmanager
 
 import pytest
 
+from hydrowf.registry import ENTRY
+from hydrowf.service import OutcomeUnknown, Refused, ServiceError, Unauthorized, Unavailable
+from hydrowf_core.models.entries import DataType
+
 from tethysapp.hydrowf_studio import api
-from tethysapp.hydrowf_studio.service import OutcomeUnknown, Refused, ServiceError, Unauthorized, Unavailable
+
+TEXT = DataType.model_validate({"kind": "datatype", "id": "me/text", "version": "1.0.0", "title": "A text file",
+                                "storage": {"driver": "stac", "format": "other", "item_from": "manifest.json"}})
 
 
 def failing(error):
@@ -77,7 +83,7 @@ class Recorder:
 
 
 def test_the_calls_reach_the_right_service():
-    ogc, registry = Recorder(execute={"jobID": "j"}), Recorder(publish={"id": "my-flow"})
+    ogc, registry = Recorder(execute={"jobID": "j"}), Recorder(publish=TEXT)
     clients = api.Clients(ogc, registry)
     assert api.run(clients, "my-flow@0.1.0", b'{"inputs": {"a": 1}}') == {"jobID": "j"}
     api.run(clients, "my-flow@0.1.0", b'{"inputs": {}, "keep": ["to-cng/cng"]}')
@@ -91,7 +97,7 @@ def test_the_calls_reach_the_right_service():
     api.start_upload(clients)
     api.publish_upload(clients, "up1", b'{"id": "alice/region"}')
     api.delete_data(clients, "alice", "my-run", "1.0.0")
-    assert api.publish(clients, b'{"id": "my-flow"}') == {"id": "my-flow"}
+    assert api.publish(clients, b'{"id": "my-flow"}') == TEXT.model_dump(mode="json")      # the SDK's model, as JSON
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
     api.resume(clients, "j")
     api.entries(clients, "")
@@ -164,3 +170,16 @@ def test_a_login_that_is_over_gets_the_login_url_too():
 def test_only_a_post_answers_with_the_routes_created_status(method, status):
     assert api.respond(method, {method: lambda c: {"got": c}}, True, Opened(), LOGIN, ok=201) == (
         status, {"got": "clients"}, {})
+
+
+def test_an_entry_hydrowf_core_refuses_is_a_422_naming_each_problem():
+    def refused():
+        DataType.model_validate({"kind": "datatype", "id": "me/text", "version": "one"})
+
+    status, body = api.answer(refused)
+    assert status == 422 and "version" in body["error"] and "storage" in body["error"]
+
+
+def test_an_entry_without_a_kind_is_a_422_that_says_so():
+    status, body = api.answer(lambda: ENTRY.validate_python({"id": "me/x"}))      # no kind: pydantic's loc is ()
+    assert status == 422 and body["error"].startswith("Unable to extract tag")

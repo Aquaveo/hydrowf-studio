@@ -15,9 +15,10 @@ import json
 from contextlib import contextmanager
 from typing import Any, Callable
 
-from .ogc import OgcClient
-from .registry import RegistryClient
-from .service import OutcomeUnknown, Refused, ServiceError, Unauthorized, Unavailable
+from hydrowf.ogc import OgcClient
+from hydrowf.registry import RegistryClient
+from hydrowf.service import OutcomeUnknown, Refused, ServiceError, Unauthorized, Unavailable, problem_text
+from pydantic import ValidationError
 
 
 class BadRequest(Exception):
@@ -42,6 +43,8 @@ def answer(call: Callable[[], Any], ok: int = 200) -> tuple[int, Any]:
         return ok, call()
     except BadRequest as err:
         return 400, {"error": str(err)}
+    except ValidationError as err:          # hydrowf-core refused the entry here, before the registry saw it
+        return 422, {"error": "; ".join(problem_text(e) for e in err.errors())}     # as the registry's 422 reads
     except Unauthorized as err:
         return 401, {"error": str(err)}
     except Refused as err:
@@ -62,7 +65,7 @@ def json_body(raw: bytes) -> Any:
 
 
 def entry_body(raw: bytes) -> dict:
-    """An entry to publish: a JSON object. What makes it a valid entry is the registry's to say."""
+    """An entry to publish: a JSON object. hydrowf-core's models check it (422), then the registry."""
     return object_body(raw, "publish an entry")
 
 
@@ -117,7 +120,7 @@ def entry(c: Clients, entry_id: str, version: str) -> dict:
 
 
 def publish(c: Clients, raw: bytes) -> dict:
-    return c.registry.publish(entry_body(raw))
+    return c.registry.publish(entry_body(raw)).model_dump(mode="json")
 
 
 def process(c: Clients, process_id: str) -> dict:
