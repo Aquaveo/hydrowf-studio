@@ -83,9 +83,10 @@ In Keycloak, give the `hydrowf-studio` client audience mappers for `hydrowf-stud
 - **Refresh-token rotation.** Keep the realm's "Revoke Refresh Token" off. Two studio requests near a
   token's expiry can both refresh with the same refresh token. With rotation on, the second refresh
   would log the user out.
-- **Error reports.** The token-holding locals are marked as sensitive, so Django's error reports leave
-  them out. The HTTP library's own frames still hold the header, so don't run a portal with
-  `DEBUG=True` where real tokens are used.
+- **Error reports.** hydrowf-py's clients keep the token out of the frames an error carries, and
+  `tokens.refreshed` is marked sensitive, so Django's error reports show neither. An error the SDK passes
+  through as it is (an interrupt) may still carry the HTTP library's frames with the header, so don't run a
+  portal with `DEBUG=True` where real tokens are used.
 
 ## Develop
 
@@ -102,14 +103,16 @@ tethys manage start
 ## Test
 
 ```
-uv run --python 3.12 --no-project --with pytest --with requests --with social-auth-core python -m pytest -q
+uv run --python 3.12 --no-project --with pytest --with requests --with social-auth-core \
+  --with "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@9408701254b6e1e59101efa9ef877665b5995212" \
+  python -m pytest -q
 npm test               # node --test frontend/test/*.test.js
 flake8 --max-line-length 120 tethysapp/hydrowf_studio tests
 ```
 
-The Python tests run without a portal:
-- `service.py`, `ogc.py` and `registry.py` against fake services over real HTTP;
-- `api.py` and `tokens.refreshed` on their own.
+The Python tests run without a portal: `api.py` and `tokens.refreshed` on their own. The HTTP clients are
+[hydrowf-py](https://github.com/Aquaveo/hydrowf-py)'s (`hydrowf.ogc`, `hydrowf.registry`, `hydrowf.service`),
+tested there; use the same commit in the test command as `pyproject.toml` pins.
 
 `controllers.py` and `tokens.token_for` are the Tethys glue around them. The JavaScript tests cover the
 pipeline model, the step form's logic and the API client.

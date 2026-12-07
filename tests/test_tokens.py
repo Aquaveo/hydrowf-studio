@@ -4,7 +4,7 @@ import requests
 from social_core import exceptions as social_errors
 from social_core.exceptions import AuthException
 
-from tethysapp.hydrowf_studio.service import Unauthorized, Unavailable
+from hydrowf.service import Unauthorized, Unavailable
 from tethysapp.hydrowf_studio.tokens import refreshed
 
 
