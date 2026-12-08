@@ -14,7 +14,7 @@ from . import api
 from .app import App
 from .tokens import PROVIDER, token_for
 
-PROCESS_ID = r"[0-9A-Za-z._-]+(?:@[0-9A-Za-z._-]+)?"    # <id> or <id>@<version>: Tethys' default has no @
+PROCESS_ID = r"[0-9A-Za-z._-]+(?::[0-9A-Za-z._-]+)?(?:@[0-9A-Za-z._-]+)?"   # [<ns>:]<name>[@<version>]: /ogc's ids
 
 
 @controller(ensure_oauth2_provider=PROVIDER)

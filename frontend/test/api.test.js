@@ -24,6 +24,12 @@ test("a GET asks for JSON; a POST sends JSON with the CSRF token", async () => {
   assert.equal(calls[1].body, undefined);
 });
 
+test("a namespaced process id (ns:name) is one path segment", async () => {
+  const { get, calls } = fakeFetch(200, {});
+  await new Api("/apps/hydrowf-studio/api/", { fetch: get, cookie: () => "" }).process("studio-a:demo@0.1.0");
+  assert.equal(calls[0].url, "/apps/hydrowf-studio/api/processes/studio-a%3Ademo@0.1.0/");
+});
+
 test("ids are escaped in the path, keeping @", async () => {
   const { get, calls } = fakeFetch(200, {});
   await new Api("/api/", { fetch: get, cookie: () => "" }).job("../x y");
