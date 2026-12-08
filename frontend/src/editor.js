@@ -5,6 +5,25 @@ import * as P from "./pipeline.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const WIDTH = 240;
+
+const fitted = new Map();                                     // "name|corner" -> the title as shown
+
+/** Forgets the trimmed titles, once the measuring font has changed. */
+export const refit = () => fitted.clear();
+
+/** Shortens an SVG text to `room` pixels with an ellipsis (its node's <title> keeps the whole name), remembered per
+ *  `key` so drags and zooms don't measure again. Measures the rendered text, so it trims nothing (and remembers
+ *  nothing) while the canvas is hidden; the page redraws when it is shown again. */
+function fit(text, room, key) {
+  if (fitted.has(key)) { text.textContent = fitted.get(key); return; }
+  if (!text.getComputedTextLength()) return;
+  let shown = text.textContent;
+  while (shown.length > 1 && text.getComputedTextLength() > room) {
+    shown = shown.slice(0, -1);
+    text.textContent = `${shown.trimEnd()}…`;
+  }
+  fitted.set(key, text.textContent);
+}
 const HEAD = 34;
 const ROW = 22;
 
@@ -168,12 +187,19 @@ export class Editor {
     }, this.stepLayer);
     el("rect", { class: "node-box", width: WIDTH, height: heightOf(step, this.tools), rx: 6 }, g);
     el("rect", { class: "node-head", width: WIDTH, height: HEAD - 6, rx: 6 }, g);
-    el("text", { class: "node-title", x: 10, y: 17 }, g).textContent = step.name;
+    el("title", {}, g).textContent = step.name;
+    const title = el("text", { class: "node-title", x: 10, y: 17 }, g);
+    title.textContent = step.name;
+    let corner = null;
     if (status) {
-      el("text", { class: "node-status", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g).textContent = status;
+      corner = el("text", { class: "node-status", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g);
+      corner.textContent = status;
     } else if (flag) {                                         // the count, unless a job's status has the corner
-      el("text", { class: "node-problems", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g).textContent = flag;
+      corner = el("text", { class: "node-problems", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g);
+      corner.textContent = flag;
     }
+    const key = `${step.name}|${corner?.textContent ?? ""}`;
+    fit(title, fitted.has(key) ? 0 : WIDTH - 20 - (corner ? corner.getComputedTextLength() + 8 : 0), key);
     inputs.forEach((name, i) => this.drawPort(g, step, name, "in", i));
     outputs.forEach((name, i) => this.drawPort(g, step, name, "out", i));
   }

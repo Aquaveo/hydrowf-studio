@@ -2,7 +2,7 @@
 // Drafts live in this browser (localStorage), with export and import as JSON files; everything else lives in
 // the services. While a job is shown, its steps are read every poll-seconds; nothing here runs a pipeline.
 import { Api, ApiError, newest } from "./api.js";
-import { Editor, heightOf } from "./editor.js";
+import { Editor, heightOf, refit } from "./editor.js";
 import { renderStep, runProblem } from "./form.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
@@ -65,7 +65,7 @@ function answered() {
 }
 
 /** Show what went wrong. A failure that isn't the API's is a bug: logged, and the user told something did. */
-function failed(err, where = say, unknown = "look in Jobs before trying again") {
+function failed(err, where = say, unknown = "look in Runs before trying again") {
   if (!(err instanceof ApiError)) {
     console.error(err);
     where("something went wrong in the page; reload it, your drafts are kept", "error");
@@ -84,7 +84,6 @@ const editor = new Editor($("canvas"), {
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => {
     state.selected = selection;
-    if (selection?.kind === "step") showTab("panel");
     panel();
   },
   onProblem: (text) => say(text, "error"),
@@ -112,6 +111,7 @@ function canvas() {
   editor.show(d, state.tools, { dataSources: state.dataSources, statuses: statusesFor(d),
                                problems: P.problems(d, state.tools, state.dataSources) });
   $("draft-name").textContent = d.title || d.id || "untitled";
+  $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
 }
 
 function show() {
@@ -119,12 +119,15 @@ function show() {
   panel();
 }
 
-/** The side panel shows one of: the step or pipeline form ("panel"), "jobs" or "data". */
-function showTab(name) {
-  for (const [tab, box] of [["panel", "panel"], ["jobs", "jobs-box"], ["data", "data-box"]]) {
-    $(box).hidden = tab !== name;
-    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+/** The page shows one view: "build" (library, canvas, inspector), "runs" (runs, canvas, a run) or "data". Only the
+ *  user switches it: the page never moves them away from what they are doing. */
+function view(name) {
+  $("studio").dataset.view = name;
+  for (const v of ["build", "runs", "data"]) {
+    if (v === name) $(`view-${v}`).setAttribute("aria-current", "page");
+    else $(`view-${v}`).removeAttribute("aria-current");
   }
+  if (name !== "data") canvas();                            // drawn while hidden, its text wasn't measured
 }
 
 function panel() {
@@ -132,7 +135,6 @@ function panel() {
   const box = $("panel");
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
-  $("tab-panel").textContent = step ? "Step" : "Pipeline";
   if (step && state.tools[P.key(step.tool)]) {
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: false,
@@ -195,10 +197,39 @@ function open(key) {
   show();
 }
 
+/** The drafts in the pipeline menu: picking one opens it. */
 function draftList() {
-  const pick = $("drafts");
-  pick.replaceChildren(...Object.entries(state.drafts).map(([key, d]) => new Option(d.title || d.id || "untitled", key)));
-  pick.value = state.current;
+  $("drafts").replaceChildren(...Object.entries(state.drafts).map(([key, d]) => {
+    const item = document.createElement("button");
+    item.innerHTML = "<span></span><small class='num'></small>";
+    item.querySelector("span").textContent = d.title || d.id || "untitled";
+    item.querySelector("small").textContent = d.id ? `${d.id}@${d.version}` : "";
+    if (key === state.current) item.setAttribute("aria-current", "true");
+    item.addEventListener("click", () => { $("pipeline-menu").hidePopover(); open(key); });
+    return item;
+  }));
+}
+
+/** The published pipelines to start from, filtered by name or id. */
+function templateList() {
+  const filter = $("template-filter").value.trim().toLowerCase();
+  const shown = state.pipelines.filter((p) => `${p.id} ${p.title ?? ""}`.toLowerCase().includes(filter));
+  $("template-list").replaceChildren(...shown.map((p) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "tool";
+    item.title = p.description || "";
+    item.innerHTML = "<strong></strong><small class='num'></small>";
+    item.querySelector("strong").textContent = p.title || p.id;
+    item.querySelector("small").textContent = `${p.id}@${p.version}`;
+    item.addEventListener("click", () => {
+      $("template-dialog").close();
+      const d = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
+      newDraft({ ...d, id: "", version: "0.1.0", title: `Copy of ${p.title || p.id}` });   // its id is its owner's
+    });
+    return item;
+  }));
+  if (!shown.length) $("template-list").textContent = state.pipelines.length ? "Nothing matches." : "No published pipelines yet.";
 }
 
 function palette() {
@@ -211,6 +242,7 @@ function palette() {
     item.innerHTML = `<strong></strong><small></small>`;
     item.querySelector("strong").textContent = tool.title || tool.id;
     item.querySelector("small").textContent = `${tool.id}@${tool.version}`;
+    item.querySelector("small").className = "num";
     item.addEventListener("click", () => {
       const added = P.addStep(draft(), tool, editor.centre());
       update(added.draft);
@@ -218,8 +250,6 @@ function palette() {
     });
     return item;
   }));
-  $("templates").replaceChildren(new Option("Start from a pipeline…", ""),
-    ...state.pipelines.map((p) => new Option(`${p.title || p.id} (${p.id}@${p.version})`, P.key(p))));
 }
 
 // ---- publish and run
@@ -285,10 +315,9 @@ async function openRun() {
       const started = await api.run(id, inputs, keep);
       answered();
       $("run-dialog").close();
-      say(`started job ${started.jobID}`);
+      say(`started run ${started.jobID}: follow it in Runs`);
       await listJobs();
-      showTab("jobs");
-      showJob(started.jobID);
+      showJob(started.jobID);                               // its statuses show on this canvas meanwhile
     } catch (err) {
       failed(err, (text) => { error.textContent = text; });
     } finally {
@@ -334,12 +363,15 @@ async function listJobs() {
   try {
     const jobs = await api.jobs();
     answered();
+    const running = jobs.filter((job) => ACTIVE.includes(job.status)).length;
+    $("runs-count").textContent = running ? `· ${running} running` : "";
     $("jobs").replaceChildren(...jobs.map((job) => {
       const item = document.createElement("button");
       item.className = `job status-${job.status}`;
       item.innerHTML = "<strong></strong><small></small>";
       item.querySelector("strong").textContent = job.processID ?? job.jobID;
       item.querySelector("small").textContent = `${job.status} · ${String(job.created ?? "").replace("T", " ").slice(0, 16)}`;
+      item.querySelector("small").className = "num";
       item.addEventListener("click", () => showJob(job.jobID));
       return item;
     }));
@@ -367,6 +399,7 @@ async function showJob(id) {
 
 async function pollJob(job) {
   const current = () => state.job === job && job.generation === generation;
+  let finished = false;
   try {
     const record = await api.job(job.id);
     if (!current()) return;
@@ -380,6 +413,7 @@ async function pollJob(job) {
       results = await api.results(job.id);
       if (!current()) return;
     }
+    finished = ACTIVE.includes(job.record?.status) && !ACTIVE.includes(record.status);   // seen running, now done
     Object.assign(job, { record, steps, kept, paused, results });
     answered();
   } catch (err) {
@@ -390,7 +424,7 @@ async function pollJob(job) {
   jobPanel();
   canvas();                                                 // the statuses only: the side panel keeps what's typed
   if (ACTIVE.includes(job.record?.status)) pollTimer = setTimeout(() => pollJob(job), POLL_MS);
-  else listJobs();
+  else if (finished) { listJobs(); listData(); }            // it ended while shown: the counts and storage changed
 }
 
 function jobPanel() {
@@ -444,7 +478,7 @@ function pausedNotice(job) {
   box.className = "paused";
   const text = document.createElement("p");
   text.textContent = job.paused.since
-    ? "Paused: your storage is full. Delete data (the Data panel, or kept outputs), then resume this job." +
+    ? "Paused: your storage is full. Delete data (in Data, or kept outputs), then resume this job." +
       ` If it is still paused at ${String(job.paused.until).replace("T", " ").slice(0, 16)} UTC it is stopped;` +
       " its kept outputs stay."
     : "Pausing: your storage is full. The step at work finishes first; then delete data and resume this job.";
@@ -586,7 +620,12 @@ async function listData() {
   api.usage().then((usage) => {
     if (generation !== dataGeneration) return;
     $("usage").textContent = usageText(usage) + (atQuota(usage) ? ": new runs and uploads are refused until you delete some" : "");
-  }, () => { if (generation === dataGeneration) $("usage").textContent = "storage use can't be read right now"; });
+    quota(usage);
+  }, () => {
+    if (generation !== dataGeneration) return;
+    $("usage").textContent = "storage use can't be read right now";
+    $("quota-text").textContent = "unknown";
+  });
   try {
     const entries = await api.data(mine);
     if (generation !== dataGeneration) return;
@@ -607,6 +646,14 @@ async function listData() {
     $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
     failed(err);
   }
+}
+
+/** The header's storage bar: the total against the quota, full (and red) at the quota. */
+function quota(usage) {
+  const share = usage.quota ? Math.min(1, usage.total / usage.quota) : 0;
+  $("quota-fill").style.width = `${Math.round(share * 100)}%`;
+  $("quota-fill").classList.toggle("full", atQuota(usage));
+  $("quota-text").textContent = usage.quota != null ? `${size(usage.total)} / ${size(usage.quota)}` : size(usage.total);
 }
 
 async function showDatum(entry, mine) {
@@ -807,19 +854,41 @@ async function refreshCatalogue() {
   } catch (err) { failed(err); }
 }
 
+/** Whether Delete is meant for the canvas: it is shown, and nothing else (a field, a dialog) has the focus. */
 function deleting() {
   const active = document.activeElement;
+  if ($("studio").dataset.view === "data") return false;
   return !active || active === document.body || $("canvas").contains(active);
 }
 
 function wire() {
-  $("drafts").addEventListener("change", (e) => open(e.target.value));
-  $("new").addEventListener("click", () => newDraft());
+  const menu = (id, act) => $(id).addEventListener("click", () => { $("pipeline-menu").hidePopover(); act(); });
+  menu("new", () => newDraft());
+  menu("export", exportDraft);
+  menu("from-template", () => { $("template-filter").value = ""; templateList(); $("template-dialog").showModal(); });
+  $("template-filter").addEventListener("input", templateList);
+  $("messages").addEventListener("click", () => say(""));       // the bar stays until replaced or dismissed
+  $("template-filter").addEventListener("keydown", (e) => {     // Enter picks the first match, not an empty submit
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    $("template-list").querySelector("button")?.click();
+  });
+  $("template-dialog").addEventListener("close", () => $("pipeline-menu-button").focus());   // its opener was in the menu
+  menu("import-button", () => $("import").click());
+  $("template-cancel").addEventListener("click", () => $("template-dialog").close());
+  for (const v of ["build", "runs", "data"]) $(`view-${v}`).addEventListener("click", () => view(v));
+  $("pipeline-menu").addEventListener("beforetoggle", (e) => {     // under its button: popovers open centred
+    if (e.newState !== "open") return;
+    const at = $("pipeline-menu-button").getBoundingClientRect();
+    Object.assign($("pipeline-menu").style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 328))}px` });
+  });
   $("arrange").addEventListener("click", () => update(P.arrange(draft(), (s) => heightOf(s, state.tools))));
   $("publish").addEventListener("click", publish);
   $("run").addEventListener("click", openRun);
-  $("export").addEventListener("click", exportDraft);
-  $("import").addEventListener("change", (e) => { if (e.target.files[0]) importDraft(e.target.files[0]); e.target.value = ""; });
+  $("import").addEventListener("change", (e) => {
+    if (e.target.files[0]) importDraft(e.target.files[0]);
+    e.target.value = "";
+  });
   $("tool-filter").addEventListener("input", palette);
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
@@ -838,23 +907,15 @@ function wire() {
     showChosen();
   });
   const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listData(); };
-  for (const name of ["panel", "jobs", "data"]) $(`tab-${name}`).addEventListener("click", () => showTab(name));
   $("data-mine").addEventListener("click", () => tab(true));
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
-  $("delete-draft").addEventListener("click", () => {
+  menu("delete-draft", () => {
     if (!confirm("Delete this draft from this browser?")) return;
     delete state.drafts[state.current];
     const keys = Object.keys(state.drafts);
     if (keys.length) open(keys[0]); else newDraft();
-  });
-  $("templates").addEventListener("change", (e) => {
-    const p = state.pipelines.find((x) => P.key(x) === e.target.value);
-    e.target.value = "";
-    if (!p) return;
-    const d = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
-    newDraft({ ...d, id: "", version: "0.1.0", title: `Copy of ${p.title || p.id}` });   // its id is its owner's
   });
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
@@ -868,5 +929,6 @@ function wire() {
 wire();
 if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(state.drafts)[0]);
 refreshCatalogue();
+document.fonts?.ready.then(() => { refit(); canvas(); });   // titles were trimmed with the fallback font
 listJobs();
 listData();
