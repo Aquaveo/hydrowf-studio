@@ -190,3 +190,11 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .ns-id .ns-pick:disabled { opacity: 1; color: inherit; appearance: none; border-color: transparent; background: none; padding-inline: 0; }
 .ns-id input { flex: 1 1 auto; min-width: 0; }
 .ns-id > span { color: var(--muted); }
+
+/* a run's steps open their logs */
+.steps .step-button { all: unset; cursor: pointer; border-radius: 4px; padding: 1px 4px; }
+.steps .step-button:hover { background: var(--field); }
+.steps .step-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.steps .step-button[aria-pressed="true"] { background: var(--node-head); font-weight: 600; }
+.step-log pre { margin: 6px 0; max-height: 320px; overflow: auto; padding: 8px 10px; background: var(--slate);
+  color: var(--slate-ink); border-radius: 6px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -100,6 +100,8 @@ def test_the_calls_reach_the_right_service():
     assert api.publish(clients, b'{"id": "my-flow"}') == TEXT.model_dump(mode="json")      # the SDK's model, as JSON
     assert api.dismiss(clients, "j") == {"jobID": "j", "status": "dismissed"}
     api.resume(clients, "j")
+    api.step_log(clients, "j", "sim", None)
+    api.step_log(clients, "j", "sim", "50")
     api.entries(clients, "")
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
@@ -108,7 +110,7 @@ def test_the_calls_reach_the_right_service():
                          ("file_location", "alice", "my-run", "1.0.0", "a.tif"), ("start_upload",),
                          ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
-                         ("dismiss", "j"), ("resume", "j")]
+                         ("dismiss", "j"), ("resume", "j"), ("step_log", "j", "sim", 200), ("step_log", "j", "sim", 50)]
     assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None)]
 
 
@@ -116,6 +118,12 @@ def test_the_calls_reach_the_right_service():
 def test_an_upload_to_publish_is_an_object(raw):
     with pytest.raises(api.BadRequest):
         api.publish_upload(api.Clients(None, None), "up1", raw)
+
+
+@pytest.mark.parametrize("tail", ["lots", "-5", "1.5", "²"])
+def test_a_log_tail_is_a_number_of_lines(tail):
+    with pytest.raises(api.BadRequest, match="tail"):
+        api.step_log(api.Clients(None, None), "j", "sim", tail)
 
 
 def test_a_file_is_named_by_path():

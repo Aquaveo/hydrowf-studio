@@ -101,3 +101,11 @@ test("resume posts to the job's resume route", async () => {
   assert.equal(calls[0].method, "POST");
   assert.equal(calls[0].headers["X-CSRFToken"], "t");
 });
+
+test("a step's log is read at its escaped address with a tail", async () => {
+  const { get, calls } = fakeFetch(200, { log: "" });
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  await api.stepLog("j 1", "to-cng");
+  await api.stepLog("j", "a b", 50);
+  assert.deepEqual(calls.map((c) => c.url), ["/api/jobs/j%201/steps/to-cng/log/?tail=200", "/api/jobs/j/steps/a%20b/log/?tail=50"]);
+});

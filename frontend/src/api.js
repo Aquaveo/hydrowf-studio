@@ -69,6 +69,7 @@ export class Api {
   jobs() { return this.call("GET", "jobs/"); }
   job(id) { return this.call("GET", `jobs/${part(id)}/`); }
   steps(id) { return this.call("GET", `jobs/${part(id)}/steps/`); }
+  stepLog(id, step, tail = 200) { return this.call("GET", `jobs/${part(id)}/steps/${part(step)}/log/?tail=${tail}`); }
   results(id) { return this.call("GET", `jobs/${part(id)}/results/`); }
   resume(id) { return this.call("POST", `jobs/${part(id)}/resume/`); }
   dismiss(id) { return this.call("DELETE", `jobs/${part(id)}/`); }
