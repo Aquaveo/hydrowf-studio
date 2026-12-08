@@ -4,6 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { renderStep, runProblem } from "./form.js";
+import { dataFits, groups, matches, stepsUsing, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js";
@@ -83,8 +84,10 @@ function failed(err, where = say, unknown = "look in Runs before trying again") 
 const editor = new Editor($("canvas"), {
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => {
+    const before = state.selected?.id;
     state.selected = selection;
     panel();
+    if (selection?.id !== before) palette();                   // "fits" follows the selected step
   },
   onProblem: (text) => say(text, "error"),
 });
@@ -117,6 +120,7 @@ function canvas() {
 function show() {
   canvas();
   panel();
+  palette();
 }
 
 /** The page shows one view: "build" (library, canvas, inspector), "runs" (runs, canvas, a run) or "data". Only the
@@ -232,24 +236,111 @@ function templateList() {
   if (!shown.length) $("template-list").textContent = state.pipelines.length ? "Nothing matches." : "No published pipelines yet.";
 }
 
+// ---- the library: tools and data by namespace, narrowed by a search and by what fits the selected step
+
+let libraryKind = "tools";
+const collapsed = new Set();                                // namespaces closed while the page is open
+const TINTS = 3;
+
 function palette() {
-  const filter = $("tool-filter").value.trim().toLowerCase();
-  const tools = newest(Object.values(state.tools)).filter((t) => `${t.id} ${t.title}`.toLowerCase().includes(filter));
-  $("tools").replaceChildren(...tools.map((tool) => {
-    const item = document.createElement("button");
-    item.className = "tool";
-    item.title = tool.description || "";
-    item.innerHTML = `<strong></strong><small></small>`;
-    item.querySelector("strong").textContent = tool.title || tool.id;
-    item.querySelector("small").textContent = `${tool.id}@${tool.version}`;
-    item.querySelector("small").className = "num";
-    item.addEventListener("click", () => {
-      const added = P.addStep(draft(), tool, editor.centre());
-      update(added.draft);
-      editor.select({ kind: "step", id: added.name });
+  const d = draft();
+  const query = $("tool-filter").value;
+  const step = state.selected?.kind === "step" && d.steps.some((s) => s.name === state.selected.id) ? state.selected.id : null;
+  $("fits-box").hidden = !step;
+  $("fits-step").textContent = step ?? "";
+  const only = Boolean(step) && $("fits").checked;
+  const fitData = step ? dataFits(d, state.tools, step, state.dataSources) : new Map();
+  const allTools = newest(Object.values(state.tools));
+  const allData = newest(state.dataSources.filter((e) => e.kind === "data"));
+  // a namespace's tint is its place among all of them: steady while the catalogue is, and neighbours differ
+  const order = groups([...allTools, ...allData]).map((g) => g.namespace);
+  const tint = (ns) => order.indexOf(ns) % TINTS;
+  const tools = allTools
+    .filter((t) => matches(t, query) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
+  const data = allData
+    .filter((e) => matches(e, query) && (!only || fitData.has(P.key(e))));
+  $("tools-count").textContent = tools.length;
+  $("data-count").textContent = data.length;
+  $("lib-tools").setAttribute("aria-pressed", String(libraryKind === "tools"));
+  $("lib-data").setAttribute("aria-pressed", String(libraryKind === "data"));
+  const shown = libraryKind === "tools" ? tools : data;
+  const entry = libraryKind === "tools" ? (t) => toolEntry(d, t) : (e) => dataEntry(d, e, step, fitData);
+  const focused = document.activeElement?.closest?.("#tools [data-focus]")?.dataset.focus;   // kept across the redraw
+  const searching = query.trim() !== "";
+  $("tools").replaceChildren(...groups(shown).map((group) => basin(group, entry, tint(group.namespace), searching)));
+  if (focused) [...$("tools").querySelectorAll("[data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
+  if (!shown.length) {
+    $("tools").textContent = only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
+      : query.trim() ? "Nothing matches the search." : libraryKind === "tools" ? "No tools yet." : "No data yet.";
+  }
+}
+
+/** A namespace's entries in a collapsible basin, tinted (a cue: the name leads). */
+function basin(group, entry, tint, searching) {
+  const box = document.createElement("details");
+  box.className = `basin tint-${tint}`;
+  box.open = searching || !collapsed.has(group.namespace);   // a search shows its matches; closing stays remembered
+  box.innerHTML = "<summary><span></span><span class='num'></span></summary>";
+  box.querySelector("summary span").textContent = group.namespace;
+  box.querySelector("summary .num").textContent = group.entries.length;
+  box.addEventListener("toggle", () => {
+    if (searching) return;
+    if (box.open) collapsed.delete(group.namespace); else collapsed.add(group.namespace);
+  });
+  box.append(...group.entries.map(entry));
+  return box;
+}
+
+function toolEntry(d, tool) {
+  const row = document.createElement("div");
+  row.className = "entry";
+  const add = document.createElement("button");
+  add.className = "entry-main";
+  add.dataset.focus = `tool:${P.key(tool)}`;
+  add.title = tool.description ? `${tool.description}\nClick to add it to the canvas.` : "Click to add it to the canvas.";
+  add.innerHTML = "<span></span><small class='num'></small>";
+  add.querySelector("span").textContent = tool.title || tool.id;
+  add.querySelector("small").textContent = `${tool.id}@${tool.version}`;
+  add.addEventListener("click", () => {
+    const added = P.addStep(draft(), tool, editor.centre());
+    update(added.draft);
+    editor.select({ kind: "step", id: added.name });
+  });
+  row.append(add);
+  const using = stepsUsing(d, tool.id);
+  if (using.length) {
+    const used = document.createElement("button");
+    used.className = "used";
+    used.dataset.focus = `used:${tool.id}`;
+    used.textContent = `on canvas ×${using.length}`;
+    used.setAttribute("aria-label", `Select ${tool.title || tool.id} on the canvas (${using.length})`);
+    used.title = "Select it on the canvas (again for the next one)";
+    used.addEventListener("click", () => {                  // the next step using it, after the one selected
+      const at = using.indexOf(state.selected?.id);
+      editor.select({ kind: "step", id: using[(at + 1) % using.length] });
     });
-    return item;
-  }));
+    row.append(used);
+  }
+  return row;
+}
+
+/** A data source: picked with a step selected, it feeds the first open input of that step it fits. */
+function dataEntry(d, data, step, fitData) {
+  const item = document.createElement("button");
+  item.className = "entry entry-main";
+  item.dataset.focus = `data:${P.key(data)}`;
+  const port = fitData.get(P.key(data));
+  item.innerHTML = "<span></span><small class='num'></small>";
+  item.querySelector("span").textContent = data.title || data.id;
+  item.querySelector("small").textContent = `${data.id}@${data.version} · ${data.type?.id ?? ""}`;
+  item.title = port ? `Use it for ${step}.${port.name}` : step ? `It fits no open input of ${step}` : "Select a step to use it for one of its inputs";
+  item.addEventListener("click", () => {
+    if (!step) return say("select a step first, then pick data for one of its inputs");
+    if (!port) return say(`${data.id}@${data.version} fits no open input of ${step}`, "error");
+    update(P.setSource(draft(), step, port.name, { data: { id: data.id, version: data.version } }));
+    say(`${step}.${port.name} reads ${data.id}@${data.version}`);
+  });
+  return item;
 }
 
 // ---- publish and run
@@ -849,7 +940,6 @@ async function refreshCatalogue() {
     state.tools = Object.fromEntries(tools.map((t) => [P.key(t), t]));
     state.dataSources = [...dataSources, ...datatypes];
     state.pipelines = newest(pipelines);
-    palette();
     show();
   } catch (err) { failed(err); }
 }
@@ -890,6 +980,8 @@ function wire() {
     e.target.value = "";
   });
   $("tool-filter").addEventListener("input", palette);
+  $("fits").addEventListener("change", palette);
+  for (const kind of ["tools", "data"]) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
   $("upload").addEventListener("click", openUpload);

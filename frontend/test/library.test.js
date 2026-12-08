@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as L from "../src/library.js";
+import * as P from "../src/pipeline.js";
+
+const LIST = [
+  { kind: "tool", id: "hydrowf/ngiab-preprocess", version: "0.1.0", title: "Preprocess", description: "Subset a gage",
+    inputs: [{ name: "feature", type: "string" }, { name: "hydrofabric", type: "file", data: "hydrofabric-gpkg", path: "hf.gpkg" }],
+    outputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }] },
+  { kind: "tool", id: "hydrowf/ngiab-run", version: "1.2.0", title: "Run",
+    inputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }],
+    outputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }] },
+  { kind: "tool", id: "ciroh-byu/teehr-metrics", version: "0.2.0", title: "TEEHR metrics",
+    inputs: [{ name: "timeseries", type: "dataset", data: "teehr-timeseries" }],
+    outputs: [{ name: "evaluation", type: "directory", data: "teehr-metrics", path: "eval" }] },
+  { kind: "tool", id: "hydrowf/ngiab-to-cng", version: "0.4.0", title: "To CNG",
+    inputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }],
+    outputs: [{ name: "cng", type: "directory", formats: ["ngen-cng", "teehr-timeseries"], path: "cng" }] },
+  { kind: "tool", id: "alice/zz-run-reader", version: "1.0.0", title: "Another run reader",
+    inputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }], outputs: [] },
+];
+const TOOLS = Object.fromEntries(LIST.map((t) => [P.key(t), t]));
+const tool = (id) => LIST.find((t) => t.id === id);
+const DATA = [
+  { kind: "datatype", id: "hydrofabric-gpkg", version: "1.0.0", storage: { driver: "stac", archive: "none" } },
+  { kind: "datatype", id: "teehr-timeseries", version: "1.0.0", storage: { driver: "stac", archive: "none" } },
+  { kind: "data", id: "hydrowf/hf-conus", version: "2.2.0", type: { id: "hydrofabric-gpkg", version: "1.0.0" },
+    location: "platform/hf-conus/2.2.0/c1/conus.gpkg", url: null, tables: null },
+  { kind: "data", id: "alice/forcing", version: "1.0.0", type: { id: "nwm-forcing", version: "1.0.0" }, location: null, url: "s3://x" },
+];
+const withRun = () => P.addStep(P.emptyDraft(), tool("hydrowf/ngiab-run")).draft;
+
+test("a search matches every word in an id, title, description or datatype, ignoring case", () => {
+  const hits = (q) => LIST.filter((t) => L.matches(t, q)).map((t) => t.id);
+  assert.deepEqual(hits("gage"), ["hydrowf/ngiab-preprocess"]);                    // description
+  assert.deepEqual(hits("TEEHR-TIMESERIES"), ["ciroh-byu/teehr-metrics", "hydrowf/ngiab-to-cng"]);   // a port or a format
+  assert.deepEqual(hits("run hydrowf"), ["hydrowf/ngiab-preprocess", "hydrowf/ngiab-run", "hydrowf/ngiab-to-cng"]);
+  assert.deepEqual(hits("undefined"), []);                                         // no description is no text
+  assert.deepEqual(hits("  "), LIST.map((t) => t.id));                               // no words: everything
+  assert.ok(L.matches(DATA.find((e) => e.id === "hydrowf/hf-conus"), "hydrofabric"));                                   // data by its type
+});
+
+test("entries are grouped by namespace, each in name order", () => {
+  assert.deepEqual(L.groups(LIST).map((g) => [g.namespace, g.entries.map((e) => e.title)]),
+                   [["alice", ["Another run reader"]], ["ciroh-byu", ["TEEHR metrics"]], ["hydrowf", ["Preprocess", "Run", "To CNG"]]]);
+});
+
+test("a tool fits the selected step when it could feed an open input or read an output", () => {
+  const d = withRun();
+  const fits = (id) => L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool(id));
+  assert.equal(fits("hydrowf/ngiab-preprocess"), true);      // feeds ngen_run
+  assert.equal(fits("alice/zz-run-reader"), true);          // reads its ngen_run
+  assert.equal(fits("ciroh-byu/teehr-metrics"), false);     // neither
+  assert.equal(L.toolFits(d, TOOLS, "no-such-step", tool("hydrowf/ngiab-run")), false);
+});
+
+test("a tool fits through any format its output offers, not only the first", () => {
+  const d = P.addStep(P.emptyDraft(), tool("ciroh-byu/teehr-metrics")).draft;
+  assert.equal(L.toolFits(d, TOOLS, "ciroh-byu-teehr-metrics", tool("hydrowf/ngiab-to-cng"), DATA), true);   // its 2nd format
+  assert.equal(L.toolFits(d, TOOLS, "ciroh-byu-teehr-metrics", tool("hydrowf/ngiab-run"), DATA), false);
+});
+
+test("an input already fed is not open: only the reading side still fits", () => {
+  let d = P.addStep(withRun(), tool("hydrowf/ngiab-preprocess")).draft;
+  d = P.link(d, TOOLS, { step: "hydrowf-ngiab-preprocess", output: "ngen_run" }, { step: "hydrowf-ngiab-run", port: "ngen_run" });
+  assert.deepEqual(L.openInputs(d, TOOLS, "hydrowf-ngiab-run").ports, []);
+  assert.equal(L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool("hydrowf/ngiab-preprocess")), false);
+  assert.equal(L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool("alice/zz-run-reader")), true);
+});
+
+test("data fits an open input it could fill, named with that input", () => {
+  const d = P.addStep(P.emptyDraft(), tool("hydrowf/ngiab-preprocess")).draft;
+  const fits = L.dataFits(d, TOOLS, "hydrowf-ngiab-preprocess", DATA);
+  assert.deepEqual([...fits.keys()], ["hydrowf/hf-conus@2.2.0"]);
+  assert.equal(fits.get("hydrowf/hf-conus@2.2.0").name, "hydrofabric");
+  assert.equal(L.dataFits(d, TOOLS, null, DATA).size, 0);                           // nothing selected
+});
+
+test("the steps using a tool, whatever its version", () => {
+  let d = withRun();
+  d = P.addStep(d, { ...tool("hydrowf/ngiab-run"), version: "2.0.0" }).draft;
+  assert.deepEqual(L.stepsUsing(d, "hydrowf/ngiab-run"), ["hydrowf-ngiab-run", "hydrowf-ngiab-run-2"]);
+  assert.deepEqual(L.stepsUsing(d, "alice/zz-run-reader"), []);
+});
