@@ -183,3 +183,10 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .edge.data-edge { stroke-dasharray: 7 5; }
 @media (max-width: 900px) { .studio, .studio.step-open[data-view="build"] { grid-template-columns: 1fr; grid-auto-rows: minmax(300px, auto); }
   .data-view { grid-template-columns: 1fr; } .bar { height: auto; flex-wrap: wrap; padding: 8px 12px; } }
+
+/* an id field: the namespace picked, then the name typed */
+.ns-id { display: flex; align-items: center; gap: 4px; }
+.ns-id .ns-pick { flex: 0 1 auto; max-width: 45%; font-family: var(--mono); }
+.ns-id .ns-pick:disabled { opacity: 1; color: inherit; appearance: none; border-color: transparent; background: none; padding-inline: 0; }
+.ns-id input { flex: 1 1 auto; min-width: 0; }
+.ns-id > span { color: var(--muted); }

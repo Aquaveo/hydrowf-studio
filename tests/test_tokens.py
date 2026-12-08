@@ -5,7 +5,10 @@ from social_core import exceptions as social_errors
 from social_core.exceptions import AuthException
 
 from hydrowf.service import Unauthorized, Unavailable
-from tethysapp.hydrowf_studio.tokens import refreshed
+import base64
+import json
+
+from tethysapp.hydrowf_studio.tokens import namespaces, page_namespaces, refreshed
 
 
 class Social:
@@ -65,3 +68,39 @@ def test_a_failed_refresh_says_whether_to_log_in_again_or_wait(error, expected):
 def test_no_token_means_logging_in_again(access):
     with pytest.raises(Unauthorized):
         refreshed(Social(access=access), lambda: None)
+
+
+def jwt(claims) -> str:
+    """An unsigned access token carrying `claims` (namespaces() reads them unverified)."""
+    part = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"header.{part}.signature"
+
+
+@pytest.mark.parametrize("claims, expected", [
+    ({"preferred_username": "Alice", "groups": ["studio-a", "/nested/team", "tool-authors"]},
+     ["alice", "studio-a", "hydrowf"]),                                        # own, top-level groups, the platform
+    ({"preferred_username": "bob", "groups": ["hydrowf", "users", "team"]}, ["bob", "team"]),   # the registry refuses
+    ({"preferred_username": "alice@example.org", "groups": ["studio-a"]}, ["studio-a"]),   # an e-mail is no namespace
+    ({"preferred_username": "users"}, []),                                     # reserved
+    ({"preferred_username": "hydrowf"}, []),                                   # the platform's, by group only
+    ({"preferred_username": "bob", "groups": "not-a-list"}, ["bob"]),
+    ({}, []),
+])
+def test_namespaces_are_read_from_the_token_as_the_registry_reads_them(claims, expected):
+    assert namespaces(jwt(claims)) == expected
+
+
+@pytest.mark.parametrize("token", ["", "no-dots", "a.!!!.c", jwt(["a", "list"]), None])
+def test_a_token_that_cant_be_read_gives_no_namespaces(token):
+    assert namespaces(token) == []
+
+
+def test_the_page_gets_the_namespaces_of_the_users_token():
+    assert page_namespaces(lambda: jwt({"preferred_username": "studio-a"})) == ["studio-a"]
+
+
+@pytest.mark.parametrize("error", [Unauthorized("log in again"), Unavailable("keycloak is down")])
+def test_the_page_opens_with_no_namespaces_when_the_login_cant_be_read(error):
+    def token():
+        raise error
+    assert page_namespaces(token) == []

@@ -4,7 +4,12 @@ refreshed() decides what a failed refresh means; it needs no portal, so it's tes
 at once with one refresh token (two api/ calls near expiry) are harmless while the realm doesn't rotate refresh
 tokens ("Revoke Refresh Token" off); with rotation on, the second would log the user out.
 """
+import base64
+import json
+import re
+
 import requests
+from hydrowf_core.models.entries import NAMESPACE, RESERVED_NAMESPACES
 from social_core import exceptions as social_errors
 from social_core.exceptions import AuthException
 
@@ -18,6 +23,8 @@ except ImportError:                           # outside a portal (the tests): no
         return lambda function: function
 
 PROVIDER = "keycloak"
+PLATFORM_NAMESPACE, TOOL_AUTHORS = "hydrowf", "tool-authors"       # as the registry has them (store.py)
+NAMESPACE_RULE = re.compile(NAMESPACE)
 # Keycloak couldn't answer, whatever social-auth-core's version calls it: up to 5.x an AuthConnectionError
 # (other request failures are raised as they are); from 7.x an AuthProviderError with one of these codes.
 NOT_REACHED = tuple(c for c in [getattr(social_errors, "AuthConnectionError", None)] if c)
@@ -55,3 +62,37 @@ def refreshed(social, load_strategy) -> str:
     if not access:
         raise Unauthorized("your login has expired: log in again")
     return access
+
+
+@sensitive_variables("access")
+def namespaces(access: str) -> list[str]:
+    """The namespaces the user may publish under, read from their access token's claims as the registry reads
+    them (hydrowf-registry store.Publisher): their username when it can be a namespace, their top-level groups,
+    and the platform's for tool-authors. Unverified: a hint that prefills the page's id fields, never a
+    permission (the registry checks every publish). [] when the token can't be read."""
+    try:
+        payload = access.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (AttributeError, IndexError, ValueError):
+        return []
+    if not isinstance(claims, dict):
+        return []
+    username = claims.get("preferred_username")
+    name = username.lower() if isinstance(username, str) and username.isascii() else ""
+    ok = NAMESPACE_RULE.fullmatch(name) and name not in RESERVED_NAMESPACES and name != PLATFORM_NAMESPACE
+    own = [name] if ok else []
+    raw = claims.get("groups")
+    groups = [g for g in raw if isinstance(g, str)] if isinstance(raw, list) else []
+    # the registry also accepts a "tool-authors/" namespace; offered as the platform's instead, which is what's meant
+    refused = {*own, *RESERVED_NAMESPACES, PLATFORM_NAMESPACE, TOOL_AUTHORS}
+    top = sorted(g for g in groups if "/" not in g and NAMESPACE_RULE.fullmatch(g) and g not in refused)
+    return own + top + ([PLATFORM_NAMESPACE] if TOOL_AUTHORS in groups else [])
+
+
+def page_namespaces(token) -> list[str]:
+    """namespaces() of the token `token()` gives; [] when there is none to read (the login is over, or Keycloak
+    can't answer): the page still opens, and its api/ calls say what's wrong."""
+    try:
+        return namespaces(token())
+    except (Unauthorized, Unavailable):
+        return []
