@@ -85,6 +85,7 @@ function failed(err, where = say, unknown = "look in Runs before trying again") 
 // ---- the editor and the side panel
 
 const editor = new Editor($("canvas"), {
+  tint: (ns) => tintOf(ns),                                  // a step's title strip wears its namespace's basin
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => {
     const before = state.selected?.id;
@@ -111,6 +112,16 @@ function statusesFor(d) {
   const mine = d.steps.map((s) => s.name);
   return names.length === mine.length && names.every((n) => mine.includes(n)) ? job.steps : {};
 }
+
+/** A namespace's basin tint: its place among all of them, steady while the catalogue is, so neighbours differ. */
+function tintOf(ns) {
+  const order = groups([...newest(Object.values(state.tools)), ...newest(state.dataSources.filter((e) => e.kind === "data"))])
+    .map((g) => g.namespace);
+  return Math.max(0, order.indexOf(ns)) % TINTS;
+}
+
+/** An /ogc process id (namespace:name@version) as every other id is shown: namespace/name@version. */
+const shownId = (id) => String(id ?? "").replace(/^([^:/@]+):/, "$1/");
 
 function canvas() {
   const d = draft();
@@ -269,6 +280,7 @@ function open(key) {
   store();
   draftList();
   show();
+  editor.fitView();
 }
 
 /** The drafts in the pipeline menu: picking one opens it. */
@@ -323,8 +335,6 @@ function palette() {
   const allTools = newest(Object.values(state.tools));
   const allData = newest(state.dataSources.filter((e) => e.kind === "data"));
   // a namespace's tint is its place among all of them: steady while the catalogue is, and neighbours differ
-  const order = groups([...allTools, ...allData]).map((g) => g.namespace);
-  const tint = (ns) => order.indexOf(ns) % TINTS;
   const tools = allTools
     .filter((t) => matches(t, query) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
   const data = allData
@@ -337,7 +347,7 @@ function palette() {
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t) : (e) => dataEntry(d, e, step, fitData);
   const focused = document.activeElement?.closest?.("#tools [data-focus]")?.dataset.focus;   // kept across the redraw
   const searching = query.trim() !== "";
-  $("tools").replaceChildren(...groups(shown).map((group) => basin(group, entry, tint(group.namespace), searching)));
+  $("tools").replaceChildren(...groups(shown).map((group) => basin(group, entry, tintOf(group.namespace), searching)));
   if (focused) [...$("tools").querySelectorAll("[data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
     $("tools").textContent = only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
@@ -533,8 +543,8 @@ async function listJobs() {
     $("jobs").replaceChildren(...jobs.map((job) => {
       const item = document.createElement("button");
       item.className = `job status-${job.status}`;
-      item.innerHTML = "<strong></strong><small></small>";
-      item.querySelector("strong").textContent = job.processID ?? job.jobID;
+      item.innerHTML = "<strong class='num'></strong><small></small>";
+      item.querySelector("strong").textContent = shownId(job.processID ?? job.jobID);
       item.querySelector("small").textContent = `${job.status} · ${String(job.created ?? "").replace("T", " ").slice(0, 16)}`;
       item.querySelector("small").className = "num";
       item.addEventListener("click", () => showJob(job.jobID));
@@ -560,6 +570,7 @@ async function showJob(id) {
   stopPolling();
   state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null,
                 logStep: null, log: null, logError: "", logScroll: null };   // the open step log: its read, its place
+  editor.fitView();                                         // its statuses are on the steps: show them all
   await pollJob(state.job);
 }
 
@@ -619,8 +630,9 @@ function jobPanel() {
   box.replaceChildren();
   if (!job?.record) return;
   const head = document.createElement("div");
-  head.innerHTML = "<h4></h4><p class='muted small'></p><ul class='steps'></ul>";
-  head.querySelector("h4").textContent = `${job.record.processID} · ${job.record.status}`;
+  head.innerHTML = "<h4><span class='num'></span> · <span></span></h4><p class='muted small'></p><ul class='steps'></ul>";
+  head.querySelector("h4 .num").textContent = shownId(job.record.processID);
+  head.querySelector("h4 span:last-child").textContent = job.record.status;
   head.querySelector("p").textContent = job.record.message || job.id;
   head.querySelector("ul").append(...Object.entries(job.steps).map(([step, status]) => {
     const li = document.createElement("li");
@@ -869,9 +881,10 @@ async function listData() {
     $("data-list").replaceChildren(...shown.map((entry) => {
       const item = document.createElement("button");
       item.className = "job";
-      item.innerHTML = "<strong></strong><small></small>";
+      item.innerHTML = "<strong></strong><small><span class='num'></span><span></span></small>";
       item.querySelector("strong").textContent = entry.title || entry.id;
-      item.querySelector("small").textContent = `${entry.id}@${entry.version} · ${entry.type?.id ?? ""} · ${entry.visibility}`;
+      item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
+      item.querySelector("small span:last-child").textContent = ` · ${entry.type?.id ?? ""} · ${entry.visibility}`;
       item.addEventListener("click", () => showDatum(entry, mine));
       return item;
     }));
@@ -1117,7 +1130,7 @@ function wire() {
     const at = $("pipeline-menu-button").getBoundingClientRect();
     Object.assign($("pipeline-menu").style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 328))}px` });
   });
-  $("arrange").addEventListener("click", () => update(P.arrange(draft(), (s) => heightOf(s, state.tools))));
+  $("arrange").addEventListener("click", () => { update(P.arrange(draft(), (s) => heightOf(s, state.tools), editor.room())); editor.fitView(); });
   $("publish").addEventListener("click", publish);
   $("run").addEventListener("click", openRun);
   $("import").addEventListener("change", (e) => {

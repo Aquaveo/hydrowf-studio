@@ -1,0 +1,549 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T00:00:00Z",
+  "title": "Design System: hydrowf studio",
+  "extensions": {
+    "colorMeta": {
+      "hydrography-blue": {
+        "role": "primary",
+        "displayName": "Hydrography Blue",
+        "canonical": "#1f6fb2",
+        "tonalRamp": [
+          "oklch(15% 0.035 249)",
+          "oklch(26% 0.061 249)",
+          "oklch(37% 0.087 249)",
+          "oklch(48% 0.113 249)",
+          "oklch(60% 0.117 249)",
+          "oklch(72% 0.089 249)",
+          "oklch(84% 0.061 249)",
+          "oklch(95% 0.035 249)"
+        ]
+      },
+      "hydrography-deep": {
+        "role": "primary",
+        "displayName": "Deep Channel",
+        "canonical": "#174f80",
+        "tonalRamp": [
+          "oklch(15% 0.027 249)",
+          "oklch(26% 0.047 249)",
+          "oklch(37% 0.067 249)",
+          "oklch(48% 0.087 249)",
+          "oklch(60% 0.091 249)",
+          "oklch(72% 0.069 249)",
+          "oklch(84% 0.047 249)",
+          "oklch(95% 0.027 249)"
+        ]
+      },
+      "slate": {
+        "role": "secondary",
+        "displayName": "Title-Block Slate",
+        "canonical": "#22323a",
+        "tonalRamp": [
+          "oklch(15% 0.007 230)",
+          "oklch(26% 0.012 230)",
+          "oklch(37% 0.017 230)",
+          "oklch(48% 0.022 230)",
+          "oklch(60% 0.023 230)",
+          "oklch(72% 0.018 230)",
+          "oklch(84% 0.012 230)",
+          "oklch(95% 0.007 230)"
+        ]
+      },
+      "slate-ink": {
+        "role": "secondary",
+        "displayName": "Slate Ink",
+        "canonical": "#eef3f1",
+        "tonalRamp": [
+          "oklch(15% 0.004 170)",
+          "oklch(26% 0.004 170)",
+          "oklch(37% 0.004 170)",
+          "oklch(48% 0.005 170)",
+          "oklch(60% 0.005 170)",
+          "oklch(72% 0.004 170)",
+          "oklch(84% 0.004 170)",
+          "oklch(95% 0.004 170)"
+        ]
+      },
+      "slate-muted": {
+        "role": "secondary",
+        "displayName": "Slate Muted",
+        "canonical": "#b9cbd0",
+        "tonalRamp": [
+          "oklch(15% 0.006 216)",
+          "oklch(26% 0.010 216)",
+          "oklch(37% 0.014 216)",
+          "oklch(48% 0.018 216)",
+          "oklch(60% 0.019 216)",
+          "oklch(72% 0.014 216)",
+          "oklch(84% 0.010 216)",
+          "oklch(95% 0.006 216)"
+        ]
+      },
+      "slate-line": {
+        "role": "secondary",
+        "displayName": "Slate Line",
+        "canonical": "#6d8791",
+        "tonalRamp": [
+          "oklch(15% 0.009 223)",
+          "oklch(26% 0.016 223)",
+          "oklch(37% 0.022 223)",
+          "oklch(48% 0.029 223)",
+          "oklch(60% 0.030 223)",
+          "oklch(72% 0.023 223)",
+          "oklch(84% 0.016 223)",
+          "oklch(95% 0.009 223)"
+        ]
+      },
+      "current-tab": {
+        "role": "primary",
+        "displayName": "Lit Channel",
+        "canonical": "#6fb3e6",
+        "tonalRamp": [
+          "oklch(15% 0.028 242)",
+          "oklch(26% 0.048 242)",
+          "oklch(37% 0.068 242)",
+          "oklch(48% 0.088 242)",
+          "oklch(60% 0.092 242)",
+          "oklch(72% 0.070 242)",
+          "oklch(84% 0.048 242)",
+          "oklch(95% 0.028 242)"
+        ]
+      },
+      "map-paper": {
+        "role": "neutral",
+        "displayName": "Map Paper",
+        "canonical": "#f3f5f2",
+        "tonalRamp": [
+          "oklch(15% 0.004 135)",
+          "oklch(26% 0.004 135)",
+          "oklch(37% 0.004 135)",
+          "oklch(48% 0.004 135)",
+          "oklch(60% 0.004 135)",
+          "oklch(72% 0.004 135)",
+          "oklch(84% 0.004 135)",
+          "oklch(95% 0.004 135)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#fbfcfb",
+        "tonalRamp": [
+          "oklch(15% 0.004 146)",
+          "oklch(26% 0.004 146)",
+          "oklch(37% 0.004 146)",
+          "oklch(48% 0.004 146)",
+          "oklch(60% 0.004 146)",
+          "oklch(72% 0.004 146)",
+          "oklch(84% 0.004 146)",
+          "oklch(95% 0.004 146)"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.004 90)",
+          "oklch(26% 0.004 90)",
+          "oklch(37% 0.004 90)",
+          "oklch(48% 0.004 90)",
+          "oklch(60% 0.004 90)",
+          "oklch(72% 0.004 90)",
+          "oklch(84% 0.004 90)",
+          "oklch(95% 0.004 90)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "#eef2ef",
+        "tonalRamp": [
+          "oklch(15% 0.004 154)",
+          "oklch(26% 0.004 154)",
+          "oklch(37% 0.004 154)",
+          "oklch(48% 0.005 154)",
+          "oklch(60% 0.005 154)",
+          "oklch(72% 0.004 154)",
+          "oklch(84% 0.004 154)",
+          "oklch(95% 0.004 154)"
+        ]
+      },
+      "grid": {
+        "role": "neutral",
+        "displayName": "Survey Grid",
+        "canonical": "#dfe6e2",
+        "tonalRamp": [
+          "oklch(15% 0.004 161)",
+          "oklch(26% 0.004 161)",
+          "oklch(37% 0.006 161)",
+          "oklch(48% 0.008 161)",
+          "oklch(60% 0.008 161)",
+          "oklch(72% 0.006 161)",
+          "oklch(84% 0.004 161)",
+          "oklch(95% 0.004 161)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1c2a31",
+        "tonalRamp": [
+          "oklch(15% 0.006 230)",
+          "oklch(26% 0.011 230)",
+          "oklch(37% 0.015 230)",
+          "oklch(48% 0.020 230)",
+          "oklch(60% 0.021 230)",
+          "oklch(72% 0.016 230)",
+          "oklch(84% 0.011 230)",
+          "oklch(95% 0.006 230)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#4f6168",
+        "tonalRamp": [
+          "oklch(15% 0.007 223)",
+          "oklch(26% 0.012 223)",
+          "oklch(37% 0.017 223)",
+          "oklch(48% 0.022 223)",
+          "oklch(60% 0.022 223)",
+          "oklch(72% 0.017 223)",
+          "oklch(84% 0.012 223)",
+          "oklch(95% 0.007 223)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#cfd8d4",
+        "tonalRamp": [
+          "oklch(15% 0.004 168)",
+          "oklch(26% 0.005 168)",
+          "oklch(37% 0.007 168)",
+          "oklch(48% 0.010 168)",
+          "oklch(60% 0.010 168)",
+          "oklch(72% 0.008 168)",
+          "oklch(84% 0.005 168)",
+          "oklch(95% 0.004 168)"
+        ]
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "Control Line",
+        "canonical": "#b9c6c1",
+        "tonalRamp": [
+          "oklch(15% 0.004 171)",
+          "oklch(26% 0.007 171)",
+          "oklch(37% 0.011 171)",
+          "oklch(48% 0.014 171)",
+          "oklch(60% 0.014 171)",
+          "oklch(72% 0.011 171)",
+          "oklch(84% 0.007 171)",
+          "oklch(95% 0.004 171)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#3d5059",
+        "tonalRamp": [
+          "oklch(15% 0.008 228)",
+          "oklch(26% 0.013 228)",
+          "oklch(37% 0.019 228)",
+          "oklch(48% 0.024 228)",
+          "oklch(60% 0.025 228)",
+          "oklch(72% 0.019 228)",
+          "oklch(84% 0.013 228)",
+          "oklch(95% 0.008 228)"
+        ]
+      },
+      "basin-sage": {
+        "role": "tertiary",
+        "displayName": "Basin Sage",
+        "canonical": "#d7e6e1",
+        "tonalRamp": [
+          "oklch(15% 0.005 174)",
+          "oklch(26% 0.008 174)",
+          "oklch(37% 0.012 174)",
+          "oklch(48% 0.015 174)",
+          "oklch(60% 0.016 174)",
+          "oklch(72% 0.012 174)",
+          "oklch(84% 0.008 174)",
+          "oklch(95% 0.005 174)"
+        ]
+      },
+      "basin-heather": {
+        "role": "tertiary",
+        "displayName": "Basin Heather",
+        "canonical": "#e4e0ee",
+        "tonalRamp": [
+          "oklch(15% 0.005 299)",
+          "oklch(26% 0.009 299)",
+          "oklch(37% 0.013 299)",
+          "oklch(48% 0.017 299)",
+          "oklch(60% 0.018 299)",
+          "oklch(72% 0.013 299)",
+          "oklch(84% 0.009 299)",
+          "oklch(95% 0.005 299)"
+        ]
+      },
+      "basin-sand": {
+        "role": "tertiary",
+        "displayName": "Basin Sand",
+        "canonical": "#e8e2d2",
+        "tonalRamp": [
+          "oklch(15% 0.006 90)",
+          "oklch(26% 0.011 90)",
+          "oklch(37% 0.015 90)",
+          "oklch(48% 0.020 90)",
+          "oklch(60% 0.020 90)",
+          "oklch(72% 0.015 90)",
+          "oklch(84% 0.011 90)",
+          "oklch(95% 0.006 90)"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Done",
+        "canonical": "#2f7a4f",
+        "tonalRamp": [
+          "oklch(15% 0.028 155)",
+          "oklch(26% 0.048 155)",
+          "oklch(37% 0.068 155)",
+          "oklch(48% 0.088 155)",
+          "oklch(60% 0.092 155)",
+          "oklch(72% 0.070 155)",
+          "oklch(84% 0.048 155)",
+          "oklch(95% 0.028 155)"
+        ]
+      },
+      "run": {
+        "role": "status",
+        "displayName": "Running",
+        "canonical": "#8a5a00",
+        "tonalRamp": [
+          "oklch(15% 0.029 73)",
+          "oklch(26% 0.051 73)",
+          "oklch(37% 0.073 73)",
+          "oklch(48% 0.094 73)",
+          "oklch(60% 0.098 73)",
+          "oklch(72% 0.075 73)",
+          "oklch(84% 0.051 73)",
+          "oklch(95% 0.029 73)"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Problem",
+        "canonical": "#a3261c",
+        "tonalRamp": [
+          "oklch(15% 0.044 29)",
+          "oklch(26% 0.077 29)",
+          "oklch(37% 0.110 29)",
+          "oklch(48% 0.142 29)",
+          "oklch(60% 0.148 29)",
+          "oklch(72% 0.113 29)",
+          "oklch(84% 0.077 29)",
+          "oklch(95% 0.044 29)"
+        ]
+      },
+      "skip": {
+        "role": "status",
+        "displayName": "Skipped",
+        "canonical": "#6b7b81",
+        "tonalRamp": [
+          "oklch(15% 0.006 222)",
+          "oklch(26% 0.010 222)",
+          "oklch(37% 0.014 222)",
+          "oklch(48% 0.018 222)",
+          "oklch(60% 0.019 222)",
+          "oklch(72% 0.015 222)",
+          "oklch(84% 0.010 222)",
+          "oklch(95% 0.006 222)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Panel and dialog headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Basin names, step titles, sub-heads."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All page text and fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Hints, chips, quota, small buttons."
+      },
+      "canvas-label": {
+        "displayName": "Canvas label",
+        "purpose": "Port labels, a step's status or problem count."
+      },
+      "id": {
+        "displayName": "Id",
+        "purpose": "Every id@version, count, size, timestamp and log line."
+      }
+    },
+    "shadows": [
+      {
+        "name": "message",
+        "value": "0 4px 12px rgb(34 50 58 / .12)",
+        "purpose": "Floating message bar."
+      },
+      {
+        "name": "popover",
+        "value": "0 8px 24px rgb(34 50 58 / .18)",
+        "purpose": "Pipeline menu."
+      },
+      {
+        "name": "dialog",
+        "value": "0 16px 40px rgb(34 50 58 / .25)",
+        "purpose": "Modal dialogs; backdrop rgb(34 50 58 / .35)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "basin-chevron",
+        "value": "transform .15s ease-out",
+        "purpose": "Basin disclosure chevron rotating open."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Header",
+      "kind": "nav",
+      "refersTo": "header",
+      "description": "Slate title block: brand, pipeline menu with mono id, views, quota, Publish and Run.",
+      "html": "<header class=\"ds-bar\"><span class=\"ds-brand\">hydrowf studio</span><button class=\"ds-menu\"><strong>Sixmile Creek simulation</strong><span class=\"ds-mono\">studio-a/sixmile-sim@0.1.0</span></button><nav class=\"ds-views\"><button aria-current=\"page\">Build</button><button>Runs <span class=\"ds-mono\">1</span></button><button>Data</button></nav><span style=\"flex:1\"></span><button class=\"ds-out\">Publish</button><button class=\"ds-run\">Run…</button></header>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:14px;height:52px;padding:0 16px;background:#22323a;color:#eef3f1;font-family: 'Public Sans', system-ui, sans-serif;font-size:14px} .ds-brand{font-weight:700;letter-spacing:.02em} .ds-bar button{font:inherit;background:transparent;color:#eef3f1;border:1px solid #6d8791;border-radius:6px;padding:5px 12px;cursor:pointer} .ds-bar button:hover{border-color:#eef3f1} .ds-bar button:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px} .ds-menu{display:flex;gap:8px;align-items:center} .ds-menu strong{font-weight:600} .ds-mono{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;font-size:12px;color:#b9cbd0} .ds-views{display:flex;align-self:stretch} .ds-views button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 16px;color:#b9cbd0} .ds-views button:hover{color:#eef3f1} .ds-views button[aria-current]{color:#fff;border-bottom-color:#6fb3e6;font-weight:600} .ds-bar .ds-run{background:#1f6fb2;border-color:#1f6fb2;color:#fff;font-weight:600}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default outlined button; border darkens on hover.",
+      "html": "<button class=\"ds-btn\">Arrange</button>",
+      "css": ".ds-btn{font-family: 'Public Sans', system-ui, sans-serif;font-size:14px;background:#fff;color:#1c2a31;border:1px solid #b9c6c1;border-radius:6px;padding:5px 12px;cursor:pointer} .ds-btn:hover{border-color:#3d5059} .ds-btn:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one hydrography-blue action per surface.",
+      "html": "<button class=\"ds-btn-primary\">Start</button>",
+      "css": ".ds-btn-primary{font-family: 'Public Sans', system-ui, sans-serif;font-size:14px;font-weight:600;background:#1f6fb2;color:#fff;border:1px solid #1f6fb2;border-radius:6px;padding:5px 12px;cursor:pointer} .ds-btn-primary:hover{border-color:#3d5059} .ds-btn-primary:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action: red text and border.",
+      "html": "<button class=\"ds-btn-danger\">Stop and delete</button>",
+      "css": ".ds-btn-danger{font-family: 'Public Sans', system-ui, sans-serif;font-size:14px;background:#fff;color:#a3261c;border:1px solid #a3261c;border-radius:6px;padding:5px 12px;cursor:pointer} .ds-btn-danger:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field with the global blue focus outline.",
+      "html": "<input class=\"ds-input\" type=\"search\" placeholder=\"Search names, ids, datatypes\">",
+      "css": ".ds-input{font-family: 'Public Sans', system-ui, sans-serif;font-size:14px;background:#fff;color:#1c2a31;border:1px solid #b9c6c1;border-radius:5px;padding:5px 8px;width:260px} .ds-input::placeholder{color:#66777d} .ds-input:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px}"
+    },
+    {
+      "name": "Source Chips",
+      "kind": "chip",
+      "refersTo": "source-chip",
+      "description": "An input's source: pill chips over a hidden radio, in one fixed order (not set, value, data, linked, ask when running), showing only those the port can take; checked is slate.",
+      "html": "<div class=\"ds-mode\"><label class=\"ds-chip\"><input type=\"radio\" name=\"s\">not set</label><label class=\"ds-chip\"><input type=\"radio\" name=\"s\">data</label><label class=\"ds-chip\"><input type=\"radio\" name=\"s\" checked>linked</label><label class=\"ds-chip\"><input type=\"radio\" name=\"s\">ask when running</label></div>",
+      "css": ".ds-mode{display:flex;flex-wrap:wrap;gap:4px;font-family: 'Public Sans', system-ui, sans-serif;} .ds-chip{display:inline-flex;align-items:center;padding:2px 10px;border:1px solid #cfd8d4;border-radius:999px;background:#fff;color:#1c2a31;font-size:12px;cursor:pointer} .ds-chip:hover{border-color:#3d5059} .ds-chip input{position:absolute;opacity:0;width:1px;height:1px;margin:0} .ds-chip:has(input:checked){background:#22323a;border-color:#22323a;color:#fff;font-weight:600} .ds-chip:has(input:focus-visible){outline:2px solid #1f6fb2;outline-offset:2px}"
+    },
+    {
+      "name": "Library Basin",
+      "kind": "card",
+      "refersTo": "basin",
+      "description": "A namespace as a bordered basin: tinted summary leads with the name, entries with mono ids.",
+      "html": "<details class=\"ds-basin\" open><summary>hydrowf<span class=\"ds-n\">2</span></summary><button class=\"ds-entry\"><span>NextGen run (NGIAB)</span><small>hydrowf/ngiab-run@1.0.0</small></button><button class=\"ds-entry\"><span>NGIAB preprocess</span><small>hydrowf/ngiab-preprocess@0.4.0</small></button></details>",
+      "css": ".ds-basin{width:268px;border:1.5px solid #3d5059;border-radius:4px;background:#fff;color:#1c2a31;font-family: 'Public Sans', system-ui, sans-serif;font-size:14px} .ds-basin summary{display:flex;padding:7px 10px;font-size:13px;font-weight:600;background:#d7e6e1;cursor:pointer;border-bottom:1px solid rgb(61 80 89 / .27)} .ds-n{margin-left:auto;font-weight:400;color:#4f6168;font-family:'IBM Plex Mono',monospace;font-size:12px} .ds-entry{display:flex;flex-direction:column;gap:1px;width:100%;text-align:left;border:0;border-top:1px dashed rgb(61 80 89 / .2);background:none;padding:7px 10px;font:inherit;color:inherit;cursor:pointer} summary+.ds-entry{border-top:0} .ds-entry:hover{background:#eef2ef} .ds-entry:focus-visible{outline:2px solid #1f6fb2;outline-offset:2px} .ds-entry span{font-weight:500} .ds-entry small{color:#4f6168;font-family:'IBM Plex Mono',monospace;font-size:12px}"
+    },
+    {
+      "name": "Canvas Blocks and Status",
+      "kind": "custom",
+      "refersTo": "tool-block",
+      "description": "Data pill on a dashed link into tool blocks: solid done, doubled running, dashed waiting.",
+      "html": "<svg class=\"ds-canvas\" viewBox=\"0 0 760 120\" width=\"760\" height=\"120\"><path class=\"e d\" d=\"M190 60 C230 60 230 40 260 40\"/><path class=\"e\" d=\"M440 40 L500 40\"/><rect class=\"pill\" x=\"10\" y=\"38\" width=\"180\" height=\"44\" rx=\"22\"/><text class=\"pt\" x=\"28\" y=\"57\">Hydrofabric v2.2</text><text class=\"pi\" x=\"28\" y=\"72\">hydrowf/hydrofabric@2.2</text><g transform=\"translate(260,14)\"><rect class=\"box ok\" width=\"180\" height=\"56\" rx=\"6\"/><rect class=\"head\" width=\"180\" height=\"28\" rx=\"6\"/><text class=\"tt\" x=\"10\" y=\"18\">ngiab-preprocess</text></g><g transform=\"translate(500,14)\"><rect class=\"box run\" width=\"180\" height=\"56\" rx=\"6\"/><rect class=\"head\" width=\"180\" height=\"28\" rx=\"6\"/><rect class=\"ring\" x=\"4\" y=\"4\" width=\"172\" height=\"48\" rx=\"3\"/><text class=\"tt\" x=\"10\" y=\"18\">ngiab-run</text></g></svg>",
+      "css": ".ds-canvas{background:#eef2ef;font-family: 'Public Sans', system-ui, sans-serif;} .ds-canvas .e{fill:none;stroke:#1f6fb2;stroke-width:2} .ds-canvas .d{stroke-dasharray:7 5} .ds-canvas .pill{fill:#1f6fb2;stroke:#174f80;stroke-width:1.5} .ds-canvas .pt{fill:#fff;font-size:12px;font-weight:600} .ds-canvas .pi{fill:#d6e7f5;font:10px 'IBM Plex Mono',monospace} .ds-canvas .box{fill:#fff;stroke:#3d5059;stroke-width:1.5} .ds-canvas .head{fill:#e4e0ee} .ds-canvas .ok{stroke:#2f7a4f;stroke-width:2.5} .ds-canvas .run{stroke:#8a5a00} .ds-canvas .ring{fill:none;stroke:#8a5a00;stroke-width:1.5} .ds-canvas .tt{fill:#1c2a31;font-size:13px;font-weight:600}"
+    },
+    {
+      "name": "Runs Log",
+      "kind": "custom",
+      "refersTo": "run-log",
+      "description": "A step's live log: slate block, mono, following new lines.",
+      "html": "<pre class=\"ds-log\">Running timestep 38 of 720\nRunning timestep 39 of 720</pre>",
+      "css": ".ds-log{margin:0;max-height:320px;overflow:auto;padding:8px 10px;background:#22323a;color:#eef3f1;border-radius:6px;font:12px/1.45 'IBM Plex Mono',ui-monospace,monospace;white-space:pre-wrap}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Watershed Atlas",
+    "overview": "**Creative North Star: \"The Watershed Atlas\"**\n\nThe studio is drawn like a USGS hydrologic unit map. A slate title block runs across the top, the working surface is pale map paper ruled with a 32px survey grid, and everything that is data is hydrography blue, the colour maps reserve for water. Namespaces are basins: bordered regions with their own quiet tint, the name always leading the tint. Steps are white survey boxes inked in slate; data runs into them as blue water along dashed lines, and one step hands its output to the next along solid ones.\n\nIt is an operating tool, dense and calm. Panels are flat, ink lines carry structure, and colour is spent on meaning: blue for water and the one primary action, three basin tints for provenance, four status colours for runs. Every id@version, count and number speaks in one tabular monospace voice, so a hydrologist reading `hydrowf/ngiab-run@1.0.0` sees an address, not prose.",
+    "keyCharacteristics": [
+      "Slate header (52px) over map paper; three columns below (library, canvas, inspector).",
+      "Hydrography blue means water: data blocks, links, ports, the selection ring and the single primary action.",
+      "Namespaces read as tinted basins, in the library and on each step's title strip alike.",
+      "Run status reads by line form as well as colour: solid done, dashed waiting, doubled running.",
+      "One monospace voice (IBM Plex Mono, tabular) for every id, version, count and log line.",
+      "Light theme only in the shipped build."
+    ],
+    "rules": [
+      {
+        "name": "The Water Rule",
+        "body": "Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button.",
+        "section": "colors"
+      },
+      {
+        "name": "The Name Leads Rule",
+        "body": "A basin tint is a cue, never the only signal. The namespace name is always printed on the tint (library summary, step strip via its id).",
+        "section": "colors"
+      },
+      {
+        "name": "The Address Rule",
+        "body": "Every `namespace/name@version`, count and number is set in IBM Plex Mono with tabular figures. Prose never is.",
+        "section": "typography"
+      },
+      {
+        "name": "The Floating-Only Rule",
+        "body": "Only surfaces that float above the frame cast a shadow. Panels, basins, blocks and buttons stay flat.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep Hydrography Blue for water (data pills, links, ports) and the single primary action per surface.",
+      "Do print the namespace name on its basin tint, and assign tints by the namespace's place in the catalogue so neighbours differ.",
+      "Do show run status by line form as well as colour: solid done, dashed waiting, doubled running.",
+      "Do set every id@version, count, size and log line in IBM Plex Mono with tabular figures.",
+      "Do draw data links dashed and step links solid, in the same blue.",
+      "Do use Slate as the \"on\" state for segments and source chips, keeping blue for actions.",
+      "Do say what is wrong at the place it is wrong: the problem count on the block, the problem text under the field."
+    ],
+    "donts": [
+      "Don't cast shadows from panels, basins, blocks or buttons; only floating surfaces get one.",
+      "Don't let a basin tint stand alone as the only label for a namespace.",
+      "Don't add a second filled blue button to a surface.",
+      "Don't signal status by colour alone on the canvas.",
+      "Don't set prose, headings or labels in the monospace face."
+    ]
+  }
+}

@@ -155,7 +155,8 @@ test("problems name what the registry would refuse", () => {
                    ["the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .", "the pipeline needs a title",
                     "add at least one step"]);
   assert.deepEqual(P.problems(chain(), TOOLS),
-                   ["ngiab-preprocess: feature is required", "ngiab-preprocess: hydrofabric is required"]);
+                   ["ngiab-preprocess: feature is required: give it a source on the step, or ask for it at run",
+                    "ngiab-preprocess: hydrofabric is required: give it a source on the step, or ask for it at run"]);
   const unknown = { ...chain(), steps: [{ name: "x", tool: { id: "gone", version: "1.0.0" }, inputs: {}, formats: {} }] };
   assert.deepEqual(P.problems(unknown, TOOLS), ["x: tool gone@1.0.0 isn't in the registry"]);
 });
@@ -403,4 +404,31 @@ test("blocks never change the published pipeline; feeding replaces a constant", 
                                { value: "x" });
   const fed = P.feedData(constant, TOOLS, "hydrowf/hf-conus@2.2.0", { step: "ngiab-preprocess", port: "hydrofabric" }, DATA);
   assert.deepEqual(fed.steps[0].inputs.hydrofabric, { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
+});
+
+test("arrange wraps columns that don't fit the width onto a band below", () => {
+  let d = P.emptyDraft();
+  const names = [];
+  for (const id of ["a/one", "a/two", "a/three"]) {
+    const added = P.addStep(d, { id, version: "1.0.0", inputs: [], outputs: [] });
+    d = added.draft;
+    names.push(added.name);
+  }
+  d = { ...d, steps: d.steps.map((s, i) => (i ? { ...s, inputs: { x: { step: names[i - 1], output: "o" } } } : s)) };
+  const wide = P.arrange(d, () => 100).layout;
+  assert.deepEqual(names.map((n) => wide[n].x), [40, 340, 640]);                // one band: a column per depth
+  const narrow = P.arrange(d, () => 100, { width: 700 }).layout;               // two columns fit
+  assert.deepEqual(names.map((n) => [narrow[n].x, narrow[n].y]), [[40, 40], [340, 40], [40, 200]]);
+  assert.deepEqual(names, ["one", "two", "three"]);                             // named from the tool, not its namespace
+});
+
+test("arrange starts a new column when a depth's column would be taller than the room; loose steps go under", () => {
+  let d = P.emptyDraft();
+  for (const id of ["a/root", "a/one", "a/two", "a/three", "a/loose"]) d = P.addStep(d, { id, version: "1.0.0", inputs: [], outputs: [] }).draft;
+  const fed = { x: { step: "root", output: "o" } };
+  d = { ...d, steps: d.steps.map((s) => (["one", "two", "three"].includes(s.name) ? { ...s, inputs: fed } : s)) };
+  const layout = P.arrange(d, () => 100, { tall: 250 }).layout;            // two steps (100 + 40 + 100) fit a column
+  assert.deepEqual(["root", "one", "two", "three"].map((n) => [layout[n].x, layout[n].y]),
+                   [[40, 40], [340, 40], [340, 180], [640, 40]]);
+  assert.deepEqual([layout.loose.x, layout.loose.y], [40, 340]);          // under the pipeline's band, not in its column
 });

@@ -23,8 +23,9 @@ export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) 
     const data = DATA_PORT.includes(port.type) ? dataChoices(port, tool, dataSources) : [];
     const links = DATA_PORT.includes(port.type) ? linkChoices(port) : [];
     const mode = modeOf(src);
-    const modes = ["unset", ...(SCALARS.includes(port.type) ? ["value"] : []), "run", ...(data.length || mode === "data" ? ["data"] : []),
-                   ...(links.length || mode === "linked" ? ["linked"] : [])];
+    // one order in every row, so a choice is in the same place each time; a port shows only what it can take
+    const modes = ["unset", ...(SCALARS.includes(port.type) ? ["value"] : []), ...(data.length || mode === "data" ? ["data"] : []),
+                   ...(links.length || mode === "linked" ? ["linked"] : []), "run"];
     return {
       name: port.name, port, mode, src, modes, dataChoices: data, linkChoices: links,
       required: !port.optional && port.default == null,
@@ -145,7 +146,12 @@ function choiceControl(label, options, current, readOnly, onPick) {
  *  source|null), onFormat(output, dataId), onResult(output, kept), onRemove(). */
 export function renderStep(container, { step, tool, draft, dataSources, linkChoices, problems = [], readOnly, onSource, onFormat, onResult,
                                         onRemove }) {
+  const chip = document.activeElement?.closest?.(".mode") && container.contains(document.activeElement) ? document.activeElement : null;
   container.replaceChildren();
+  if (chip) {                                                 // a picked source redraws the form: keep the chip focused
+    const { port, value } = { port: chip.dataset.port, value: chip.value };
+    queueMicrotask(() => container.querySelector(`.mode input[data-port="${CSS.escape(port)}"][value="${value}"]`)?.focus());
+  }
   container.append(el("h3", {}, step.name),
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
@@ -201,23 +207,28 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
 }
 
 /** One input's row: where its value comes from and, for that source, the control that sets it. */
+let sourceGroups = 0;
+
 function inputRow(field, readOnly, onSource) {
   const { port } = field;
   const title = el("span", { class: "field-title", title: port.description || "" },
                    port.name, field.required ? " *" : "",
                    el("small", { class: "muted" }, ` ${port.type}${port.data ? ` of ${port.data}` : ""}`));
   const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
-  const mode = el("select", { class: "mode", disabled: readOnly, "aria-label": `${port.name} source` },
-                  ...field.modes.map((m) => el("option", { value: m }, m === "unset" && field.required ? "not set" : MODE_LABEL[m])));
-  mode.value = field.mode;
-  mode.addEventListener("change", () => {
-    if (mode.value === "unset") onSource(port.name, null);
-    else if (mode.value === "run") onSource(port.name, { input: true });
-    else if (mode.value === "data") {
+  const group = `source-${port.name}-${++sourceGroups}`;      // one radio group per row, even if the panel redraws
+  const mode = el("div", { class: "mode", role: "radiogroup", "aria-label": `${port.name} source` },
+                  ...field.modes.map((m) => el("label", { class: "chip" },
+                    el("input", { type: "radio", name: group, value: m, "data-port": port.name, checked: m === field.mode, disabled: readOnly }),
+                    m === "unset" && field.required ? "not set" : MODE_LABEL[m])));
+  mode.addEventListener("change", (e) => {
+    const picked = e.target.value;
+    if (picked === "unset") onSource(port.name, null);
+    else if (picked === "run") onSource(port.name, { input: true });
+    else if (picked === "data") {
       const first = field.dataChoices[0].id;                    // the first id's newest version: a start, the
       const d = field.dataChoices.filter((c) => c.id === first).at(-1);   // list below picks any copy
       onSource(port.name, { data: { id: d.id, version: d.version } });
-    } else if (mode.value === "linked") {
+    } else if (picked === "linked") {
       const [stepName, output] = field.linkChoices[0].split(".");
       onSource(port.name, { step: stepName, output });
     } else {

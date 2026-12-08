@@ -200,7 +200,7 @@ export function linkChoices(draft, tools, to, dataSources = []) {
 // ---- edits
 
 function stepName(draft, tool) {
-  const base = (tool.id.replace(/[^a-z0-9-]/g, "-").replace(/^[^a-z]+/, "") || "step").slice(0, 36);
+  const base = (tool.id.split("/").pop().replace(/[^a-z0-9-]/g, "-").replace(/^[^a-z]+/, "") || "step").slice(0, 36);
   const taken = new Set(draft.steps.map((s) => s.name));
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base}-${i}`;
@@ -410,7 +410,7 @@ export function problems(draft, tools, dataSources = []) {
     for (const port of tool.inputs) {
       const src = s.inputs[port.name];
       if (src == null) {
-        if (!port.optional && port.default == null) found.push(`${s.name}: ${port.name} is required`);
+        if (!port.optional && port.default == null) found.push(`${s.name}: ${port.name} is required: give it a source on the step, or ask for it at run`);
       } else if ("value" in src) {
         const problem = valueProblem(port, src.value);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
@@ -499,7 +499,10 @@ export function feedData(draft, tools, k, to, dataSources = []) {
 }
 
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
-export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 300, rowGap = 40 } = {}) {
+const WIDEST = 240;                                        // the widest node (a step), for wrapping
+
+export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 300, rowGap = 40, width = Infinity,
+                                                      tall = Infinity, bandGap = 60 } = {}) {
   const column = new Map();
   const depth = (name, trail = new Set()) => {
     if (column.has(name)) return column.get(name);
@@ -511,16 +514,42 @@ export function arrange(draft, height = () => 140, { left = 40, top = 40, column
     column.set(name, d);
     return d;
   };
-  const bottoms = new Map();
-  const layout = {};
+  // columns that don't fit `width` wrap onto another band below, left to right again
+  const perBand = Math.max(1, Math.floor((width - left + columnGap - WIDEST) / columnGap));
+  // a depth's column taller than `tall` goes on in the next column, and the later depths move right of it
+  const depths = new Map();                              // depth column -> [{name, h, gap}], in draft order
   const blocks = dataBlocks(draft);
   const shift = blocks.length ? 1 : 0;                   // data blocks take the first column
-  blocks.forEach((k, i) => { layout[blockId(k)] = { x: left, y: top + i * 80 }; });
-  for (const s of draft.steps) {
-    const c = depth(s.name) + shift;
-    const y = bottoms.get(c) ?? top;
-    bottoms.set(c, y + height(s) + rowGap);
-    layout[s.name] = { x: left + c * columnGap, y };
+  const add = (c, item) => depths.set(c, [...(depths.get(c) ?? []), item]);
+  for (const k of blocks) add(0, { name: blockId(k), h: 44, gap: 36 });
+  // a step with no link either way (data included) goes in a grid under the pipeline, not in its first column
+  const linked = new Set([...links(draft).flatMap((l) => [l.from.step, l.to.step]), ...dataLinks(draft).map((l) => l.to.step)]);
+  const loose = draft.steps.filter((s) => !linked.has(s.name));
+  for (const s of draft.steps.filter((s) => linked.has(s.name))) add(depth(s.name) + shift, { name: s.name, h: height(s), gap: rowGap });
+  const placed = [];
+  let c = 0;
+  for (const d of [...depths.keys()].sort((a, b) => a - b)) {
+    let y = 0;
+    for (const item of depths.get(d)) {
+      if (y && y + item.h > tall) { c++; y = 0; }
+      placed.push({ name: item.name, c, y, h: item.h });
+      y += item.h + item.gap;
+    }
+    c++;
+  }
+  const bandHeight = [];
+  for (const p of placed) {
+    const band = Math.floor(p.c / perBand);
+    bandHeight[band] = Math.max(bandHeight[band] ?? 0, p.y + p.h);
+  }
+  const bandTop = (band) => top + bandHeight.slice(0, band).reduce((sum, h) => sum + (h ?? 0) + bandGap, 0);
+  const layout = Object.fromEntries(placed.map((p) => [p.name, {
+    x: left + (p.c % perBand) * columnGap, y: bandTop(Math.floor(p.c / perBand)) + p.y }]));
+  let y = placed.length ? bandTop(bandHeight.length) : top;
+  for (let i = 0; i < loose.length; i += perBand) {                  // the grid: perBand to a row
+    const row = loose.slice(i, i + perBand);
+    row.forEach((s, j) => { layout[s.name] = { x: left + j * columnGap, y }; });
+    y += Math.max(...row.map(height)) + rowGap;
   }
   return { ...draft, layout };
 }

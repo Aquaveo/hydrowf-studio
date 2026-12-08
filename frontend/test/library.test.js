@@ -47,7 +47,7 @@ test("entries are grouped by namespace, each in name order", () => {
 
 test("a tool fits the selected step when it could feed an open input or read an output", () => {
   const d = withRun();
-  const fits = (id) => L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool(id));
+  const fits = (id) => L.toolFits(d, TOOLS, "ngiab-run", tool(id));
   assert.equal(fits("hydrowf/ngiab-preprocess"), true);      // feeds ngen_run
   assert.equal(fits("alice/zz-run-reader"), true);          // reads its ngen_run
   assert.equal(fits("ciroh-byu/teehr-metrics"), false);     // neither
@@ -56,21 +56,21 @@ test("a tool fits the selected step when it could feed an open input or read an 
 
 test("a tool fits through any format its output offers, not only the first", () => {
   const d = P.addStep(P.emptyDraft(), tool("ciroh-byu/teehr-metrics")).draft;
-  assert.equal(L.toolFits(d, TOOLS, "ciroh-byu-teehr-metrics", tool("hydrowf/ngiab-to-cng"), DATA), true);   // its 2nd format
-  assert.equal(L.toolFits(d, TOOLS, "ciroh-byu-teehr-metrics", tool("hydrowf/ngiab-run"), DATA), false);
+  assert.equal(L.toolFits(d, TOOLS, "teehr-metrics", tool("hydrowf/ngiab-to-cng"), DATA), true);   // its 2nd format
+  assert.equal(L.toolFits(d, TOOLS, "teehr-metrics", tool("hydrowf/ngiab-run"), DATA), false);
 });
 
 test("an input already fed is not open: only the reading side still fits", () => {
   let d = P.addStep(withRun(), tool("hydrowf/ngiab-preprocess")).draft;
-  d = P.link(d, TOOLS, { step: "hydrowf-ngiab-preprocess", output: "ngen_run" }, { step: "hydrowf-ngiab-run", port: "ngen_run" });
-  assert.deepEqual(L.openInputs(d, TOOLS, "hydrowf-ngiab-run").ports, []);
-  assert.equal(L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool("hydrowf/ngiab-preprocess")), false);
-  assert.equal(L.toolFits(d, TOOLS, "hydrowf-ngiab-run", tool("alice/zz-run-reader")), true);
+  d = P.link(d, TOOLS, { step: "ngiab-preprocess", output: "ngen_run" }, { step: "ngiab-run", port: "ngen_run" });
+  assert.deepEqual(L.openInputs(d, TOOLS, "ngiab-run").ports, []);
+  assert.equal(L.toolFits(d, TOOLS, "ngiab-run", tool("hydrowf/ngiab-preprocess")), false);
+  assert.equal(L.toolFits(d, TOOLS, "ngiab-run", tool("alice/zz-run-reader")), true);
 });
 
 test("data fits an open input it could fill, named with that input", () => {
   const d = P.addStep(P.emptyDraft(), tool("hydrowf/ngiab-preprocess")).draft;
-  const fits = L.dataFits(d, TOOLS, "hydrowf-ngiab-preprocess", DATA);
+  const fits = L.dataFits(d, TOOLS, "ngiab-preprocess", DATA);
   assert.deepEqual([...fits.keys()], ["hydrowf/hf-conus@2.2.0"]);
   assert.equal(fits.get("hydrowf/hf-conus@2.2.0").name, "hydrofabric");
   assert.equal(L.dataFits(d, TOOLS, null, DATA).size, 0);                           // nothing selected
@@ -79,6 +79,6 @@ test("data fits an open input it could fill, named with that input", () => {
 test("the steps using a tool, whatever its version", () => {
   let d = withRun();
   d = P.addStep(d, { ...tool("hydrowf/ngiab-run"), version: "2.0.0" }).draft;
-  assert.deepEqual(L.stepsUsing(d, "hydrowf/ngiab-run"), ["hydrowf-ngiab-run", "hydrowf-ngiab-run-2"]);
+  assert.deepEqual(L.stepsUsing(d, "hydrowf/ngiab-run"), ["ngiab-run", "ngiab-run-2"]);
   assert.deepEqual(L.stepsUsing(d, "alice/zz-run-reader"), []);
 });
