@@ -169,7 +169,7 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
       box.append(el("details", { class: "optional", open: Boolean(text.trim()) },
                     el("summary", {}, `Optional (${o.length}): defaults used`), ...o.map(row)));
     }
-    if (!n.length && !s.length && !o.length) box.append(el("p", { class: "muted" }, `no input matches "${text.trim()}"`));
+    if (text.trim() && !n.length && !s.length && !o.length) box.append(el("p", { class: "muted" }, `no input matches "${text.trim()}"`));
   };
   if (fields.length >= FILTER_FROM) {
     container.append(el("input", { type: "search", class: "filter", placeholder: "filter inputs", "aria-label": "filter inputs",
