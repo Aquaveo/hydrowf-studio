@@ -187,6 +187,13 @@ def steps(c: Clients, job_id: str) -> dict:
     return c.ogc.steps(job_id)
 
 
+def step_log(c: Clients, job_id: str, step: str, tail: str | None) -> dict:
+    """The end of a step's log: `tail` lines (200 when left out; /ogc keeps it to 1..1000)."""
+    if tail not in (None, "") and not tail.isdecimal():
+        raise BadRequest("tail is a number of lines")
+    return c.ogc.step_log(job_id, step, int(tail or 200))
+
+
 def resume(c: Clients, job_id: str) -> dict:
     return c.ogc.resume(job_id)
 

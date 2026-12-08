@@ -12,6 +12,7 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
+import { asShown } from "./logs.js";
 
 const root = document.getElementById("root");
 const api = new Api(root.dataset.api);
@@ -134,6 +135,7 @@ function view(name) {
     else $(`view-${v}`).removeAttribute("aria-current");
   }
   if (name !== "data") canvas();                            // drawn while hidden, its text wasn't measured
+  if (name === "runs" && state.job) jobPanel();             // an open log gets its place back, now it has a size
 }
 
 function panel() {
@@ -556,7 +558,8 @@ function closeJob() {
 
 async function showJob(id) {
   stopPolling();
-  state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null };
+  state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null,
+                logStep: null, log: null, logError: "", logScroll: null };   // the open step log: its read, its place
   await pollJob(state.job);
 }
 
@@ -579,6 +582,7 @@ async function pollJob(job) {
     finished = ACTIVE.includes(job.record?.status) && !ACTIVE.includes(record.status);   // seen running, now done
     Object.assign(job, { record, steps, kept, paused, results });
     answered();
+    if (job.logStep) await readLog(job, current);
   } catch (err) {
     if (!current()) return;
     if (err instanceof ApiError && err.status === 404) { closeJob(); say(`job ${job.id} is gone`); listJobs(); return; }
@@ -590,9 +594,28 @@ async function pollJob(job) {
   else if (finished) { listJobs(); listData(); }            // it ended while shown: the counts and storage changed
 }
 
+/** The open step's log, read into the job; a failure is noted under the log, the job's own view carries on. */
+async function readLog(job, current = () => state.job === job) {
+  const step = job.logStep;
+  try {
+    const answer = await api.stepLog(job.id, step);
+    if (!current() || job.logStep !== step) return;
+    Object.assign(job, { log: answer, logError: "" });
+  } catch (err) {
+    if (!current() || job.logStep !== step) return;
+    failed(err, (text) => { job.logError = text; });          // a 401 also shows the login link
+  }
+}
+
 function jobPanel() {
   const job = state.job;
   const box = $("job");
+  const was = box.querySelector(".step-log pre");                // kept across the rebuild: where the reader is
+  const logFocused = Boolean(was) && document.activeElement === was;
+  if (was?.dataset.placed && was.clientHeight && job) {          // shown, where it was put: where the reader is
+    job.logScroll = { top: was.scrollTop, bottom: was.scrollTop + was.clientHeight >= was.scrollHeight - 4 };
+  }
+  const focused = document.activeElement?.closest?.("#job [data-step]")?.dataset.step;
   box.replaceChildren();
   if (!job?.record) return;
   const head = document.createElement("div");
@@ -602,10 +625,28 @@ function jobPanel() {
   head.querySelector("ul").append(...Object.entries(job.steps).map(([step, status]) => {
     const li = document.createElement("li");
     li.className = `status-${status}`;
-    li.textContent = `${step}: ${status}`;
+    const open = document.createElement("button");
+    open.className = "step-button";
+    open.dataset.step = step;
+    open.setAttribute("aria-pressed", String(job.logStep === step));
+    open.title = job.logStep === step ? "Close its log" : "Show its log";
+    open.textContent = `${step}: ${status}`;
+    open.addEventListener("click", async () => {
+      const opening = job.logStep !== step;
+      Object.assign(job, { logStep: opening ? step : null, log: null, logError: "", logScroll: null });
+      delete box.querySelector(".step-log pre")?.dataset.placed;   // the old step's place isn't this one's
+      jobPanel();
+      if (!opening) return;
+      await readLog(job);
+      if (state.job === job) jobPanel();
+    });
+    li.append(open);
     return li;
   }));
   box.append(head);
+  if (job.logStep) box.append(logView(job, job.logScroll));
+  if (focused) box.querySelector(`[data-step="${CSS.escape(focused)}"]`)?.focus();
+  if (logFocused) box.querySelector(".step-log pre")?.focus({ preventScroll: true });
   if (job.paused) box.append(pausedNotice(job));
   if (job.results) box.append(resultList(job.results));
   if (job.kept.length) box.append(keptList(job));
@@ -632,6 +673,36 @@ function jobPanel() {
     }
   });
   box.append(dismiss);
+}
+
+/** The open step's log: its last lines, following new ones while the reader is at the bottom. */
+function logView(job, scroll) {
+  const box = document.createElement("section");
+  box.className = "step-log";
+  box.setAttribute("aria-label", `Log of ${job.logStep}`);
+  const title = document.createElement("h4");
+  title.textContent = `Log · ${job.logStep}`;
+  const text = document.createElement("pre");
+  text.tabIndex = 0;                                         // scrollable by keyboard
+  const log = job.log;
+  const running = ACTIVE.includes(job.record.status);
+  text.textContent = !log ? "Reading the log…"
+    : asShown(log.log) || (log.status === "pending" ? "Not started yet."
+      : running ? "Nothing printed yet." : "No log: the step printed nothing, or its run's pods were cleaned up.");
+  box.append(title);
+  if (log?.truncated) box.append(Object.assign(document.createElement("p"), { className: "muted small",
+                                                                         textContent: "Earlier lines are left out." }));
+  box.append(text);
+  if (job.logError) box.append(Object.assign(document.createElement("p"), { className: "field-problem",
+                                                                       textContent: job.logError }));
+  requestAnimationFrame(() => {                              // laid out: now its height is known
+    if (!text.clientHeight) return;                          // hidden (another view): placed when Runs is back
+    // shortcut: a reader scrolled up keeps a pixel offset while the tail slides under it once the step has printed
+    // more than the tail; keep the distance from the bottom instead if that bothers anyone
+    text.scrollTop = !scroll || scroll.bottom ? text.scrollHeight : scroll.top;
+    text.dataset.placed = "true";
+  });
+  return box;
 }
 
 /** A job paused at the storage quota: /ogc's message says why and until when; Resume once data is deleted

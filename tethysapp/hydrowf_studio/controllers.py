@@ -120,6 +120,14 @@ def job_steps(request, job_id):
     return respond(request, {"GET": lambda c: api.steps(c, job_id)})
 
 
+@controller(url="api/jobs/{job_id}/steps/{step}/log", login_required=False)
+def job_step_log(request, job_id, step):
+    """The end of a step's log, as /ogc gives it: never cached (it holds whatever the tool printed)."""
+    response = respond(request, {"GET": lambda c: api.step_log(c, job_id, step, request.GET.get("tail"))})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @controller(url="api/jobs/{job_id}/resume", login_required=False)
 def job_resume(request, job_id):
     return respond(request, {"POST": lambda c: api.resume(c, job_id)})
