@@ -11,11 +11,13 @@ import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
+import { composeId, splitId } from "./ids.js";
 
 const root = document.getElementById("root");
 const api = new Api(root.dataset.api);
 const POLL_MS = Math.max(2, Number(root.dataset.pollSeconds) || 10) * 1000;
 const STAC_BROWSER = root.dataset.stacBrowser ?? "";
+const NAMESPACES = (root.dataset.namespaces ?? "").split(" ").filter(Boolean);   // a hint from the login: the registry decides
 const STORE = "hydrowf-studio.drafts";
 const ACTIVE = ["accepted", "running"];
 // kept outputs published or deleted from this page, per job id: /ogc keeps listing them under `kept` (the run's
@@ -187,6 +189,39 @@ function blockPanel(d, k) {
   return form;
 }
 
+/** Put a namespace picker (the user's namespaces) before an id input, which then asks for the name alone: built
+ *  once per input, refilled from `id` each time. None when the page knows no namespaces: the input takes the
+ *  whole id as before. Returns the picker. */
+function namespaced(input, id, example) {
+  const parts = splitId(id, NAMESPACES);
+  if (!parts.choices.length) return null;
+  let pick = input.parentElement.querySelector(".ns-pick");
+  if (!pick) {
+    pick = document.createElement("select");
+    pick.className = "ns-pick";
+    pick.id = `${input.form?.id ?? "settings"}-ns`;
+    pick.setAttribute("aria-label", "id: namespace");
+    const row = document.createElement("span");
+    row.className = "ns-id";
+    input.replaceWith(row);
+    row.append(pick, Object.assign(document.createElement("span"), { textContent: "/", ariaHidden: "true" }), input);
+    input.setAttribute("aria-label", "id: name (required)");
+    input.setAttribute("aria-describedby", pick.id);                // the namespace, read even when there's no choice
+    input.placeholder = example;
+    input.title = "a name: lower-case letters, digits and dashes (type namespace/name for another namespace)";
+  }
+  pick.replaceChildren(...parts.choices.map((ns) => new Option(ns, ns)));
+  pick.value = parts.ns;
+  pick.disabled = parts.choices.length === 1;              // one namespace: shown, nothing to pick
+  input.value = parts.name;
+  return pick;
+}
+
+/** A dialog's fields, with its id put back together from the namespace picked and the name typed. */
+function idFields(form) {
+  return { ...Object.fromEntries(new FormData(form)), id: composeId(form.querySelector(".ns-pick")?.value, form.elements.id.value) };
+}
+
 function settingsForm(d) {
   const form = document.createElement("div");
   form.innerHTML = `<h3>Pipeline</h3>
@@ -198,10 +233,15 @@ function settingsForm(d) {
     <p class="muted small">Select a step (click it, or Tab to it and press Enter) to set its inputs. Drag from an
     output (right) to an input (left) to link steps, or pick "linked" in an input's panel; Delete removes the
     selected step, data block or link.</p>`;
-  for (const name of ["id", "version", "title", "description"]) {
+  for (const name of ["version", "title", "description"]) {
     const input = form.querySelector(`[name=${name}]`);
     input.value = d[name] ?? "";
     input.addEventListener("change", () => update({ ...draft(), [name]: input.value.trim() }));
+  }
+  const id = form.querySelector("[name=id]");
+  const pick = namespaced(id, d.id, "my-pipeline");
+  for (const part of [id, pick].filter(Boolean)) {
+    part.addEventListener("change", () => update({ ...draft(), id: composeId(pick?.value, id.value) }));
   }
   const problems = P.problems(d, state.tools, state.dataSources);
   form.querySelector(".problems").append(...(problems.length ? problems : ["nothing: ready to publish"]).map((p) => {
@@ -677,12 +717,13 @@ function openPublish(job, ref) {
   const [step, output] = ref.split("/");
   const form = $("publish-form");
   form.reset();                                             // nothing carried over from another output's publish
+  namespaced(form.elements.id, "", "my-data");
   const error = $("publish-error");
   error.textContent = "";
   $("publish-title").textContent = `Publish ${ref} of job ${jobId}`;
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const fields = Object.fromEntries(new FormData(form));
+    const fields = idFields(form);
     const problem = publishProblem(fields);
     if (problem) { error.textContent = problem; return; }
     const start = $("publish-start");
@@ -871,6 +912,7 @@ function busy(on) {
 function openUpload() {
   const form = $("upload-form");
   form.reset();
+  namespaced(form.elements.id, "", "my-data");
   chosen = selection([], false);
   showChosen();
   $("upload-error").textContent = "";
@@ -881,7 +923,7 @@ function openUpload() {
     event.preventDefault();
     const error = $("upload-error");
     const picked = chosen;                                  // this submit's selection, whatever changes later
-    const fields = Object.fromEntries(new FormData(form));
+    const fields = idFields(form);
     const type = types.find((t) => P.key(t) === fields.type);
     const plan = uploadPlan(picked.files);
     const problem = plan.problem ?? (type ? null : "choose the data's type") ?? publishProblem(fields);

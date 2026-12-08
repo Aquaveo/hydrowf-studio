@@ -12,7 +12,7 @@ from tethys_sdk.routing import controller
 
 from . import api
 from .app import App
-from .tokens import PROVIDER, token_for
+from .tokens import PROVIDER, page_namespaces, token_for
 
 PROCESS_ID = r"[0-9A-Za-z._-]+(?::[0-9A-Za-z._-]+)?(?:@[0-9A-Za-z._-]+)?"   # [<ns>:]<name>[@<version>]: /ogc's ids
 
@@ -20,9 +20,11 @@ PROCESS_ID = r"[0-9A-Za-z._-]+(?::[0-9A-Za-z._-]+)?(?:@[0-9A-Za-z._-]+)?"   # [<
 @controller(ensure_oauth2_provider=PROVIDER)
 @ensure_csrf_cookie                                      # the page's POST and DELETE send it back (X-CSRFToken)
 def home(request):
-    """The studio page: the editor talks to the api/ routes below."""
+    """The studio page: the editor talks to the api/ routes below. The user's namespaces prefill its id fields."""
+    mine = page_namespaces(token_for(request.user))
     return App.render(request, "index.html", {"poll_seconds": App.get_custom_setting("poll_seconds"),
-                                              "stac_browser_url": App.get_custom_setting("stac_browser_url") or ""})
+                                              "stac_browser_url": App.get_custom_setting("stac_browser_url") or "",
+                                              "namespaces": " ".join(mine)})
 
 
 def respond(request, methods: dict, ok: int = 200) -> JsonResponse:
