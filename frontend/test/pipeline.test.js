@@ -329,3 +329,12 @@ test("a step name used twice is a problem", () => {
   const twice = { ...d, steps: [...d.steps, { ...d.steps[0] }] };
   assert.ok(P.problems(twice, TOOLS, DATA).includes("step name ngiab-preprocess is used twice"));
 });
+
+test("a step's problems are the ones with its name in front, shown without it", () => {
+  const problems = ["the pipeline needs a title", "run: a step name is lowercase letters, digits and -, at most 40",
+                    "run.ngen_run: data hf isn't a ngen-run", "run-2: ngen_run is required", "run-2: tool x isn't in the registry"];
+  assert.deepEqual(P.stepProblems(problems, "run"),
+                   ["a step name is lowercase letters, digits and -, at most 40", "ngen_run: data hf isn't a ngen-run"]);
+  assert.deepEqual(P.stepProblems(problems, "run-2"), ["ngen_run is required", "tool x isn't in the registry"]);   // not run's
+  assert.deepEqual(P.stepProblems(problems, "prep"), []);
+});
