@@ -34,6 +34,15 @@ export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) 
   });
 }
 
+/** fieldsFor's fields in three groups, each in the tool's order: `needed` (still has to be filled in or
+ *  fixed), `set` (has a source that will do), `optional` (unset, and the tool can run without it). */
+export function groupFields(fields) {
+  const needed = (f) => (f.mode === "unset" && f.required) || f.problem != null;   // a refused value still blocks publishing
+  return { needed: fields.filter(needed),
+           set: fields.filter((f) => !needed(f) && f.mode !== "unset"),
+           optional: fields.filter((f) => !needed(f) && f.mode === "unset") };
+}
+
 export function outputsFor(step, tool, draft) {
   return tool.outputs.map((port) => ({
     name: port.name, port, linkable: LINKABLE_OUTPUT.includes(port.type),
@@ -129,51 +138,13 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 
-  container.append(el("h4", {}, "Inputs"));
-  for (const field of fieldsFor(step, tool, dataSources, linkChoices)) {
-    const { port } = field;
-    const title = el("span", { class: "field-title", title: port.description || "" },
-                     port.name, field.required ? " *" : "",
-                     el("small", { class: "muted" }, ` ${port.type}${port.data ? ` of ${port.data}` : ""}`));
-    const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
-    const mode = el("select", { class: "mode", disabled: readOnly, "aria-label": `${port.name} source` },
-                    ...field.modes.map((m) => el("option", { value: m }, MODE_LABEL[m])));
-    mode.value = field.mode;
-    mode.addEventListener("change", () => {
-      if (mode.value === "unset") onSource(port.name, null);
-      else if (mode.value === "run") onSource(port.name, { input: true });
-      else if (mode.value === "data") {
-        const first = field.dataChoices[0].id;                    // the first id's newest version: a start, the
-        const d = field.dataChoices.filter((c) => c.id === first).at(-1);   // list below picks any copy
-        onSource(port.name, { data: { id: d.id, version: d.version } });
-      } else if (mode.value === "linked") {
-        const [stepName, output] = field.linkChoices[0].split(".");
-        onSource(port.name, { step: stepName, output });
-      } else {
-        const start = port.default ?? (port.type === "enum" ? port.symbols[0] : port.type === "boolean" ? false : "");
-        onSource(port.name, { value: parseValue(port, start).value });
-      }
-    });
-    row.append(mode);
-    if (field.mode === "value") row.append(...valueControl(field, readOnly, (parsed) => onSource(port.name, { value: parsed.value })));
-    if (field.mode === "data") {
-      const current = field.src.data ? `${field.src.data.id}@${field.src.data.version}` : "";
-      row.append(choiceControl(`${port.name} data source`, field.dataChoices.map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
-                               current, readOnly, (picked) => {
-        const [id, version] = picked.split("@");
-        onSource(port.name, { data: { id, version } });
-      }));
-    }
-    if (field.mode === "linked") {
-      const options = [...new Set([field.linkedFrom, ...field.linkChoices])].map((c) => [c, `from ${c}`]);
-      row.append(choiceControl(`${port.name} linked from`, options, field.linkedFrom, readOnly, (picked) => {
-        const [stepName, output] = picked.split(".");
-        onSource(port.name, { step: stepName, output });
-      }));
-    }
-    if (field.mode === "run" && typeof field.src.input === "string") row.append(el("small", { class: "muted" }, `as ${field.src.input}`));
-    if (field.mode === "unset" && field.required) row.append(el("small", { class: "field-problem" }, "required"));
-    container.append(row);
+  const { needed, set, optional } = groupFields(fieldsFor(step, tool, dataSources, linkChoices));
+  const row = (field) => inputRow(field, readOnly, onSource);
+  if (needed.length) container.append(el("h4", {}, `Needs a value (${needed.length})`), ...needed.map(row));
+  if (set.length) container.append(el("h4", {}, `Set (${set.length})`), ...set.map(row));
+  if (optional.length) {
+    container.append(el("details", { class: "optional" },
+                        el("summary", {}, `Optional (${optional.length}): defaults used`), ...optional.map(row)));
   }
 
   container.append(el("h4", {}, "Outputs"));
@@ -195,4 +166,54 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
     container.append(row);
   }
   if (!readOnly) container.append(el("button", { class: "danger", onclick: onRemove }, "Remove step"));
+}
+
+/** One input's row: where its value comes from and, for that source, the control that sets it. */
+function inputRow(field, readOnly, onSource) {
+  const { port } = field;
+  const title = el("span", { class: "field-title", title: port.description || "" },
+                   port.name, field.required ? " *" : "",
+                   el("small", { class: "muted" }, ` ${port.type}${port.data ? ` of ${port.data}` : ""}`));
+  const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
+  const mode = el("select", { class: "mode", disabled: readOnly, "aria-label": `${port.name} source` },
+                  ...field.modes.map((m) => el("option", { value: m }, MODE_LABEL[m])));
+  mode.value = field.mode;
+  mode.addEventListener("change", () => {
+    if (mode.value === "unset") onSource(port.name, null);
+    else if (mode.value === "run") onSource(port.name, { input: true });
+    else if (mode.value === "data") {
+      const first = field.dataChoices[0].id;                    // the first id's newest version: a start, the
+      const d = field.dataChoices.filter((c) => c.id === first).at(-1);   // list below picks any copy
+      onSource(port.name, { data: { id: d.id, version: d.version } });
+    } else if (mode.value === "linked") {
+      const [stepName, output] = field.linkChoices[0].split(".");
+      onSource(port.name, { step: stepName, output });
+    } else {
+      const start = port.default ?? (port.type === "enum" ? port.symbols[0] : port.type === "boolean" ? false : "");
+      onSource(port.name, { value: parseValue(port, start).value });
+    }
+  });
+  row.append(mode);
+  if (field.mode === "value") row.append(...valueControl(field, readOnly, (parsed) => onSource(port.name, { value: parsed.value })));
+  if (field.mode === "data") {
+    const current = field.src.data ? `${field.src.data.id}@${field.src.data.version}` : "";
+    row.append(choiceControl(`${port.name} data source`, field.dataChoices.map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
+                             current, readOnly, (picked) => {
+      const [id, version] = picked.split("@");
+      onSource(port.name, { data: { id, version } });
+    }));
+  }
+  if (field.mode === "linked") {
+    const options = [...new Set([field.linkedFrom, ...field.linkChoices])].map((c) => [c, `from ${c}`]);
+    row.append(choiceControl(`${port.name} linked from`, options, field.linkedFrom, readOnly, (picked) => {
+      const [stepName, output] = picked.split(".");
+      onSource(port.name, { step: stepName, output });
+    }));
+  }
+  if (field.mode === "run" && typeof field.src.input === "string") row.append(el("small", { class: "muted" }, `as ${field.src.input}`));
+  if (field.mode === "unset" && field.required) row.append(el("small", { class: "field-problem" }, "required"));
+  if (field.mode === "unset" && !field.required) {
+    row.append(el("small", { class: "muted" }, field.port.default != null ? `default: ${field.port.default}` : "left out"));
+  }
+  return row;
 }
