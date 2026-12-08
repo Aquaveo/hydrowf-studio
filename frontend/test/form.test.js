@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fieldsFor, groupFields, modeOf, outputsFor, parseValue, runProblem } from "../src/form.js";
+import { fieldMatches, fieldsFor, groupFields, modeOf, outputsFor, parseValue, runProblem } from "../src/form.js";
 
 const TOOL = {
   id: "ngiab-to-cng", version: "0.4.1",
@@ -46,6 +46,18 @@ test("inputs are grouped: still to fill or fix, set, and optional, each in the t
   assert.deepEqual(names(needed), ["a", "c"]);        // required and unset; a refused value still blocks publishing
   assert.deepEqual(names(set), ["d", "e"]);           // asked when running counts as set
   assert.deepEqual(names(optional), ["b", "f"]);      // unset with a default
+});
+
+test("the filter matches an input's name, description, type or datatype, ignoring case", () => {
+  const field = (port) => ({ port });
+  const run = field({ name: "ngen_run", type: "directory", data: "ngen-run", description: "The NextGen run folder" });
+  assert.ok(fieldMatches(run, "  "));                                 // nothing typed: every field
+  assert.ok(fieldMatches(run, "NGEN"));
+  assert.ok(fieldMatches(run, "folder"));
+  assert.ok(fieldMatches(run, "director"));
+  assert.ok(fieldMatches(run, "ngen-run"));
+  assert.ok(!fieldMatches(run, "hydrofabric"));
+  assert.ok(!fieldMatches(field({ name: "k", type: "int" }), "speed"));  // no description or datatype
 });
 
 test("outputs show their format choice and whether they're kept", () => {

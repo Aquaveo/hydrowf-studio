@@ -43,6 +43,14 @@ export function groupFields(fields) {
            optional: fields.filter((f) => !needed(f) && f.mode === "unset") };
 }
 
+/** Whether a field matches what's typed in the filter box: the text appears in its name, description, type or
+ *  datatype, ignoring case. Nothing typed matches every field. */
+export function fieldMatches(field, text) {
+  const wanted = text.trim().toLowerCase();
+  const { port } = field;
+  return !wanted || [port.name, port.description, port.type, port.data].some((t) => t?.toLowerCase().includes(wanted));
+}
+
 export function outputsFor(step, tool, draft) {
   return tool.outputs.map((port) => ({
     name: port.name, port, linkable: LINKABLE_OUTPUT.includes(port.type),
@@ -99,6 +107,9 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+const FILTER_FROM = 9;                     // inputs a tool needs before its form gets a filter box
+const filters = new Map();                 // step name -> filter text: the form is redrawn after every edit
+
 const MODE_LABEL = { unset: "default", value: "value", run: "ask when running", data: "data", linked: "linked" };
 
 function valueControl(field, readOnly, onSource) {
@@ -147,12 +158,26 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
                         : own.length ? "every input is set; fix the problems below" : "every input is ready"));
   if (own.length) container.append(el("ul", { class: "problems" }, ...own.map((p) => el("li", {}, p))));
   const row = (field) => inputRow(field, readOnly, onSource);
-  if (needed.length) container.append(el("h4", {}, `Needs a value (${needed.length})`), ...needed.map(row));
-  if (set.length) container.append(el("h4", {}, `Set (${set.length})`), ...set.map(row));
-  if (optional.length) {
-    container.append(el("details", { class: "optional" },
-                        el("summary", {}, `Optional (${optional.length}): defaults used`), ...optional.map(row)));
+  const box = el("div");
+  const drawInputs = () => {                                    // only this part: typing keeps the filter box focused
+    const text = fields.length >= FILTER_FROM ? filters.get(step.name) ?? "" : "";
+    const [n, s, o] = [needed, set, optional].map((group) => group.filter((f) => fieldMatches(f, text)));
+    box.replaceChildren();
+    if (n.length) box.append(el("h4", {}, `Needs a value (${n.length})`), ...n.map(row));
+    if (s.length) box.append(el("h4", {}, `Set (${s.length})`), ...s.map(row));
+    if (o.length) {
+      box.append(el("details", { class: "optional", open: Boolean(text.trim()) },
+                    el("summary", {}, `Optional (${o.length}): defaults used`), ...o.map(row)));
+    }
+    if (!n.length && !s.length && !o.length) box.append(el("p", { class: "muted" }, `no input matches "${text.trim()}"`));
+  };
+  if (fields.length >= FILTER_FROM) {
+    container.append(el("input", { type: "search", class: "filter", placeholder: "filter inputs", "aria-label": "filter inputs",
+                                   value: filters.get(step.name) ?? "",
+                                   oninput: (e) => { filters.set(step.name, e.target.value); drawInputs(); } }));
   }
+  drawInputs();
+  container.append(box);
 
   container.append(el("h4", {}, "Outputs"));
   for (const out of outputsFor(step, tool, draft)) {
