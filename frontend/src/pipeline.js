@@ -428,6 +428,13 @@ export function problems(draft, tools, dataSources = []) {
   return found;
 }
 
+/** The problems (problems()) that belong to the step named `name`, without its name in front:
+ *  "run-2.ngen_run: …" becomes "ngen_run: …" for run-2, and is not run's. */
+export function stepProblems(problems, name) {
+  return problems.filter((p) => p.startsWith(`${name}:`) || p.startsWith(`${name}.`))
+                 .map((p) => p.slice(name.length + 1).trimStart());
+}
+
 /** Columns by longest path from a step with no links in; the draft's order within a column. */
 export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 300, rowGap = 40 } = {}) {
   const column = new Map();

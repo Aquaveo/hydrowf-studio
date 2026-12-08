@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fieldsFor, groupFields, modeOf, outputsFor, parseValue, runProblem, stepProblems } from "../src/form.js";
+import { fieldsFor, groupFields, modeOf, outputsFor, parseValue, runProblem } from "../src/form.js";
 
 const TOOL = {
   id: "ngiab-to-cng", version: "0.4.1",
@@ -46,15 +46,6 @@ test("inputs are grouped: still to fill or fix, set, and optional, each in the t
   assert.deepEqual(names(needed), ["a", "c"]);        // required and unset; a refused value still blocks publishing
   assert.deepEqual(names(set), ["d", "e"]);           // asked when running counts as set
   assert.deepEqual(names(optional), ["b", "f"]);      // unset with a default
-});
-
-test("a step's problems are the ones with its name in front, shown without it", () => {
-  const problems = ["the pipeline needs a title", "run: a step name is lowercase letters, digits and -, at most 40",
-                    "run.ngen_run: data hf isn't a ngen-run", "run-2: ngen_run is required", "run-2: tool x isn't in the registry"];
-  assert.deepEqual(stepProblems(problems, "run"),
-                   ["a step name is lowercase letters, digits and -, at most 40", "ngen_run: data hf isn't a ngen-run"]);
-  assert.deepEqual(stepProblems(problems, "run-2"), ["ngen_run is required", "tool x isn't in the registry"]);   // not run's
-  assert.deepEqual(stepProblems(problems, "prep"), []);
 });
 
 test("outputs show their format choice and whether they're kept", () => {

@@ -69,6 +69,7 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .node.status-skipped .node-box { stroke: var(--skip); stroke-dasharray: 4 3; }
 .node-title { font-weight: 600; fill: var(--ink); font-size: 13px; }
 .node-status { fill: var(--muted); font-size: 11px; }
+.node-problems { fill: var(--danger); font-size: 11px; font-weight: 600; }
 .port { fill: var(--panel); stroke: var(--edge); stroke-width: 1.5; cursor: crosshair; }
 .port.accepts { fill: var(--ok); } .port.refuses { opacity: 0.35; }
 .port-label { fill: var(--muted); font-size: 11px; pointer-events: none; }

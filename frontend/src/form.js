@@ -1,6 +1,6 @@
 // A step's panel: where each tool input gets its value, and what happens to each output.
 // fieldsFor/outputsFor/parseValue are pure (tested); renderStep draws them.
-import { DATA_PORT, LINKABLE_OUTPUT, chosenFormat, dataChoices, isLink, isRunInput, valueProblem } from "./pipeline.js";
+import { DATA_PORT, LINKABLE_OUTPUT, chosenFormat, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
 
 const SCALARS = ["string", "int", "float", "boolean", "enum"];
 
@@ -41,13 +41,6 @@ export function groupFields(fields) {
   return { needed: fields.filter(needed),
            set: fields.filter((f) => !needed(f) && f.mode !== "unset"),
            optional: fields.filter((f) => !needed(f) && f.mode === "unset") };
-}
-
-/** The problems (pipeline.js problems()) that belong to the step named `name`, without its name in front:
- *  "run-2.ngen_run: …" becomes "ngen_run: …" for run-2, and is not run's. */
-export function stepProblems(problems, name) {
-  return problems.filter((p) => p.startsWith(`${name}:`) || p.startsWith(`${name}.`))
-                 .map((p) => p.slice(name.length + 1).trimStart());
 }
 
 export function outputsFor(step, tool, draft) {

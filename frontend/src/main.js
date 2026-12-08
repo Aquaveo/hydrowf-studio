@@ -81,17 +81,16 @@ function failed(err, where = say, unknown = "look in Jobs before trying again") 
 // ---- the editor and the side panel
 
 const editor = new Editor($("canvas"), {
-  onChange: (d) => update(d, false),
+  onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => { state.selected = selection; panel(); },
   onProblem: (text) => say(text, "error"),
 });
 
-function update(next, redraw = true) {
+function update(next) {
   state.drafts[state.current] = next;
   store();
   draftList();
-  if (redraw) show();
-  else panel();
+  show();
 }
 
 /** A job's step statuses, shown on the draft only when the job ran these very steps (a job names its
@@ -106,7 +105,8 @@ function statusesFor(d) {
 
 function canvas() {
   const d = draft();
-  editor.show(d, state.tools, { dataSources: state.dataSources, statuses: statusesFor(d) });
+  editor.show(d, state.tools, { dataSources: state.dataSources, statuses: statusesFor(d),
+                               problems: P.problems(d, state.tools, state.dataSources) });
   $("draft-name").textContent = d.title || d.id || "untitled";
 }
 

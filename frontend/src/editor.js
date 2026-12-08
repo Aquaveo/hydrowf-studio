@@ -44,6 +44,7 @@ export class Editor {
     this.tools = {};
     this.dataSources = [];
     this.statuses = {};                        // step -> a job's step status, while one is shown
+    this.problems = [];                        // the draft's problems(), counted on each step
     this.readOnly = false;
     this.selected = null;                      // {kind: "step"|"link", id}
     this.view = { x: 0, y: 0, k: 1 };
@@ -68,8 +69,8 @@ export class Editor {
     });
   }
 
-  show(draft, tools, { dataSources = this.dataSources, statuses = {}, readOnly = false } = {}) {
-    Object.assign(this, { draft, tools, dataSources, statuses, readOnly });
+  show(draft, tools, { dataSources = this.dataSources, statuses = {}, problems = [], readOnly = false } = {}) {
+    Object.assign(this, { draft, tools, dataSources, statuses, problems, readOnly });
     if (this.selected && !this.exists(this.selected)) this.select(null);
     this.render();
   }
@@ -157,17 +158,21 @@ export class Editor {
     const status = this.statuses[step.name];
     const selected = this.selected?.kind === "step" && this.selected.id === step.name;
     const known = P.key(step.tool) in this.tools;
+    const count = P.stepProblems(this.problems, step.name).length;
+    const flag = count ? `${count} problem${count === 1 ? "" : "s"}` : "";
     const g = el("g", {
       class: `node status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-step": step.name,
       tabindex: 0, role: "button", "aria-pressed": String(selected),
-      "aria-label": `step ${step.name}${status ? `, ${status}` : ""}`,
+      "aria-label": `step ${step.name}${status ? `, ${status}` : ""}${flag ? `, ${flag}` : ""}`,
     }, this.stepLayer);
     el("rect", { class: "node-box", width: WIDTH, height: heightOf(step, this.tools), rx: 6 }, g);
     el("rect", { class: "node-head", width: WIDTH, height: HEAD - 6, rx: 6 }, g);
     el("text", { class: "node-title", x: 10, y: 17 }, g).textContent = step.name;
     if (status) {
       el("text", { class: "node-status", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g).textContent = status;
+    } else if (flag) {                                         // the count, unless a job's status has the corner
+      el("text", { class: "node-problems", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g).textContent = flag;
     }
     inputs.forEach((name, i) => this.drawPort(g, step, name, "in", i));
     outputs.forEach((name, i) => this.drawPort(g, step, name, "out", i));
