@@ -24,6 +24,10 @@ select, input, textarea { background: var(--panel); border: 1px solid var(--line
 .spacer { flex: 1; }
 .login { background: #fff4ce; color: #4d3b00; padding: 6px 12px; }
 .studio { flex: 1; display: grid; grid-template-columns: 220px 1fr 340px; min-height: 0; }
+.studio.step-open { grid-template-columns: 220px 1fr 460px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabs [role="tab"] { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 4px 10px; }
+.tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
 .palette, .side { background: var(--panel); overflow: auto; padding: 8px 12px; }
 .palette { border-right: 1px solid var(--line); }
 .side { border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
@@ -79,5 +83,4 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .edge.wiring { stroke-dasharray: 5 4; }
 .edge-hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
 @media (max-width: 900px) { .studio { grid-template-columns: 1fr; grid-auto-rows: minmax(300px, auto); } }
-.data-box { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 8px; }
 .data-box h3 button[aria-pressed="true"] { font-weight: 600; }
