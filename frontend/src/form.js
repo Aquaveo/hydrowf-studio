@@ -43,6 +43,13 @@ export function groupFields(fields) {
            optional: fields.filter((f) => !needed(f) && f.mode === "unset") };
 }
 
+/** The problems (pipeline.js problems()) that belong to the step named `name`, without its name in front:
+ *  "run-2.ngen_run: …" becomes "ngen_run: …" for run-2, and is not run's. */
+export function stepProblems(problems, name) {
+  return problems.filter((p) => p.startsWith(`${name}:`) || p.startsWith(`${name}.`))
+                 .map((p) => p.slice(name.length + 1).trimStart());
+}
+
 export function outputsFor(step, tool, draft) {
   return tool.outputs.map((port) => ({
     name: port.name, port, linkable: LINKABLE_OUTPUT.includes(port.type),
@@ -130,15 +137,22 @@ function choiceControl(label, options, current, readOnly, onPick) {
   return control;
 }
 
-/** The panel for one step. Callbacks: onSource(port, source|null), onFormat(output, dataId),
- *  onResult(output, kept), onRemove(). */
-export function renderStep(container, { step, tool, draft, dataSources, linkChoices, readOnly, onSource, onFormat, onResult, onRemove }) {
+/** The panel for one step. `problems`: the whole draft's (pipeline.js problems()). Callbacks: onSource(port,
+ *  source|null), onFormat(output, dataId), onResult(output, kept), onRemove(). */
+export function renderStep(container, { step, tool, draft, dataSources, linkChoices, problems = [], readOnly, onSource, onFormat, onResult,
+                                        onRemove }) {
   container.replaceChildren();
   container.append(el("h3", {}, step.name),
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 
-  const { needed, set, optional } = groupFields(fieldsFor(step, tool, dataSources, linkChoices));
+  const fields = fieldsFor(step, tool, dataSources, linkChoices);
+  const { needed, set, optional } = groupFields(fields);
+  const own = stepProblems(problems, step.name);
+  container.append(el("p", { class: own.length ? "field-problem" : "muted" },
+                      needed.length ? `${needed.length} of ${fields.length} inputs still need a value`
+                        : own.length ? "every input is set; fix the problems below" : "every input is ready"));
+  if (own.length) container.append(el("ul", { class: "problems" }, ...own.map((p) => el("li", {}, p))));
   const row = (field) => inputRow(field, readOnly, onSource);
   if (needed.length) container.append(el("h4", {}, `Needs a value (${needed.length})`), ...needed.map(row));
   if (set.length) container.append(el("h4", {}, `Set (${set.length})`), ...set.map(row));
@@ -176,7 +190,7 @@ function inputRow(field, readOnly, onSource) {
                    el("small", { class: "muted" }, ` ${port.type}${port.data ? ` of ${port.data}` : ""}`));
   const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
   const mode = el("select", { class: "mode", disabled: readOnly, "aria-label": `${port.name} source` },
-                  ...field.modes.map((m) => el("option", { value: m }, MODE_LABEL[m])));
+                  ...field.modes.map((m) => el("option", { value: m }, m === "unset" && field.required ? "not set" : MODE_LABEL[m])));
   mode.value = field.mode;
   mode.addEventListener("change", () => {
     if (mode.value === "unset") onSource(port.name, null);

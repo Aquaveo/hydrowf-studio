@@ -122,6 +122,7 @@ function panel() {
   if (step && state.tools[P.key(step.tool)]) {
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: false,
+      problems: P.problems(d, state.tools, state.dataSources),
       linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
