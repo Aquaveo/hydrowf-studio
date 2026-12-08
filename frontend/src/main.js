@@ -31,6 +31,7 @@ const state = {
   tools: {},                 // "id@version" -> tool (every version the user may see)
   dataSources: [],             // data sources and datatypes (pipeline.js tells them apart by kind)
   pipelines: [],             // the newest version of each pipeline the user may see: templates
+  pipelineVersions: null,    // every version of them (a run's canvas); null until the registry answers
   drafts: load(),            // key -> draft
   current: null,             // the open draft's key
   selected: null,
@@ -88,6 +89,7 @@ const editor = new Editor($("canvas"), {
   tint: (ns) => tintOf(ns),                                  // a step's title strip wears its namespace's basin
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => {
+    if ($("studio").dataset.view === "runs") return;       // a run's step: the inspector edits the draft's
     const before = state.selected?.id;
     state.selected = selection;
     panel();
@@ -103,14 +105,19 @@ function update(next) {
   show();
 }
 
-/** A job's step statuses, shown on the draft only when the job ran these very steps (compared by id, not
- *  version: another version's steps may differ, which the names check catches). */
-function statusesFor(d) {
-  const job = state.job;
-  if (!job || job.record?.processID?.split("@")[0] !== P.ogcId(d.id)) return {};
-  const names = Object.keys(job.steps ?? {});
-  const mine = d.steps.map((s) => s.name);
-  return names.length === mine.length && names.every((n) => mine.includes(n)) ? job.steps : {};
+/** The pipeline a job ran, laid out: the registry's version its steps answer names ({id, version}), once per
+ *  job. null until both are read, for a job from an /ogc that doesn't name it, and when the registry no longer
+ *  has that version (said once). */
+function runDraft(job) {
+  if (!job?.pipeline || !state.pipelineVersions) return null;            // drawn once both are read
+  if (job.draft === undefined) {
+    const { id, version } = job.pipeline;
+    const p = state.pipelineVersions.find((e) => e.id === id && e.version === version);
+    job.draft = p ? P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools), editor.room()) : null;
+    if (!p) say(`${id}@${version} is no longer in the registry: its steps can't be drawn`);
+    else editor.fitView();
+  }
+  return job.draft;
 }
 
 /** A namespace's basin tint: its place among all of them, steady while the catalogue is, so neighbours differ. */
@@ -125,8 +132,13 @@ const shownId = (id) => String(id ?? "").replace(/^([^:/@]+):/, "$1/");
 
 function canvas() {
   const d = draft();
-  editor.show(d, state.tools, { dataSources: state.dataSources, statuses: statusesFor(d),
-                               problems: P.problems(d, state.tools, state.dataSources) });
+  if ($("studio").dataset.view === "runs") {                // the open run's own pipeline, as it ran: not editable
+    const ran = runDraft(state.job);
+    editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true,
+                                                     statuses: ran ? state.job.steps : {} });
+  } else {
+    editor.show(d, state.tools, { dataSources: state.dataSources, problems: P.problems(d, state.tools, state.dataSources) });
+  }
   $("draft-name").textContent = d.title || d.id || "untitled";
   $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
 }
@@ -145,7 +157,7 @@ function view(name) {
     if (v === name) $(`view-${v}`).setAttribute("aria-current", "page");
     else $(`view-${v}`).removeAttribute("aria-current");
   }
-  if (name !== "data") canvas();                            // drawn while hidden, its text wasn't measured
+  if (name !== "data") { canvas(); editor.fitView(); }      // build and runs draw different pipelines
   if (name === "runs" && state.job) jobPanel();             // an open log gets its place back, now it has a size
 }
 
@@ -591,7 +603,8 @@ async function pollJob(job) {
       if (!current()) return;
     }
     finished = ACTIVE.includes(job.record?.status) && !ACTIVE.includes(record.status);   // seen running, now done
-    Object.assign(job, { record, steps, kept, paused, results });
+    const pipeline = answer.pipeline?.id && answer.pipeline?.version ? answer.pipeline : null;   // what it ran
+    Object.assign(job, { record, steps, kept, paused, results, pipeline });
     answered();
     if (job.logStep) await readLog(job, current);
   } catch (err) {
@@ -1097,6 +1110,7 @@ async function refreshCatalogue() {
     answered();
     state.tools = Object.fromEntries(tools.map((t) => [P.key(t), t]));
     state.dataSources = [...dataSources, ...datatypes];
+    state.pipelineVersions = pipelines;                     // every version: a run's canvas draws the one it ran
     state.pipelines = newest(pipelines);
     show();
   } catch (err) { failed(err); }
