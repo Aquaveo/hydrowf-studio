@@ -52,6 +52,7 @@ include = ["tethysapp*"]
     "*.gltf",
     "*.json",
     "*.svg",
+    "*.woff2",
 ]
 
 [tool.pytest.ini_options]

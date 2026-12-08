@@ -13,54 +13,83 @@
 		<div id="root" data-api="{% url 'hydrowf_studio:home' %}api/" data-poll-seconds="{{ poll_seconds }}" data-stac-browser="{{ stac_browser_url }}">
 			<header class="bar">
 				<a class="brand" href="{% url 'app_library' %}">hydrowf studio</a>
-				<span id="draft-name" class="draft-name"></span>
-				<select id="drafts" aria-label="Drafts in this browser"></select>
-				<button id="new">New</button>
-				<select id="templates" aria-label="Start from a published pipeline"></select>
-				<label class="button">Import<input id="import" type="file" accept="application/json" hidden></label>
-				<button id="export">Export</button>
-				<button id="delete-draft">Delete draft</button>
+				<button id="pipeline-menu-button" class="pipeline-menu-button" popovertarget="pipeline-menu">
+					<strong id="draft-name"></strong><span id="draft-id" class="num"></span>
+					<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
+				</button>
+				<div id="pipeline-menu" class="pipeline-menu" popover>
+					<p class="menu-label">Drafts in this browser</p>
+					<div id="drafts" class="menu-drafts"></div>
+					<hr>
+					<button id="new">New blank pipeline</button>
+					<button id="from-template">New from a published pipeline…</button>
+					<button id="import-button">Import a draft or pipeline…</button>
+					<button id="export">Export this draft</button>
+					<hr>
+					<button id="delete-draft" class="danger">Delete this draft</button>
+				</div>
+				<nav class="views" aria-label="Views">
+					<button id="view-build" aria-current="page">Build</button>
+					<button id="view-runs">Runs <span id="runs-count" class="num"></span></button>
+					<button id="view-data">Data</button>
+				</nav>
 				<span class="spacer"></span>
-				<button id="arrange">Arrange</button>
-				<button id="publish" class="primary">Publish</button>
+				<span class="quota" title="Your storage: runs, kept outputs, data and uploads">
+					<span class="quota-label">Storage</span>
+					<span class="quota-bar" aria-hidden="true"><i id="quota-fill"></i></span>
+					<span id="quota-text" class="num"></span>
+				</span>
+				<button id="publish">Publish</button>
 				<button id="run" class="primary">Run…</button>
 			</header>
+			<input id="import" type="file" accept="application/json" hidden>
+			<div id="messages" class="messages" role="status" title="Click to dismiss"></div>
 			<div id="login" class="login" hidden>Your login has expired. <a id="login-link" href="#">Log in again</a>; your drafts stay in this browser.</div>
-			<main class="studio">
-				<aside class="palette">
-					<h3>Tools</h3>
-					<input id="tool-filter" type="search" placeholder="Filter tools" aria-label="Filter tools">
-					<div id="tools" class="tool-list"></div>
+			<main id="studio" class="studio" data-view="build">
+				<aside class="left">
+					<section class="library build-only" aria-label="Library">
+						<h3>Tools</h3>
+						<input id="tool-filter" type="search" placeholder="Search tools" aria-label="Search tools">
+						<div id="tools" class="tool-list"></div>
+					</section>
+					<section class="runs-only" aria-label="Runs">
+						<h3>Runs <button id="refresh-jobs" class="small">Refresh</button></h3>
+						<div id="jobs" class="job-list"></div>
+					</section>
 				</aside>
 				<section class="canvas-box">
 					<svg id="canvas" class="canvas" role="application" aria-label="Pipeline editor"></svg>
-					<div id="messages" class="messages" role="status"></div>
+					<div class="canvas-tools build-only"><button id="arrange" class="small">Arrange</button></div>
 				</section>
-				<aside class="side">
-					<div class="tabs" role="tablist" aria-label="Side panel">
-						<button id="tab-panel" role="tab" aria-selected="true" aria-controls="panel">Pipeline</button>
-						<button id="tab-jobs" role="tab" aria-selected="false" aria-controls="jobs-box">Jobs</button>
-						<button id="tab-data" role="tab" aria-selected="false" aria-controls="data-box">Data</button>
+				<aside class="right">
+					<div id="panel" class="panel build-only" aria-label="Inspector"></div>
+					<div class="runs-only">
+						<div id="job" class="job-view"><p class="muted">Pick a run to see its steps; they show on the canvas while its pipeline is open.</p></div>
 					</div>
-					<div id="panel" class="panel" role="tabpanel" aria-labelledby="tab-panel"></div>
-					<div id="jobs-box" class="jobs-box" role="tabpanel" aria-labelledby="tab-jobs" hidden>
-						<h3>Jobs <button id="refresh-jobs" class="small">Refresh</button></h3>
-						<div id="jobs" class="job-list"></div>
-						<div id="job" class="job-view"></div>
-					</div>
-					<div id="data-box" class="data-box" role="tabpanel" aria-labelledby="tab-data" hidden>
+				</aside>
+				<section class="data-view data-only" aria-label="Data">
+					<div class="data-list-box">
 						<h3>Data
 							<button id="data-mine" class="small" aria-pressed="true">Mine</button>
 							<button id="data-public" class="small" aria-pressed="false">Shared &amp; public</button>
 							<button id="refresh-data" class="small">Refresh</button>
-							<button id="upload" class="small">Upload…</button>
+							<button id="upload" class="small primary">Upload…</button>
 						</h3>
 						<p id="usage" class="muted small"></p>
 						<div id="data-list" class="job-list"></div>
-						<div id="datum" class="job-view"></div>
 					</div>
-				</aside>
+					<div id="datum" class="job-view"><p class="muted">Pick data to see its files and links.</p></div>
+				</section>
 			</main>
+			<dialog id="template-dialog">
+				<form id="template-form" method="dialog">
+					<h3>New from a published pipeline</h3>
+					<p class="muted small">You get a copy to change and publish under your own name.</p>
+					<input id="template-filter" type="search" placeholder="Search by name or id" aria-label="Search published pipelines">
+					<div id="template-list" class="template-list"></div>
+					<menu><button type="button" id="template-cancel">Cancel</button></menu>
+				</form>
+			</dialog>
 			<dialog id="run-dialog">
 				<form id="run-form" method="dialog">
 					<h3 id="run-title">Run</h3>
