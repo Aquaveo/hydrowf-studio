@@ -38,7 +38,7 @@ def parsed() -> Page:
 def test_every_element_main_js_looks_up_is_in_the_template_once():
     page = parsed()
     looked_up = set(re.findall(r'(?:\$|menu)\("([\w-]+)"', MAIN))
-    looked_up |= {"view-build", "view-runs", "view-data"}     # looked up as `view-${v}`, which the pattern misses
+    looked_up |= {"view-build", "view-runs", "view-data", "lib-tools", "lib-data"}   # `view-${v}`, `lib-${kind}`
     assert looked_up, "main.js looks nothing up: the pattern no longer matches"
     assert sorted(i for i in looked_up if page.ids[i] != 1) == []
     assert sorted(i for i, n in page.ids.items() if n > 1) == []

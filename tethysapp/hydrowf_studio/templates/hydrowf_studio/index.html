@@ -48,9 +48,13 @@
 			<main id="studio" class="studio" data-view="build">
 				<aside class="left">
 					<section class="library build-only" aria-label="Library">
-						<h3>Tools</h3>
-						<input id="tool-filter" type="search" placeholder="Search tools" aria-label="Search tools">
-						<div id="tools" class="tool-list"></div>
+						<div class="seg" role="group" aria-label="Show">
+							<button id="lib-tools" aria-pressed="true">Tools <span id="tools-count" class="num"></span></button>
+							<button id="lib-data" aria-pressed="false">Data <span id="data-count" class="num"></span></button>
+						</div>
+						<input id="tool-filter" type="search" placeholder="Search names, ids, datatypes" aria-label="Search the library">
+						<label id="fits-box" class="fits" hidden><input id="fits" type="checkbox"> Only what fits <b id="fits-step"></b></label>
+						<div id="tools" class="library-list"></div>
 					</section>
 					<section class="runs-only" aria-label="Runs">
 						<h3>Runs <button id="refresh-jobs" class="small">Refresh</button></h3>
