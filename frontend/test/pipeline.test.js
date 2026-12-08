@@ -287,7 +287,7 @@ test("a stored or imported draft is checked and completed before it is kept", ()
   assert.deepEqual(P.normalizeDraft({ steps: [{ name: "a", tool: { id: "t", version: "1.0.0" } }], results: null }),
                    { id: "", version: "0.1.0", title: "", description: "", inputs: {}, results: [],
                      steps: [{ name: "a", tool: { id: "t", version: "1.0.0" }, inputs: {}, formats: {} }],
-                     layout: { a: { x: 40, y: 40 } } });
+                     layout: { a: { x: 40, y: 40 } }, data: [] });
   for (const bad of [null, [], { steps: "x" }, { steps: [{ name: "a" }] }, { steps: [{ name: "a", tool: { id: "t" } }] },
                      { steps: [{ name: 1, tool: { id: "t", version: "1" } }] }]) {
     assert.throws(() => P.normalizeDraft(bad));
@@ -343,4 +343,64 @@ test("a pipeline id becomes /ogc's process id: the first / as :", () => {
   assert.equal(P.ogcId("studio-a/demo"), "studio-a:demo");
   assert.equal(P.ogcId("hydrowf/memo-demo"), "hydrowf:memo-demo");
   assert.equal(P.ogcId("test1"), "test1");                       // no namespace: as it is
+});
+
+// ---- data blocks
+
+const fedPreprocess = () => P.feedData(P.addStep(P.emptyDraft(), tool("ngiab-preprocess")).draft, TOOLS,
+                                       "hydrowf/hf-conus@2.2.0", { step: "ngiab-preprocess", port: "hydrofabric" }, DATA);
+
+test("a data block feeds a tool input it fits, and is drawn from that input", () => {
+  const d = fedPreprocess();
+  assert.deepEqual(d.steps[0].inputs.hydrofabric, { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
+  assert.deepEqual(P.dataBlocks(d), ["hydrowf/hf-conus@2.2.0"]);
+  assert.deepEqual(d.layout["data:hydrowf/hf-conus@2.2.0"], { x: 20, y: 40 });      // left of the step it feeds, kept on the canvas
+  const unset = P.setSource(d, "ngiab-preprocess", "hydrofabric", null);
+  assert.deepEqual(P.dataBlocks(unset), ["hydrowf/hf-conus@2.2.0"]);            // unsetting the input keeps the block
+  assert.deepEqual(P.dataLinks(d), [{ from: "hydrowf/hf-conus@2.2.0", to: { step: "ngiab-preprocess", port: "hydrofabric" } }]);
+  assert.deepEqual(P.toPipeline(d, TOOLS).steps[0].inputs.hydrofabric, { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
+});
+
+test("a block can't feed an input its data doesn't fit, or one already linked", () => {
+  const d = P.addStep(P.emptyDraft(), tool("ngiab-preprocess")).draft;
+  const to = { step: "ngiab-preprocess", port: "hydrofabric" };
+  assert.match(P.feedProblem(d, TOOLS, "alice/my-run@1.0.0", to, DATA), /wants hydrofabric-gpkg/);
+  assert.match(P.feedProblem(d, TOOLS, "hydrowf/gone@1.0.0", to, DATA), /isn't in the registry/);
+  assert.throws(() => P.feedData(chain(), TOOLS, "alice/my-run@1.0.0", { step: "ngiab-run", port: "ngen_run" }, DATA), /already linked/);
+});
+
+test("a placed block is kept, once, with its place; removing it unsets what it fed", () => {
+  let d = P.addData(fedPreprocess(), DATUM("hydrowf/hf-conus", "2.2.0"), { x: 10.4, y: 20 });
+  d = P.addData(d, DATUM("hydrowf/nwm-forcing-3", "1.0.0"));
+  d = P.addData(d, DATUM("hydrowf/nwm-forcing-3", "1.0.0"), { x: 5, y: 5 });     // moved, not doubled
+  assert.deepEqual(P.dataBlocks(d), ["hydrowf/hf-conus@2.2.0", "hydrowf/nwm-forcing-3@1.0.0"]);
+  assert.deepEqual(d.layout["data:hydrowf/hf-conus@2.2.0"], { x: 10, y: 20 });
+  d = P.removeData(d, "hydrowf/hf-conus@2.2.0");
+  assert.deepEqual(d.steps[0].inputs, {});
+  assert.deepEqual(P.dataBlocks(d), ["hydrowf/nwm-forcing-3@1.0.0"]);
+  assert.equal(d.layout["data:hydrowf/hf-conus@2.2.0"], undefined);
+});
+
+test("a stored draft keeps its blocks and their places; arrange puts blocks in the first column", () => {
+  const stored = P.addData(fedPreprocess(), DATUM("hydrowf/nwm-forcing-3", "1.0.0"), { x: 7, y: 9 });
+  const back = P.normalizeDraft(JSON.parse(JSON.stringify({ ...stored, data: [...stored.data, "no-version", 3] })));
+  assert.deepEqual(back.data, ["hydrowf/hf-conus@2.2.0", "hydrowf/nwm-forcing-3@1.0.0"]);   // fed ones are placed too
+  assert.deepEqual(back.layout["data:hydrowf/nwm-forcing-3@1.0.0"], { x: 7, y: 9 });
+  const imported = P.normalizeDraft({ steps: [{ name: "a", tool: { id: "t", version: "1.0.0" },
+                                                inputs: { x: { data: { id: "n/d", version: "1.0.0" } } } }] });
+  assert.deepEqual(P.dataBlocks(imported), ["n/d@1.0.0"]);                        // read, never placed: still drawn
+  assert.deepEqual(imported.layout["data:n/d@1.0.0"], { x: 40, y: 40 });
+  const laid = P.arrange(back);
+  assert.equal(laid.layout["data:hydrowf/nwm-forcing-3@1.0.0"].x, 40);
+  assert.equal(laid.layout["ngiab-preprocess"].x, 340);
+});
+
+test("blocks never change the published pipeline; feeding replaces a constant", () => {
+  const d = fedPreprocess();
+  const placed = P.addData(d, DATUM("hydrowf/nwm-forcing-3", "1.0.0"), { x: 1, y: 2 });
+  assert.deepEqual(P.toPipeline(placed, TOOLS), P.toPipeline(d, TOOLS));
+  const constant = P.setSource(P.addStep(P.emptyDraft(), tool("ngiab-preprocess")).draft, "ngiab-preprocess", "hydrofabric",
+                               { value: "x" });
+  const fed = P.feedData(constant, TOOLS, "hydrowf/hf-conus@2.2.0", { step: "ngiab-preprocess", port: "hydrofabric" }, DATA);
+  assert.deepEqual(fed.steps[0].inputs.hydrofabric, { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
 });

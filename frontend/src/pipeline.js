@@ -4,8 +4,9 @@
 //   {id, version, title, description,
 //    steps: [{name, tool: {id, version}, inputs: {port: Source}, formats: {output: dataId}}],
 //    inputs: {name: port},                  named run inputs (kept from a published pipeline: description etc.)
-//    layout: {step: {x, y}},
-//    results: ["step.output", ...]}        the step outputs kept as the pipeline's outputs
+//    layout: {step: {x, y}, "data:id@version": {x, y}},   where steps and data blocks sit
+//    results: ["step.output", ...],        the step outputs kept as the pipeline's outputs
+//    data: ["id@version", ...]}            data blocks on the canvas (feeding inputs or not yet); editor-only
 //
 // Source is one of hydrowf-core's four shapes: {value}, {input} (asked when the pipeline runs: `true` for a
 // new one named by toPipeline, or the name of a pipeline input), {step, output} (another step's output: an
@@ -38,7 +39,7 @@ export const isLink = (src) => src != null && "step" in src;
 export const isRunInput = (src) => src != null && "input" in src;
 
 export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", description: "", steps: [], inputs: {},
-                                   layout: {}, results: [] });
+                                   layout: {}, results: [], data: [] });
 
 const semverKey = (v) => String(v).split(".").map((n) => n.padStart(10, "0")).join(".");
 export const byVersion = (a, b) => (semverKey(a.version) < semverKey(b.version) ? -1 : semverKey(a.version) > semverKey(b.version) ? 1 : 0);
@@ -348,7 +349,7 @@ export function fromPipeline(pipeline) {
   const inputs = Object.fromEntries((pipeline.inputs ?? []).map((p) => [p.name, { ...p }]));
   const results = Object.values(pipeline.outputs ?? {}).map((l) => `${l.step}.${l.output}`);
   return arrange({ id: pipeline.id, version: pipeline.version, title: pipeline.title ?? "",
-                   description: pipeline.description ?? "", steps, inputs, layout: {}, results });
+                   description: pipeline.description ?? "", steps, inputs, layout: {}, results, data: [] });
 }
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -376,14 +377,15 @@ export function normalizeDraft(raw) {
     return { name: s.name, tool: { id: s.tool.id, version: s.tool.version }, inputs,
              formats: isObject(s.formats) ? { ...s.formats } : {} };
   });
+  const data = Array.isArray(raw.data) ? [...new Set(raw.data.filter((k) => typeof k === "string" && /^[^@]+@[^@]+$/.test(k)))] : [];
   const layout = {};
-  for (const s of steps) {
-    const at = isObject(raw.layout) ? raw.layout[s.name] : null;
-    layout[s.name] = isObject(at) && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : { x: 40, y: 40 };
+  for (const name of [...steps.map((s) => s.name), ...dataBlocks({ steps, data }).map(blockId)]) {
+    const at = isObject(raw.layout) ? raw.layout[name] : null;
+    layout[name] = isObject(at) && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : { x: 40, y: 40 };
   }
   const results = Array.isArray(raw.results) ? raw.results.filter((r) => typeof r === "string" && r.includes(".")) : [];
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
-           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results };
+           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data };
 }
 
 /** What the registry would refuse that the editor can see: hints before publishing. */
@@ -439,7 +441,64 @@ export function stepProblems(problems, name) {
                  .map((p) => p.slice(name.length + 1).trimStart());
 }
 
-/** Columns by longest path from a step with no links in; the draft's order within a column. */
+// ---- data blocks: data sources drawn on the canvas, wired into tool inputs. Editor-only: `data` lists the blocks
+// placed (fed or not); an input reading data not placed (an imported pipeline) still draws its block. toPipeline
+// ignores both.
+
+const isData = (src) => src != null && "data" in src;
+export const blockId = (key) => `data:${key}`;               // a block's layout name: never a step name (no ":")
+
+/** The data blocks to draw, "id@version": those placed, then those step inputs read, each once. */
+export function dataBlocks(draft) {
+  const fed = draft.steps.flatMap((s) => Object.values(s.inputs).filter(isData).map((src) => key(src.data)));
+  return [...new Set([...(draft.data ?? []), ...fed])];
+}
+
+/** The inputs data blocks feed: [{from: "id@version", to: {step, port}}]. */
+export function dataLinks(draft) {
+  return draft.steps.flatMap((s) => Object.entries(s.inputs).filter(([, src]) => isData(src))
+    .map(([port, src]) => ({ from: key(src.data), to: { step: s.name, port } })));
+}
+
+/** The draft with a block for `data` placed at `at` (moved there if it is placed already). */
+export function addData(draft, data, at = { x: 40, y: 40 }) {
+  const k = key(data);
+  return { ...draft, data: (draft.data ?? []).includes(k) ? draft.data : [...(draft.data ?? []), k],
+           layout: { ...draft.layout, [blockId(k)]: { x: Math.round(at.x), y: Math.round(at.y) } } };
+}
+
+/** The draft without the block, and without what it fed: those inputs are unset again. */
+export function removeData(draft, k) {
+  const steps = draft.steps.map((s) => ({
+    ...s, inputs: Object.fromEntries(Object.entries(s.inputs).filter(([, src]) => !(isData(src) && key(src.data) === k))),
+  }));
+  const { [blockId(k)]: _gone, ...layout } = draft.layout;
+  return { ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== k) };
+}
+
+/** Why the block `k` can't feed `to` ({step, port}), as the step's form would say; null when it can. */
+export function feedProblem(draft, tools, k, to, dataSources = []) {
+  const step = draft.steps.find((s) => s.name === to.step);
+  const tool = step && tools[key(step.tool)];
+  const port = tool?.inputs.find((p) => p.name === to.port);
+  if (!port) return `${to.step} has no input ${to.port}`;
+  if (isLink(step.inputs[to.port])) return `${to.step}.${to.port} is already linked`;
+  const data = dataSources.find((d) => d.kind === "data" && key(d) === k);
+  return dataSourceProblem(port, data, tool, dataSources);
+}
+
+/** The draft with block `k` feeding `to`, and placed: where it is, else left of that step. A block then leaves
+ *  the canvas only when removed, never because an input stopped reading it. Throws with the problem. */
+export function feedData(draft, tools, k, to, dataSources = []) {
+  const problem = feedProblem(draft, tools, k, to, dataSources);
+  if (problem) throw new Error(problem);
+  const [id, version] = k.split("@");
+  const step = draft.layout[to.step] ?? { x: 300, y: 40 };
+  const at = draft.layout[blockId(k)] ?? { x: Math.max(20, step.x - 260), y: step.y };   // on the canvas, not past its edge
+  return addData(setSource(draft, to.step, to.port, { data: { id, version } }), { id, version }, at);
+}
+
+/** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
 export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 300, rowGap = 40 } = {}) {
   const column = new Map();
   const depth = (name, trail = new Set()) => {
@@ -454,8 +513,11 @@ export function arrange(draft, height = () => 140, { left = 40, top = 40, column
   };
   const bottoms = new Map();
   const layout = {};
+  const blocks = dataBlocks(draft);
+  const shift = blocks.length ? 1 : 0;                   // data blocks take the first column
+  blocks.forEach((k, i) => { layout[blockId(k)] = { x: left, y: top + i * 80 }; });
   for (const s of draft.steps) {
-    const c = depth(s.name);
+    const c = depth(s.name) + shift;
     const y = bottoms.get(c) ?? top;
     bottoms.set(c, y + height(s) + rowGap);
     layout[s.name] = { x: left + c * columnGap, y };

@@ -147,6 +147,7 @@ function panel() {
       onSource: (port, src) => {
         try {
           if (src && P.isLink(src)) update(P.link(P.setSource(d, step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
+          else if (src?.data) update(P.feedData(d, state.tools, P.key(src.data), { step: step.name, port }, state.dataSources));   // placed as a block
           else update(P.setSource(d, step.name, port, src));
         } catch (err) { say(err.message, "error"); }
       },
@@ -156,7 +157,34 @@ function panel() {
     });
     return;
   }
+  if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) return box.replaceChildren(blockPanel(d, state.selected.id));
   box.replaceChildren(settingsForm(d));
+}
+
+/** A data block: what it is, what it feeds, and how to feed or remove it. */
+function blockPanel(d, k) {
+  const data = state.dataSources.find((e) => e.kind === "data" && P.key(e) === k);
+  const form = document.createElement("div");
+  form.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
+    <p class="muted small">Drag from its output (right) to a step's input to feed it, or select the step and pick this
+    data in the library's Data tab. Select a dashed link and press Delete to unset that input.</p>`;
+  form.querySelector("h3").textContent = `Data · ${data?.title || k}`;
+  form.querySelector(".num").textContent = k;
+  form.querySelector(".small").textContent = data
+    ? [data.description, data.type && `${data.type.id}@${data.type.version}`].filter(Boolean).join(" · ")
+    : "Not in the registry (withdrawn, or not yours to use): the inputs it feeds can't run.";
+  const fed = P.dataLinks(d).filter((l) => l.from === k);
+  form.querySelector("ul").append(...(fed.length ? fed.map((l) => `${l.to.step}.${l.to.port}`) : ["nothing yet"]).map((text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+  const remove = document.createElement("button");
+  remove.className = "danger";
+  remove.textContent = fed.length ? "Remove, and unset what it feeds" : "Remove";
+  remove.addEventListener("click", () => { state.selected = null; editor.select(null); update(P.removeData(draft(), k)); });
+  form.append(remove);
+  return form;
 }
 
 function settingsForm(d) {
@@ -169,7 +197,7 @@ function settingsForm(d) {
     <h4>Before publishing</h4><ul class="problems"></ul>
     <p class="muted small">Select a step (click it, or Tab to it and press Enter) to set its inputs. Drag from an
     output (right) to an input (left) to link steps, or pick "linked" in an input's panel; Delete removes the
-    selected step or link.</p>`;
+    selected step, data block or link.</p>`;
   for (const name of ["id", "version", "title", "description"]) {
     const input = form.querySelector(`[name=${name}]`);
     input.value = d[name] ?? "";
@@ -324,7 +352,8 @@ function toolEntry(d, tool) {
   return row;
 }
 
-/** A data source: picked with a step selected, it feeds the first open input of that step it fits. */
+/** A data source: picked with a step selected, it feeds the first open input of that step it fits; otherwise it is
+ *  placed on the canvas as a block, to wire in by dragging. */
 function dataEntry(d, data, step, fitData) {
   const item = document.createElement("button");
   item.className = "entry entry-main";
@@ -333,12 +362,15 @@ function dataEntry(d, data, step, fitData) {
   item.innerHTML = "<span></span><small class='num'></small>";
   item.querySelector("span").textContent = data.title || data.id;
   item.querySelector("small").textContent = `${data.id}@${data.version} · ${data.type?.id ?? ""}`;
-  item.title = port ? `Use it for ${step}.${port.name}` : step ? `It fits no open input of ${step}` : "Select a step to use it for one of its inputs";
+  item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
   item.addEventListener("click", () => {
-    if (!step) return say("select a step first, then pick data for one of its inputs");
-    if (!port) return say(`${data.id}@${data.version} fits no open input of ${step}`, "error");
-    update(P.setSource(draft(), step, port.name, { data: { id: data.id, version: data.version } }));
-    say(`${step}.${port.name} reads ${data.id}@${data.version}`);
+    if (port) {
+      update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources));
+      return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
+    }
+    const centre = editor.centre();
+    update(P.addData(draft(), data, { x: centre.x - 260, y: centre.y }));   // left of where a new step goes
+    editor.select({ kind: "data", id: P.key(data) });
   });
   return item;
 }
@@ -1012,7 +1044,8 @@ function wire() {
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();
-      const what = state.selected.kind === "step" ? `step ${state.selected.id}` : "this link";
+      const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and unset what it feeds)` }[state.selected.kind]
+        ?? "this link";
       if (confirm(`Remove ${what}?`)) editor.deleteSelected();
     }
   });

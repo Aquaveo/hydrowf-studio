@@ -1,5 +1,6 @@
 // The SVG canvas: a draft's steps, with the tool's linkable inputs on the left (file, directory, dataset ports)
-// and its linkable outputs on the right (file and directory), and the links between them. It holds a draft,
+// and its linkable outputs on the right (file and directory), the links between them, and data blocks (pills with
+// one output) wired into inputs by dashed links. It holds a draft,
 // redraws it on every change, and reports changes through onChange; pipeline.js makes the edits.
 import * as P from "./pipeline.js";
 
@@ -26,6 +27,8 @@ function fit(text, room, key) {
 }
 const HEAD = 34;
 const ROW = 22;
+const DATA_W = 200;
+const DATA_H = 44;
 
 /** The ports a step draws, from its tool: inputs and outputs that can take or give a link. */
 export function portsOf(step, tools) {
@@ -42,7 +45,11 @@ export function heightOf(step, tools) {
 }
 
 const linkKey = (l) => `${l.from.step}.${l.from.output}->${l.to.step}.${l.to.port}`;
+const dataLinkKey = (l) => `${P.blockId(l.from)}->${l.to.step}.${l.to.port}`;
 const portY = (at, index) => at.y + HEAD + index * ROW + ROW / 2;
+
+/** What names a drawn node across a redraw: "step:<name>" or "block:<id@version>". */
+const focusKey = (node) => (node.dataset.block ? `block:${node.dataset.block}` : `step:${node.dataset.step}`);
 
 function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(NS, name);
@@ -65,7 +72,7 @@ export class Editor {
     this.statuses = {};                        // step -> a job's step status, while one is shown
     this.problems = [];                        // the draft's problems(), counted on each step
     this.readOnly = false;
-    this.selected = null;                      // {kind: "step"|"link", id}
+    this.selected = null;                      // {kind: "step"|"data"|"link", id}
     this.view = { x: 0, y: 0, k: 1 };
     this.drag = null;
     this.viewport = el("g", { class: "viewport" }, svg);
@@ -78,12 +85,12 @@ export class Editor {
     svg.addEventListener("pointercancel", () => this.cancelDrag());
     svg.addEventListener("lostpointercapture", () => this.cancelDrag());
     svg.addEventListener("wheel", (e) => this.zoom(e), { passive: false });
-    svg.addEventListener("keydown", (e) => {                    // a step is a button: Enter or Space selects it
-      const stepHit = e.target.closest?.("[data-step].node");
-      if (stepHit && (e.key === "Enter" || e.key === " ")) {
+    svg.addEventListener("keydown", (e) => {                    // a step or block is a button: Enter or Space selects it
+      const hit = e.target.closest?.(".node");
+      if (hit && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
-        this.focusAfter = stepHit.dataset.step;
-        this.select({ kind: "step", id: stepHit.dataset.step });
+        this.focusAfter = focusKey(hit);
+        this.select(hit.dataset.block ? { kind: "data", id: hit.dataset.block } : { kind: "step", id: hit.dataset.step });
       }
     });
   }
@@ -95,7 +102,9 @@ export class Editor {
   }
 
   exists({ kind, id }) {
-    return kind === "step" ? this.draft.steps.some((s) => s.name === id) : P.links(this.draft).some((l) => linkKey(l) === id);
+    if (kind === "step") return this.draft.steps.some((s) => s.name === id);
+    if (kind === "data") return P.dataBlocks(this.draft).includes(id);
+    return P.links(this.draft).some((l) => linkKey(l) === id) || P.dataLinks(this.draft).some((l) => dataLinkKey(l) === id);
   }
 
   select(selection) {
@@ -128,8 +137,10 @@ export class Editor {
     this.onSelect(null);
     if (kind === "step") {
       this.change(P.removeStep(this.draft, id));
+    } else if (kind === "data") {
+      this.change(P.removeData(this.draft, id));
     } else {
-      const found = P.links(this.draft).find((l) => linkKey(l) === id);
+      const found = [...P.links(this.draft).filter((l) => linkKey(l) === id), ...P.dataLinks(this.draft).filter((l) => dataLinkKey(l) === id)][0];
       if (found) this.change(P.setSource(this.draft, found.to.step, found.to.port, null));
     }
   }
@@ -137,16 +148,18 @@ export class Editor {
   // ---- drawing
 
   render() {
-    const focused = document.activeElement?.closest?.("[data-step].node")?.dataset.step;
-    if (focused && this.stepLayer.contains(document.activeElement)) this.focusAfter ??= focused;
+    const focused = document.activeElement?.closest?.(".node");
+    if (focused && this.stepLayer.contains(focused)) this.focusAfter ??= focusKey(focused);
     const { x, y, k } = this.view;
     this.viewport.setAttribute("transform", `translate(${x},${y}) scale(${k})`);
     this.linkLayer.replaceChildren();
     this.stepLayer.replaceChildren();
     for (const l of P.links(this.draft)) this.drawLink(l);
+    for (const l of P.dataLinks(this.draft)) this.drawDataLink(l);
+    for (const k of P.dataBlocks(this.draft)) this.drawBlock(k);
     for (const step of this.draft.steps) this.drawStep(step);
     if (this.focusAfter) {                                     // a redraw replaces the focused element
-      this.stepLayer.querySelector(`[data-step="${CSS.escape(this.focusAfter)}"].node`)?.focus();
+      [...this.stepLayer.querySelectorAll(".node")].find((n) => focusKey(n) === this.focusAfter)?.focus();
       this.focusAfter = null;
     }
   }
@@ -169,6 +182,41 @@ export class Editor {
     const selected = this.selected?.kind === "link" && this.selected.id === id;
     el("path", { d, class: "edge-hit", "data-link": id }, this.linkLayer);
     el("path", { d, class: `edge${selected ? " selected" : ""}` }, this.linkLayer);
+  }
+
+  drawDataLink(l) {
+    const target = this.draft.steps.find((s) => s.name === l.to.step);
+    const inp = target ? portsOf(target, this.tools).inputs.indexOf(l.to.port) : -1;
+    if (inp < 0) return;
+    const a = this.at(P.blockId(l.from));
+    const b = this.at(target.name);
+    const id = dataLinkKey(l);
+    const d = curve(a.x + DATA_W, a.y + DATA_H / 2, b.x, portY(b, inp));
+    const selected = this.selected?.kind === "link" && this.selected.id === id;
+    el("path", { d, class: "edge-hit", "data-link": id }, this.linkLayer);
+    el("path", { d, class: `edge data-edge${selected ? " selected" : ""}` }, this.linkLayer);
+  }
+
+  /** A data source as a pill: its title over its id@version, one output on the right. */
+  drawBlock(k) {
+    const at = this.at(P.blockId(k));
+    const data = this.dataSources.find((d) => d.kind === "data" && P.key(d) === k);
+    const selected = this.selected?.kind === "data" && this.selected.id === k;
+    const g = el("g", {
+      class: `node data-node${selected ? " selected" : ""}${data ? "" : " unknown"}`,
+      transform: `translate(${at.x},${at.y})`, "data-block": k, tabindex: 0, role: "button", "aria-pressed": String(selected),
+      "aria-label": `data ${data?.title || k}${data ? "" : ", not in the registry"}`,
+    }, this.stepLayer);
+    el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: DATA_H / 2 }, g);
+    el("title", {}, g).textContent = data?.title ? `${data.title}\n${k}` : k;
+    const title = el("text", { class: "data-title", x: 18, y: 19 }, g);
+    title.textContent = data?.title || k.split("@")[0];
+    fit(title, DATA_W - 40, `block|${title.textContent}`);   // keyed by the text: the title arrives later
+    const id = el("text", { class: "data-id", x: 18, y: 34 }, g);
+    id.textContent = k;
+    fit(id, DATA_W - 40, `block-id|${k}`);
+    const port = el("circle", { class: "port port-out data-port", cx: DATA_W, cy: DATA_H / 2, r: 6, "data-side": "out", "data-block": k }, g);
+    el("title", {}, port).textContent = `${k}: drag to an input`;
   }
 
   drawStep(step) {
@@ -209,8 +257,9 @@ export class Editor {
     const cy = HEAD + index * ROW + ROW / 2;
     let fit = "";
     if (this.drag?.kind === "wire" && side === "in") {
-      fit = P.linkProblem(this.draft, this.tools, this.drag.from, { step: step.name, port: name }, this.dataSources)
-        ? " refuses" : " accepts";
+      const to = { step: step.name, port: name };
+      fit = (this.drag.from.data ? P.feedProblem(this.draft, this.tools, this.drag.from.data, to, this.dataSources)
+        : P.linkProblem(this.draft, this.tools, this.drag.from, to, this.dataSources)) ? " refuses" : " accepts";
     }
     const port = el("circle", { class: `port port-${side}${fit}`, cx, cy, r: 6,
                                 "data-port": name, "data-side": side, "data-step": step.name }, g);
@@ -234,18 +283,20 @@ export class Editor {
     const at = this.toGraph(e.clientX, e.clientY);
     const port = e.target.closest?.("[data-side]");
     const linkHit = e.target.closest?.("[data-link]");
-    const stepHit = e.target.closest?.("[data-step]");
+    const stepHit = e.target.closest?.(".node");
     if (port && port.dataset.side === "out" && !this.readOnly) {
-      this.drag = { kind: "wire", from: { step: port.dataset.step, output: port.dataset.port } };
-      this.wire = el("path", { class: "edge wiring" }, this.overlay);
+      const from = port.dataset.block ? { data: port.dataset.block } : { step: port.dataset.step, output: port.dataset.port };
+      this.drag = { kind: "wire", from };
+      this.wire = el("path", { class: `edge wiring${from.data ? " data-edge" : ""}` }, this.overlay);
     } else if (linkHit) {
       this.select({ kind: "link", id: linkHit.dataset.link });
       return;
     } else if (stepHit) {
-      const name = stepHit.dataset.step;
+      const block = stepHit.dataset.block;
+      const name = block ? P.blockId(block) : stepHit.dataset.step;   // its name in the layout
       const p = this.at(name);
-      this.drag = { kind: "step", name, dx: at.x - p.x, dy: at.y - p.y, moved: false };
-      this.select({ kind: "step", id: name });
+      this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false };
+      this.select(block ? { kind: "data", id: block } : { kind: "step", id: name });
     } else {
       this.drag = { kind: "pan", x: e.clientX - this.view.x, y: e.clientY - this.view.y };
       if (this.selected) this.select(null);
@@ -261,16 +312,21 @@ export class Editor {
     if (drag.kind === "pan") {
       this.view = { ...this.view, x: e.clientX - drag.x, y: e.clientY - drag.y };
       this.viewport.setAttribute("transform", `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`);
-    } else if (drag.kind === "step" && !this.readOnly) {
+    } else if (drag.kind === "move" && !this.readOnly) {
       const at = this.toGraph(e.clientX, e.clientY);
       this.draft = P.moveStep(this.draft, drag.name, at.x - drag.dx, at.y - drag.dy);
       drag.moved = true;
       this.render();
     } else if (drag.kind === "wire") {
+      const at = this.toGraph(e.clientX, e.clientY);
+      if (drag.from.data) {
+        const a = this.at(P.blockId(drag.from.data));
+        this.wire.setAttribute("d", curve(a.x + DATA_W, a.y + DATA_H / 2, at.x, at.y));
+        return;
+      }
       const source = this.draft.steps.find((s) => s.name === drag.from.step);
       const index = portsOf(source, this.tools).outputs.indexOf(drag.from.output);
       const a = this.at(source.name);
-      const at = this.toGraph(e.clientX, e.clientY);
       this.wire.setAttribute("d", curve(a.x + WIDTH, portY(a, index), at.x, at.y));
     }
   }
@@ -280,15 +336,16 @@ export class Editor {
     this.drag = null;                                           // first: releasing capture fires lostpointercapture
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!drag) return;
-    if (drag.kind === "step" && drag.moved) this.change(this.draft);
+    if (drag.kind === "move" && drag.moved) this.change(this.draft);
     if (drag.kind === "wire") {
       this.wire?.remove();
       this.wire = null;
       const port = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-side="in"]');
       if (port) {
+        const to = { step: port.dataset.step, port: port.dataset.port };
         try {
-          this.change(P.link(this.draft, this.tools, drag.from, { step: port.dataset.step, port: port.dataset.port },
-                             this.dataSources));
+          this.change(drag.from.data ? P.feedData(this.draft, this.tools, drag.from.data, to, this.dataSources)
+            : P.link(this.draft, this.tools, drag.from, to, this.dataSources));
         } catch (err) {
           this.onProblem(err.message);
         }
