@@ -82,7 +82,11 @@ function failed(err, where = say, unknown = "look in Jobs before trying again") 
 
 const editor = new Editor($("canvas"), {
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
-  onSelect: (selection) => { state.selected = selection; panel(); },
+  onSelect: (selection) => {
+    state.selected = selection;
+    if (selection?.kind === "step") showTab("panel");
+    panel();
+  },
   onProblem: (text) => say(text, "error"),
 });
 
@@ -115,10 +119,20 @@ function show() {
   panel();
 }
 
+/** The side panel shows one of: the step or pipeline form ("panel"), "jobs" or "data". */
+function showTab(name) {
+  for (const [tab, box] of [["panel", "panel"], ["jobs", "jobs-box"], ["data", "data-box"]]) {
+    $(box).hidden = tab !== name;
+    $(`tab-${tab}`).setAttribute("aria-selected", String(tab === name));
+  }
+}
+
 function panel() {
   const d = draft();
   const box = $("panel");
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
+  document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
+  $("tab-panel").textContent = step ? "Step" : "Pipeline";
   if (step && state.tools[P.key(step.tool)]) {
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: false,
@@ -272,6 +286,7 @@ async function openRun() {
       $("run-dialog").close();
       say(`started job ${started.jobID}`);
       await listJobs();
+      showTab("jobs");
       showJob(started.jobID);
     } catch (err) {
       failed(err, (text) => { error.textContent = text; });
@@ -822,6 +837,7 @@ function wire() {
     showChosen();
   });
   const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listData(); };
+  for (const name of ["panel", "jobs", "data"]) $(`tab-${name}`).addEventListener("click", () => showTab(name));
   $("data-mine").addEventListener("click", () => tab(true));
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());

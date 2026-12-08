@@ -37,13 +37,18 @@
 					<div id="messages" class="messages" role="status"></div>
 				</section>
 				<aside class="side">
-					<div id="panel" class="panel"></div>
-					<div class="jobs-box">
+					<div class="tabs" role="tablist" aria-label="Side panel">
+						<button id="tab-panel" role="tab" aria-selected="true" aria-controls="panel">Pipeline</button>
+						<button id="tab-jobs" role="tab" aria-selected="false" aria-controls="jobs-box">Jobs</button>
+						<button id="tab-data" role="tab" aria-selected="false" aria-controls="data-box">Data</button>
+					</div>
+					<div id="panel" class="panel" role="tabpanel" aria-labelledby="tab-panel"></div>
+					<div id="jobs-box" class="jobs-box" role="tabpanel" aria-labelledby="tab-jobs" hidden>
 						<h3>Jobs <button id="refresh-jobs" class="small">Refresh</button></h3>
 						<div id="jobs" class="job-list"></div>
 						<div id="job" class="job-view"></div>
 					</div>
-					<div class="data-box">
+					<div id="data-box" class="data-box" role="tabpanel" aria-labelledby="tab-data" hidden>
 						<h3>Data
 							<button id="data-mine" class="small" aria-pressed="true">Mine</button>
 							<button id="data-public" class="small" aria-pressed="false">Shared &amp; public</button>
