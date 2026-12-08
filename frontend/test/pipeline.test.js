@@ -338,3 +338,9 @@ test("a step's problems are the ones with its name in front, shown without it", 
   assert.deepEqual(P.stepProblems(problems, "run-2"), ["ngen_run is required", "tool x isn't in the registry"]);   // not run's
   assert.deepEqual(P.stepProblems(problems, "prep"), []);
 });
+
+test("a pipeline id becomes /ogc's process id: the first / as :", () => {
+  assert.equal(P.ogcId("studio-a/demo"), "studio-a:demo");
+  assert.equal(P.ogcId("hydrowf/memo-demo"), "hydrowf:memo-demo");
+  assert.equal(P.ogcId("test1"), "test1");                       // no namespace: as it is
+});

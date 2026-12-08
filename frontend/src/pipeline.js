@@ -428,6 +428,10 @@ export function problems(draft, tools, dataSources = []) {
   return found;
 }
 
+/** A pipeline's id as /ogc names its process (one URL path segment): hydrowf-core's ogc_id, the first "/" as ":".
+ *  studio-a/demo -> studio-a:demo; add "@<version>" for one version. */
+export const ogcId = (id) => id.replace("/", ":");
+
 /** The problems (problems()) that belong to the step named `name`, without its name in front:
  *  "run-2.ngen_run: …" becomes "ngen_run: …" for run-2, and is not run's. */
 export function stepProblems(problems, name) {

@@ -97,11 +97,11 @@ function update(next) {
   show();
 }
 
-/** A job's step statuses, shown on the draft only when the job ran these very steps (a job names its
- *  pipeline by id, not version: another version's steps may differ). */
+/** A job's step statuses, shown on the draft only when the job ran these very steps (compared by id, not
+ *  version: another version's steps may differ, which the names check catches). */
 function statusesFor(d) {
   const job = state.job;
-  if (!job || job.record?.processID !== d.id) return {};
+  if (!job || job.record?.processID?.split("@")[0] !== P.ogcId(d.id)) return {};
   const names = Object.keys(job.steps ?? {});
   const mine = d.steps.map((s) => s.name);
   return names.length === mine.length && names.every((n) => mine.includes(n)) ? job.steps : {};
@@ -238,7 +238,8 @@ async function publish() {
 
 async function openRun() {
   const d = draft();
-  const id = `${d.id}@${d.version}`;
+  if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
+  const id = `${P.ogcId(d.id)}@${d.version}`;
   let description;
   try { description = await api.process(id); } catch (err) {
     if (err instanceof ApiError && err.status === 404) return say(`${id} isn't published yet (or was published under a minute ago)`, "error");
