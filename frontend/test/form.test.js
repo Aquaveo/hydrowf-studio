@@ -29,11 +29,11 @@ test("a field offers the modes its port can take", () => {
   const [linked, name, hydrofabric] = fieldsFor(step, TOOL, DATA, (port) => (port.name === "hydrofabric" ? ["prep.hf"] : []));
   assert.equal(linked.mode, "linked");
   assert.equal(linked.linkedFrom, "run.ngen_run");
-  assert.deepEqual(linked.modes, ["unset", "run", "data", "linked"]);     // a published run (one .tgz) fits it
+  assert.deepEqual(linked.modes, ["unset", "data", "linked", "run"]);     // a published run (one .tgz) fits it
   assert.deepEqual(linked.dataChoices.map((d) => d.id), ["alice/my-run"]);
   assert.deepEqual(name.modes, ["unset", "value", "run"]);
   assert.equal(name.required, false);                                     // it has a default
-  assert.deepEqual(hydrofabric.modes, ["unset", "run", "data", "linked"]);          // linkable without a pointer
+  assert.deepEqual(hydrofabric.modes, ["unset", "data", "linked", "run"]);          // linkable without a pointer
   assert.deepEqual(hydrofabric.dataChoices.map((d) => d.version), ["2.2.0"]);
 });
 

@@ -124,6 +124,15 @@ button.entry.entry-main { width: 100%; }
 .messages.error { border-color: var(--danger); color: var(--danger); }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
 .field-title { font-weight: 600; }
+/* an input's source: one chip per choice, a radio underneath (arrow keys, one tab stop) */
+.mode { display: flex; flex-wrap: wrap; gap: 4px; }
+.mode .chip { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--sheet); font-size: 12px; cursor: pointer; }
+.mode .chip:hover { border-color: var(--rule); }
+.mode .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.mode .chip:has(input:checked) { background: var(--slate); border-color: var(--slate); color: #fff; font-weight: 600; }
+.mode .chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mode .chip:has(input:disabled) { cursor: default; opacity: 0.6; }
 .field-problem { color: var(--danger); }
 details.optional > summary { margin: 14px 0 4px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .filter { width: 100%; box-sizing: border-box; margin: 4px 0; }
@@ -151,14 +160,18 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 /* the canvas */
 .node-box { fill: var(--node); stroke: var(--rule); stroke-width: 1.5; }
 .node-head { fill: var(--node-head); }
+/* a step's strip wears its namespace's basin tint, as in the library */
+.node.tint-0 .node-head { fill: #d7e6e1; } .node.tint-1 .node-head { fill: #e4e0ee; } .node.tint-2 .node-head { fill: #e8e2d2; }
+.node-ring { display: none; fill: none; pointer-events: none; }
 .node.selected .node-box { stroke: var(--accent); stroke-width: 2.5; }
 .node:focus { outline: none; }
 .node:focus-visible .node-box { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 3; }
 .node.unknown .node-box { stroke: var(--danger); stroke-dasharray: 4 3; }
 .node.status-successful .node-box { stroke: var(--ok); stroke-width: 2.5; }
-/* status by line form too, not colour alone: dashed waiting, heavy running */
+/* status by line form too, not colour alone: solid done, dashed waiting, doubled running */
 .node.status-pending .node-box { stroke: var(--run); stroke-width: 2.5; stroke-dasharray: 6 4; }
-.node.status-running .node-box { stroke: var(--run); stroke-width: 4; }
+.node.status-running .node-box { stroke: var(--run); stroke-width: 1.5; }
+.node.status-running .node-ring { display: block; stroke: var(--run); stroke-width: 1.5; }
 .node.status-failed .node-box { stroke: var(--danger); stroke-width: 2.5; }
 .node.status-skipped .node-box { stroke: var(--skip); stroke-dasharray: 4 3; }
 .node-title { font-weight: 600; fill: var(--ink); font-size: 13px; }

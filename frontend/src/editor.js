@@ -29,6 +29,7 @@ const HEAD = 34;
 const ROW = 22;
 const DATA_W = 200;
 const DATA_H = 44;
+const MIN_FIT = 0.85;                                         // smaller, the port labels and statuses can't be read
 
 /** The ports a step draws, from its tool: inputs and outputs that can take or give a link. */
 export function portsOf(step, tools) {
@@ -58,14 +59,31 @@ function el(name, attrs = {}, parent = null) {
   return node;
 }
 
+/** A link that runs back to a lower band: out of the output, down into the gap above the target, left along it,
+ *  and down into the input, with round corners that stay within RETURN of the blocks. */
+const RETURN = 28;
+function returnPath(x1, y1, x2, y2, gap) {
+  const r = 12;
+  const out = x1 + RETURN, back = x2 - RETURN;
+  return `M${x1},${y1} H${out - r} Q${out},${y1} ${out},${y1 + r} V${gap - r} Q${out},${gap} ${out - r},${gap} `
+       + `H${back + r} Q${back},${gap} ${back},${gap + r} V${y2 - r} Q${back},${y2} ${back + r},${y2} H${x2}`;
+}
+
+/** A link from an output at (x1, y1) to an input at (x2, y2): an S-curve, or a return path when the target starts
+ *  below the source's bottom and isn't to its right (a wrapped band). */
+function route(x1, y1, x2, y2, sourceBottom, targetTop) {
+  if (x2 < x1 + RETURN && targetTop > sourceBottom + 2 * 12) return returnPath(x1, y1, x2, y2, Math.max(sourceBottom + 12, targetTop - 30));   // mid band gap
+  return curve(x1, y1, x2, y2);
+}
+
 function curve(x1, y1, x2, y2) {
   const dx = Math.max(40, Math.abs(x2 - x1) / 2);
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {} } = {}) {
-    Object.assign(this, { svg, onChange, onSelect, onProblem });
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, tint = () => 0 } = {}) {
+    Object.assign(this, { svg, onChange, onSelect, onProblem, tint });   // tint: a namespace's basin colour (0..2)
     this.draft = P.emptyDraft();
     this.tools = {};
     this.dataSources = [];
@@ -85,6 +103,8 @@ export class Editor {
     svg.addEventListener("pointercancel", () => this.cancelDrag());
     svg.addEventListener("lostpointercapture", () => this.cancelDrag());
     svg.addEventListener("wheel", (e) => this.zoom(e), { passive: false });
+    // a canvas that changes size (a step's wider inspector, a narrow window) fits again, until the reader moves it
+    new ResizeObserver(() => { if (!this.moved) this.fitView(); }).observe(svg);
     svg.addEventListener("keydown", (e) => {                    // a step or block is a button: Enter or Space selects it
       const hit = e.target.closest?.(".node");
       if (hit && (e.key === "Enter" || e.key === " ")) {
@@ -119,6 +139,33 @@ export class Editor {
     this.onChange(draft);
   }
 
+  /** Shows the whole pipeline at the next render the canvas has a size for (hidden, it can't be measured). */
+  fitView() {
+    this.fitPending = true;
+    this.moved = false;
+    this.render();
+  }
+
+  /** The view that shows every step and block, centred across and from the top: never zoomed in, and never under
+   *  MIN_FIT, where the canvas text stops being readable; a pipeline wider than that shows from its start. */
+  fitted(width, height) {
+    const boxes = [...this.draft.steps.map((s) => ({ ...this.at(s.name), w: WIDTH, h: heightOf(s, this.tools) })),
+                   ...P.dataBlocks(this.draft).map((k) => ({ ...this.at(P.blockId(k)), w: DATA_W, h: DATA_H }))];
+    if (!boxes.length) return { x: 0, y: 0, k: 1 };
+    const pad = 32;
+    // across, a return path's loops reach RETURN past the blocks: the fit keeps them on the canvas too
+    const left = Math.min(...boxes.map((b) => b.x)) - RETURN, top = Math.min(...boxes.map((b) => b.y));
+    const across = Math.max(...boxes.map((b) => b.x + b.w)) + RETURN - left, down = Math.max(...boxes.map((b) => b.y + b.h)) - top;
+    const k = Math.max(MIN_FIT, Math.min(1, (width - 2 * pad) / across, (height - 2 * pad) / down));
+    return { k, x: Math.max(pad, (width - across * k) / 2) - left * k, y: pad - top * k };
+  }
+
+  /** How much room a pipeline may be laid out in, in canvas units, to fit the canvas at MIN_FIT. */
+  room() {
+    const { width, height } = this.svg.getBoundingClientRect();
+    return { width: width / MIN_FIT - 64 - 2 * RETURN, tall: height / MIN_FIT - 64 };
+  }
+
   /** Where a new step goes: the middle of what's on screen. */
   centre() {
     const r = this.svg.getBoundingClientRect();
@@ -150,6 +197,11 @@ export class Editor {
   render() {
     const focused = document.activeElement?.closest?.(".node");
     if (focused && this.stepLayer.contains(focused)) this.focusAfter ??= focusKey(focused);
+    const { width, height } = this.svg.getBoundingClientRect();
+    if (this.fitPending && width && height) {
+      this.view = this.fitted(width, height);
+      this.fitPending = false;
+    }
     const { x, y, k } = this.view;
     this.viewport.setAttribute("transform", `translate(${x},${y}) scale(${k})`);
     this.linkLayer.replaceChildren();
@@ -178,7 +230,7 @@ export class Editor {
     const a = this.at(source.name);
     const b = this.at(target.name);
     const id = linkKey(l);
-    const d = curve(a.x + WIDTH, portY(a, out), b.x, portY(b, inp));
+    const d = route(a.x + WIDTH, portY(a, out), b.x, portY(b, inp), a.y + heightOf(source, this.tools), b.y);
     const selected = this.selected?.kind === "link" && this.selected.id === id;
     el("path", { d, class: "edge-hit", "data-link": id }, this.linkLayer);
     el("path", { d, class: `edge${selected ? " selected" : ""}` }, this.linkLayer);
@@ -191,7 +243,7 @@ export class Editor {
     const a = this.at(P.blockId(l.from));
     const b = this.at(target.name);
     const id = dataLinkKey(l);
-    const d = curve(a.x + DATA_W, a.y + DATA_H / 2, b.x, portY(b, inp));
+    const d = route(a.x + DATA_W, a.y + DATA_H / 2, b.x, portY(b, inp), a.y + DATA_H, b.y);
     const selected = this.selected?.kind === "link" && this.selected.id === id;
     el("path", { d, class: "edge-hit", "data-link": id }, this.linkLayer);
     el("path", { d, class: `edge data-edge${selected ? " selected" : ""}` }, this.linkLayer);
@@ -228,13 +280,14 @@ export class Editor {
     const count = P.stepProblems(this.problems, step.name).length;
     const flag = count ? `${count} problem${count === 1 ? "" : "s"}` : "";
     const g = el("g", {
-      class: `node status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
+      class: `node tint-${this.tint(step.tool.id.split("/")[0])} status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-step": step.name,
       tabindex: 0, role: "button", "aria-pressed": String(selected),
       "aria-label": `step ${step.name}${status ? `, ${status}` : ""}${flag ? `, ${flag}` : ""}`,
     }, this.stepLayer);
     el("rect", { class: "node-box", width: WIDTH, height: heightOf(step, this.tools), rx: 6 }, g);
     el("rect", { class: "node-head", width: WIDTH, height: HEAD - 6, rx: 6 }, g);
+    el("rect", { class: "node-ring", x: 4, y: 4, width: WIDTH - 8, height: heightOf(step, this.tools) - 8, rx: 3 }, g);   // running: the doubled line
     el("title", {}, g).textContent = step.name;
     const title = el("text", { class: "node-title", x: 10, y: 17 }, g);
     title.textContent = step.name;
@@ -311,6 +364,7 @@ export class Editor {
     if (!drag) return;
     if (drag.kind === "pan") {
       this.view = { ...this.view, x: e.clientX - drag.x, y: e.clientY - drag.y };
+      this.moved = true;
       this.viewport.setAttribute("transform", `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`);
     } else if (drag.kind === "move" && !this.readOnly) {
       const at = this.toGraph(e.clientX, e.clientY);
@@ -361,6 +415,7 @@ export class Editor {
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
     this.view = { k, x: px - ((px - this.view.x) * k) / this.view.k, y: py - ((py - this.view.y) * k) / this.view.k };
+    this.moved = true;
     this.render();
   }
 }
