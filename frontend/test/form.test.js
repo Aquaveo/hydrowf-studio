@@ -102,4 +102,9 @@ test("a run field's value is checked like /ogc will", () => {
   assert.match(runProblem(field({ type: "number", kind: "integer", value: "9007199254740993" })), /too large/);
   assert.equal(runProblem(field({ value: "gage-1", pattern: "^(gage)-[0-9]+$" })), null);
   assert.match(runProblem(field({ value: "xgage-1", pattern: "(gage)-[0-9]+" })), /doesn't match/);   // the whole value
+  const file = { pattern: "^s3://[^/]+/.+", patterns: ["^(?:.+\\.gpkg)$"] };          // a file input: s3, then allOf
+  assert.equal(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_nextgen.gpkg" })), null);
+  assert.match(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_igraph_network.gpickle" })),
+               /doesn't match \^\(\?:\.\+\\\.gpkg\)\$/);
+  assert.match(runProblem(field({ ...file, value: "https://x/conus_nextgen.gpkg" })), /doesn't match \^s3/);
 });

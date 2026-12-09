@@ -489,7 +489,8 @@ async function openRun() {
     for (const control of fields.querySelectorAll("[data-input]")) {
       const problem = runProblem({ name: control.dataset.input, type: control.type, kind: control.dataset.kind,
                                    value: control.value, required: control.dataset.required === "true",
-                                   badInput: control.validity?.badInput, pattern: control.dataset.pattern });
+                                   badInput: control.validity?.badInput, pattern: control.dataset.pattern,
+                                   patterns: JSON.parse(control.dataset.patterns ?? "[]") });
       if (problem) { error.textContent = problem; control.focus(); return; }
       const value = control.type === "checkbox" ? control.checked : control.value.trim();
       if (value === "") continue;
@@ -537,8 +538,10 @@ function runField(name, input) {
     if (schema.type === "number") control.step = "any";
     control.placeholder = schema.default != null ? String(schema.default) : schema.format === "uri" ? "s3://bucket/key" : "";
   }
+  const more = (schema.allOf ?? []).map((part) => part?.pattern).filter((p) => typeof p === "string");
   Object.assign(control.dataset, { input: name, kind: schema.type ?? "string", required: String(required),
-                                   ...(schema.pattern ? { pattern: schema.pattern } : {}) });
+                                   ...(schema.pattern ? { pattern: schema.pattern } : {}),
+                                   ...(more.length ? { patterns: JSON.stringify(more) } : {}) });
   label.append(title, control);
   if (input.description) {                                  // shown, not a tooltip: it says which file goes where
     const note = document.createElement("small");

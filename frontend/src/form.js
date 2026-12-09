@@ -86,10 +86,10 @@ export function runProblem(field) {
   if (field.type === "number" && !Number.isFinite(Number(value))) return `${field.name} is a number`;
   if (field.kind === "integer" && !/^-?\d+$/.test(value)) return `${field.name} is a whole number`;
   if (field.kind === "integer" && !Number.isSafeInteger(Number(value))) return `${field.name} is too large for this page to send exactly`;
-  if (field.pattern) {
+  for (const pattern of [field.pattern, ...(field.patterns ?? [])].filter(Boolean)) {   // its own, then allOf's
     let re = null;
-    try { re = new RegExp(`^(?:${field.pattern.replace(/^\^/, "").replace(/\$$/, "")})$`); } catch { /* /ogc checks */ }
-    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) return `${field.name} doesn't match ${field.pattern}`;
+    try { re = new RegExp(`^(?:${pattern.replace(/^\^/, "").replace(/\$$/, "")})$`); } catch { /* /ogc checks */ }
+    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) return `${field.name} doesn't match ${pattern}`;
   }
   return null;
 }
