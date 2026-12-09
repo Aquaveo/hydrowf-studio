@@ -522,7 +522,6 @@ function runField(name, input) {
   const title = document.createElement("span");
   title.className = "field-title";
   title.textContent = `${input.title || name}${required ? " *" : ""}`;
-  title.title = input.description ?? "";
   let control;
   if (Array.isArray(schema.enum)) {
     control = document.createElement("select");
@@ -541,6 +540,12 @@ function runField(name, input) {
   Object.assign(control.dataset, { input: name, kind: schema.type ?? "string", required: String(required),
                                    ...(schema.pattern ? { pattern: schema.pattern } : {}) });
   label.append(title, control);
+  if (input.description) {                                  // shown, not a tooltip: it says which file goes where
+    const note = document.createElement("small");
+    Object.assign(note, { className: "muted small", id: `run-note-${name}`, textContent: input.description });
+    control.setAttribute("aria-describedby", note.id);
+    label.append(note);
+  }
   return label;
 }
 
