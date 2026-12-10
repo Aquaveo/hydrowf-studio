@@ -1,6 +1,6 @@
 // A step's panel: where each tool input gets its value, and what happens to each output.
 // fieldsFor/outputsFor/parseValue are pure (tested); renderStep draws them.
-import { DATA_PORT, LINKABLE_OUTPUT, chosenFormat, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
+import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
 
 const SCALARS = ["string", "int", "float", "boolean", "enum"];
 
@@ -63,6 +63,12 @@ export function outputsFor(step, tool, draft) {
 /** {value} for what was typed into a scalar port's field (typed as the port says), or {value, problem} when
  *  hydrowf-core's value_problem would refuse it: the value is kept, and problems() blocks publishing. */
 export function parseValue(port, raw) {
+  if (port.many) {                          // typed as words, in order: "snow17 nom sac-sma" (commas work too)
+    const words = Array.isArray(raw) ? raw : String(raw ?? "").split(/[\s,]+/).filter(Boolean);
+    const value = words.map((w) => parseValue({ ...port, many: false }, w).value);
+    const problem = valueProblem(port, value);
+    return problem ? { value, problem } : { value };
+  }
   let value;
   if (port.type === "boolean") value = raw === true || raw === "true";
   else {
@@ -75,6 +81,11 @@ export function parseValue(port, raw) {
   return problem ? { value, problem } : { value };
 }
 
+/** The words typed into a run dialog list field, in order ("snow17 nom sac-sma"; commas work too). */
+export function runWords(text) {
+  return String(text ?? "").split(/[\s,]+/).filter(Boolean);
+}
+
 /** Why a run dialog field won't do (/ogc checks again), or null. `field`: {name, type (the input element's),
  *  kind (the schema type), value, required, badInput (the browser couldn't read a number), pattern}. A checkbox
  *  always has a value: true or false. */
@@ -83,6 +94,18 @@ export function runProblem(field) {
   if (field.badInput) return `${field.name} is a number`;
   const value = String(field.value ?? "").trim();
   if (value === "") return field.required ? `${field.name} is required` : null;
+  if (field.kind === "array") {             // words in order; `items`: each word's schema (type, enum)
+    const words = runWords(value);
+    if (words.length > MAX_ITEMS) return `${field.name} takes at most ${MAX_ITEMS} items`;
+    const items = field.items ?? {};
+    for (const word of words) {
+      if (Array.isArray(items.enum) && !items.enum.includes(word)) return `${field.name}: ${word} is not one of ${items.enum.join(", ")}`;
+      const problem = runProblem({ ...field, kind: items.type ?? "string", type: items.type === "integer" || items.type === "number" ? "number" : "text",
+                                   value: word, required: true });
+      if (problem) return `${problem} (item ${word})`;
+    }
+    return null;
+  }
   if (field.type === "number" && !Number.isFinite(Number(value))) return `${field.name} is a number`;
   if (field.kind === "integer" && !/^-?\d+$/.test(value)) return `${field.name} is a whole number`;
   if (field.kind === "integer" && !Number.isSafeInteger(Number(value))) return `${field.name} is too large for this page to send exactly`;
@@ -121,6 +144,13 @@ function valueControl(field, readOnly, onSource) {
     control = el("input", { type: "checkbox", disabled: readOnly, "aria-label": label });
     control.checked = src?.value === true;
     control.addEventListener("change", () => onSource(parseValue(port, control.checked)));
+  } else if (port.many) {                   // shortcut: a text field of words in order; a pick-and-reorder list if asked
+    control = el("input", { type: "text", spellcheck: "false", disabled: readOnly, "aria-label": label,
+                            placeholder: Array.isArray(port.default) ? port.default.join(" ") : "" });
+    control.value = Array.isArray(src?.value) ? src.value.join(" ") : "";
+    control.addEventListener("change", () => onSource(parseValue(port, control.value)));
+    const hint = port.symbols?.length ? `in order, from: ${port.symbols.join(" ")}` : "in order, separated by spaces";
+    return [control, el("small", { class: "muted small" }, hint), el("small", { class: "field-problem" }, field.problem ?? "")];
   } else if (port.type === "enum") {
     control = el("select", { disabled: readOnly, "aria-label": label }, ...port.symbols.map((s) => el("option", { value: s }, s)));
     control.value = String(src?.value ?? port.symbols[0]);
@@ -232,7 +262,8 @@ function inputRow(field, readOnly, onSource) {
       const [stepName, output] = field.linkChoices[0].split(".");
       onSource(port.name, { step: stepName, output });
     } else {
-      const start = port.default ?? (port.type === "enum" ? port.symbols[0] : port.type === "boolean" ? false : "");
+      const start = port.default ?? (port.many ? (port.type === "enum" ? [port.symbols[0]] : []) :
+        port.type === "enum" ? port.symbols[0] : port.type === "boolean" ? false : "");
       onSource(port.name, { value: parseValue(port, start).value });
     }
   });

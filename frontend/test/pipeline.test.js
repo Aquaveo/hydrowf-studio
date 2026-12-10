@@ -432,3 +432,23 @@ test("arrange starts a new column when a depth's column would be taller than the
                    [[40, 40], [340, 40], [340, 180], [640, 40]]);
   assert.deepEqual([layout.loose.x, layout.loose.y], [40, 340]);          // under the pipeline's band, not in its column
 });
+
+
+test("a many port takes a list of 1 to MAX_ITEMS items, each checked as one value", () => {
+  const port = { name: "models", type: "enum", symbols: ["sloth", "nom", "cfe"], many: true };
+  assert.equal(P.valueProblem(port, ["sloth", "nom", "cfe"]), null);
+  assert.match(P.valueProblem(port, ["cfe", "lstm"]), /item "lstm" is not one of/);
+  assert.match(P.valueProblem(port, []), /a list of 0 items/);
+  assert.match(P.valueProblem(port, Array(P.MAX_ITEMS + 1).fill("cfe")), /a list of 33 items/);
+  assert.match(P.valueProblem(port, "cfe"), /is not a list of enum/);
+  assert.match(P.valueProblem({ type: "string" }, ["a"]), /is a list, the parameter takes one string/);
+});
+
+test("a many input asked when running stays a list in the published pipeline", () => {
+  const models = { name: "models", type: "enum", symbols: ["sloth", "nom", "cfe"], many: true, default: ["sloth", "nom", "cfe"] };
+  const tools = { ...TOOLS, "chain@0.1.0": { id: "chain", version: "0.1.0", title: "Chain", inputs: [models], outputs: [] } };
+  let d = P.addStep(P.emptyDraft(), tools["chain@0.1.0"]).draft;
+  d = P.setSource(d, "chain", "models", { input: true });
+  assert.deepEqual(P.toPipeline(d, tools).inputs, [{ name: "models", type: "enum", symbols: ["sloth", "nom", "cfe"], many: true,
+                                                     default: ["sloth", "nom", "cfe"] }]);
+});

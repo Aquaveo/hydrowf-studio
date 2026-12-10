@@ -108,3 +108,22 @@ test("a run field's value is checked like /ogc will", () => {
                /doesn't match \^\(\?:\.\+\\\.gpkg\)\$/);
   assert.match(runProblem(field({ ...file, value: "https://x/conus_nextgen.gpkg" })), /doesn't match \^s3/);
 });
+
+
+test("a many port's field is words in order, each typed as the port says", () => {
+  const models = { name: "models", type: "enum", symbols: ["sloth", "nom", "cfe", "snow17"], many: true };
+  assert.deepEqual(parseValue(models, " snow17  nom,cfe "), { value: ["snow17", "nom", "cfe"] });
+  assert.match(parseValue(models, "cfe lstm").problem, /item "lstm" is not one of/);
+  assert.deepEqual(parseValue({ name: "n", type: "int", many: true }, "1 2"), { value: [1, 2] });
+  assert.deepEqual(parseValue(models, ["sloth"]), { value: ["sloth"] });                  // a default arrives as a list
+});
+
+test("a run dialog list field checks each word against the item schema", () => {
+  const field = { name: "models", type: "text", kind: "array", required: false, items: { type: "string", enum: ["sloth", "nom", "cfe"] } };
+  assert.equal(runProblem({ ...field, value: "sloth nom cfe" }), null);
+  assert.equal(runProblem({ ...field, value: "" }), null);                                // optional: the default applies
+  assert.match(runProblem({ ...field, value: "cfe lstm" }), /lstm is not one of sloth, nom, cfe/);
+  assert.match(runProblem({ ...field, value: "1 ".repeat(33), items: { type: "integer" } }), /at most 32 items/);
+  assert.match(runProblem({ ...field, value: "1 x", items: { type: "integer" } }), /item x/);
+  assert.match(runProblem({ ...field, value: "gage-1 cat-2", items: { type: "string" }, pattern: "^(?:gage-[0-9]+)$" }), /item cat-2/);   // main.js: items' pattern
+});
