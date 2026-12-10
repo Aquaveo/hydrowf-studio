@@ -3,7 +3,7 @@
 // the services. While a job is shown, its steps are read every poll-seconds; nothing here runs a pipeline.
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
-import { renderStep, runProblem } from "./form.js";
+import { renderStep, runProblem, runWords } from "./form.js";
 import { dataFits, groups, matches, stepsUsing, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
@@ -490,10 +490,16 @@ async function openRun() {
       const problem = runProblem({ name: control.dataset.input, type: control.type, kind: control.dataset.kind,
                                    value: control.value, required: control.dataset.required === "true",
                                    badInput: control.validity?.badInput, pattern: control.dataset.pattern,
-                                   patterns: JSON.parse(control.dataset.patterns ?? "[]") });
+                                   patterns: JSON.parse(control.dataset.patterns ?? "[]"),
+                                   items: JSON.parse(control.dataset.items ?? "{}") });
       if (problem) { error.textContent = problem; control.focus(); return; }
       const value = control.type === "checkbox" ? control.checked : control.value.trim();
       if (value === "") continue;
+      if (control.dataset.kind === "array") {
+        const numeric = ["integer", "number"].includes(JSON.parse(control.dataset.items ?? "{}").type);
+        inputs[control.dataset.input] = runWords(value).map((w) => (numeric ? Number(w) : w));
+        continue;
+      }
       inputs[control.dataset.input] = control.type === "number" ? Number(value) : value;
     }
     const keep = [...keepList.querySelectorAll("input:checked")].map((box) => box.value);
@@ -524,7 +530,12 @@ function runField(name, input) {
   title.className = "field-title";
   title.textContent = `${input.title || name}${required ? " *" : ""}`;
   let control;
-  if (Array.isArray(schema.enum)) {
+  const each = schema.type === "array" ? schema.items ?? {} : schema;       // a list: patterns and choices are each item's
+  if (schema.type === "array") {
+    control = document.createElement("input");
+    control.spellcheck = false;
+    control.placeholder = Array.isArray(schema.default) ? `(default: ${schema.default.join(" ")})` : "";
+  } else if (Array.isArray(schema.enum)) {
     control = document.createElement("select");
     control.append(new Option(schema.default != null ? `(default: ${schema.default})` : "", ""),
                    ...schema.enum.map((v) => new Option(v, v)));
@@ -538,11 +549,18 @@ function runField(name, input) {
     if (schema.type === "number") control.step = "any";
     control.placeholder = schema.default != null ? String(schema.default) : schema.format === "uri" ? "s3://bucket/key" : "";
   }
-  const more = (schema.allOf ?? []).map((part) => part?.pattern).filter((p) => typeof p === "string");
+  const more = (each.allOf ?? []).map((part) => part?.pattern).filter((p) => typeof p === "string");
   Object.assign(control.dataset, { input: name, kind: schema.type ?? "string", required: String(required),
-                                   ...(schema.pattern ? { pattern: schema.pattern } : {}),
-                                   ...(more.length ? { patterns: JSON.stringify(more) } : {}) });
+                                   ...(each.pattern ? { pattern: each.pattern } : {}),
+                                   ...(more.length ? { patterns: JSON.stringify(more) } : {}),
+                                   ...(schema.type === "array" ? { items: JSON.stringify(each) } : {}) });
   label.append(title, control);
+  if (schema.type === "array") {
+    const hint = document.createElement("small");
+    hint.className = "muted small";
+    hint.textContent = Array.isArray(each.enum) ? `in order, separated by spaces, from: ${each.enum.join(" ")}` : "in order, separated by spaces";
+    label.append(hint);
+  }
   if (input.description) {                                  // shown, not a tooltip: it says which file goes where
     const note = document.createElement("small");
     Object.assign(note, { className: "muted small", id: `run-note-${name}`, textContent: input.description });

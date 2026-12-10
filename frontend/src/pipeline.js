@@ -53,9 +53,23 @@ export function chosenFormat(step, port) {
 
 const VALUE_TYPES = { string: "string", enum: "string", int: "int", float: "number", boolean: "boolean" };
 
-/** Why `value` can't be a constant of `port` (models/entries.py value_problem), or null. A pattern JavaScript
- *  can't compile (lookarounds aren't Rust's either, but some syntax differs) is left to the registry. */
+export const MAX_ITEMS = 32;              // a `many` port's list: 1 to MAX_ITEMS items (models/entries.py)
+
+/** Why `value` can't be a constant of `port` (models/entries.py param_value_problem), or null: a `many` port takes
+ *  a list of 1 to MAX_ITEMS items, each checked as one value. A pattern JavaScript can't compile (lookarounds
+ *  aren't Rust's either, but some syntax differs) is left to the registry. */
 export function valueProblem(port, value) {
+  if (!port.many) return Array.isArray(value) ? `${JSON.stringify(value)} is a list, the parameter takes one ${port.type}` : itemProblem(port, value);
+  if (!Array.isArray(value)) return `${JSON.stringify(value)} is not a list of ${port.type}`;
+  if (value.length < 1 || value.length > MAX_ITEMS) return `a list of ${value.length} items: it takes 1 to ${MAX_ITEMS}`;
+  for (const item of value) {
+    const problem = itemProblem(port, item);
+    if (problem) return `item ${problem}`;
+  }
+  return null;
+}
+
+function itemProblem(port, value) {
   const want = VALUE_TYPES[port.type];
   if (!want) return `a ${port.type} parameter can't take a constant`;
   const ok = want === "string" ? typeof value === "string"
@@ -270,13 +284,13 @@ export function links(draft) {
 
 // ---- the pipeline JSON
 
-const PORT_FIELDS = ["type", "data", "symbols", "pattern", "optional", "default", "description"];
+const PORT_FIELDS = ["type", "data", "symbols", "many", "pattern", "optional", "default", "description"];
 
 function portSpec(name, port) {
   const spec = { name };
   for (const f of PORT_FIELDS) {
     const v = port[f];
-    const empty = v === undefined || v === null || (f === "optional" && v === false) || (f === "description" && v === "") ||
+    const empty = v === undefined || v === null || ((f === "optional" || f === "many") && v === false) || (f === "description" && v === "") ||
       (Array.isArray(v) && !v.length);                       // a default of false or "" is a real default: kept
     if (!empty) spec[f] = v;
   }
