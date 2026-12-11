@@ -224,3 +224,10 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .steps .step-button[aria-pressed="true"] { background: var(--node-head); font-weight: 600; }
 .step-log pre { margin: 6px 0; max-height: 320px; overflow: auto; padding: 8px 10px; background: var(--slate);
   color: var(--slate-ink); border-radius: 6px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.step-name-row { position: relative; }
+.step-name { font: inherit; color: inherit; width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 3px 28px 3px 6px; background: var(--field); cursor: text; }
+.step-name:hover { border-color: var(--accent); }
+.step-name:focus { border-color: var(--accent); background: var(--sheet); outline: 2px solid var(--accent); outline-offset: 1px; }
+.step-name-pencil { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-weight: 400; }
+.step-name-row:hover .step-name-pencil, .step-name:focus + .step-name-pencil { color: var(--accent); }

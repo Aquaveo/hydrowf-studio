@@ -134,6 +134,19 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+/** The step's name as a field: Enter, Tab or a click outside the canvas renames the step (a click on the canvas
+ *  redraws the panel first, as for value fields), Escape puts the name back. */
+function nameField(name, onRename) {
+  const input = el("input", { class: "step-name", value: name, spellcheck: "false", maxlength: "40", "aria-label": "step name",
+                               title: "Rename the step: lowercase letters, digits and -" });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") { input.value = name; input.blur(); }
+  });
+  input.addEventListener("change", () => { const to = input.value.trim(); if (to !== name) onRename(to); });
+  return el("h3", { class: "step-name-row" }, input, el("span", { class: "step-name-pencil", "aria-hidden": "true" }, "✎"));
+}
+
 const FILTER_FROM = 9;                     // inputs a tool needs before its form gets a filter box
 const filters = new Map();                 // step name -> filter text: the form is redrawn after every edit
 
@@ -178,14 +191,14 @@ function choiceControl(label, options, current, readOnly, onPick) {
 /** The panel for one step. `problems`: the whole draft's (pipeline.js problems()). Callbacks: onSource(port,
  *  source|null), onFormat(output, dataId), onResult(output, kept), onRemove(). */
 export function renderStep(container, { step, tool, draft, dataSources, linkChoices, problems = [], readOnly, onSource, onFormat, onResult,
-                                        onRemove }) {
+                                        onRemove, onRename }) {
   const chip = document.activeElement?.closest?.(".mode") && container.contains(document.activeElement) ? document.activeElement : null;
   container.replaceChildren();
   if (chip) {                                                 // a picked source redraws the form: keep the chip focused
     const { port, value } = { port: chip.dataset.port, value: chip.value };
     queueMicrotask(() => container.querySelector(`.mode input[data-port="${CSS.escape(port)}"][value="${value}"]`)?.focus());
   }
-  container.append(el("h3", {}, step.name),
+  container.append(onRename && !readOnly ? nameField(step.name, onRename) : el("h3", {}, step.name),
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 

@@ -257,6 +257,26 @@ export function removeStep(draft, name) {
   return { ...draft, steps, layout, results: draft.results.filter((r) => !r.startsWith(`${name}.`)) };
 }
 
+/** Why `name` can't name a step (core's StepName), or null. */
+export const stepNameProblem = (name) => (STEP_NAME.test(name) && name.length <= 40 ? null
+  : "a step name is lowercase letters, digits and -, starting with a letter, at most 40");
+
+/** The draft with step `from` named `to`: what reads its outputs, its place on the canvas and its kept results
+ *  follow it. Throws with the problem. */
+export function renameStep(draft, from, to) {
+  if (to === from) return draft;
+  const problem = stepNameProblem(to) ?? (draft.steps.some((s) => s.name === to) ? `there is already a step named ${to}` : null);
+  if (problem) throw new Error(problem);
+  const index = draft.steps.findIndex((s) => s.name === from);   // the one step: an imported draft may repeat a name
+  const steps = draft.steps.map((s, i) => ({
+    ...s, name: i === index ? to : s.name,
+    inputs: Object.fromEntries(Object.entries(s.inputs).map(([port, src]) => [port, isLink(src) && src.step === from ? { ...src, step: to } : src])),
+  }));
+  const { [from]: at, ...layout } = draft.layout;
+  return { ...draft, steps, layout: at ? { ...layout, [to]: at } : layout,
+           results: draft.results.map((r) => (r.startsWith(`${from}.`) ? `${to}${r.slice(from.length)}` : r)) };
+}
+
 export function moveStep(draft, name, x, y) {
   return { ...draft, layout: { ...draft.layout, [name]: { x: Math.round(x), y: Math.round(y) } } };
 }
@@ -439,7 +459,7 @@ export function problems(draft, tools, dataSources = []) {
   for (const s of draft.steps) {
     const tool = tools[key(s.tool)];
     if (!tool) { found.push(`${s.name}: tool ${key(s.tool)} isn't in the registry`); continue; }
-    if (!STEP_NAME.test(s.name) || s.name.length > 40) found.push(`${s.name}: a step name is lowercase letters, digits and -, at most 40`);
+    if (stepNameProblem(s.name)) found.push(`${s.name}: ${stepNameProblem(s.name)}`);
     const ports = new Map(tool.inputs.map((p) => [p.name, p]));
     for (const name of Object.keys(s.inputs)) if (!ports.has(name)) found.push(`${s.name}: ${tool.id} has no input ${name}`);
     for (const port of tool.inputs) {
