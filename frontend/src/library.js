@@ -6,7 +6,7 @@ const namespace = (entry) => String(entry.id).split("/")[0];
 
 /** The datatypes an entry is about: a tool's ports (their `data` and output `formats`), a data source's type. */
 function datatypes(entry) {
-  if (entry.kind === "data") return [entry.type?.id ?? ""];
+  if (entry.kind === "data" || entry.kind === "config") return [entry.type?.id ?? ""];   // a config: its schema
   return [...(entry.inputs ?? []), ...(entry.outputs ?? [])].flatMap((p) => [p.data, ...(p.formats ?? [])]).filter(Boolean);
 }
 
@@ -25,12 +25,12 @@ export function groups(entries) {
     .map(([ns, list]) => ({ namespace: ns, entries: list.sort((a, b) => name(a).localeCompare(name(b))) }));
 }
 
-/** The selected step's data inputs nothing feeds yet, with the step and its tool; null when there is no such step. */
+/** The selected step's data and config inputs nothing feeds yet, with the step and its tool; null when there is no such step. */
 export function openInputs(draft, tools, stepName) {
   const step = draft.steps.find((s) => s.name === stepName);
   const tool = step && tools[P.key(step.tool)];
   if (!tool) return null;
-  return { step, tool, ports: tool.inputs.filter((p) => P.DATA_PORT.includes(p.type) && step.inputs[p.name] == null) };
+  return { step, tool, ports: tool.inputs.filter((p) => P.BLOCK_PORT.includes(p.type) && step.inputs[p.name] == null) };
 }
 
 /** Whether `tool`, added as a new step, could feed one of the selected step's open inputs (in any format its
@@ -48,12 +48,14 @@ export function toolFits(draft, tools, stepName, tool, dataSources = []) {
       fits(added.draft, { step: stepName, output: o.name }, { step: added.name, port: port.name })));
 }
 
-/** The data sources that could fill one of the selected step's open inputs: "id@version" -> the first such port. */
+/** The data sources and configs that could fill one of the selected step's open inputs: "id@version" -> the
+ *  first such port. */
 export function dataFits(draft, tools, stepName, dataSources = []) {
   const open = openInputs(draft, tools, stepName);
   const fits = new Map();
   for (const port of open?.ports ?? []) {
-    for (const data of P.dataChoices(port, open.tool, dataSources)) if (!fits.has(P.key(data))) fits.set(P.key(data), port);
+    const choices = port.type === "config" ? P.configChoices(port, dataSources) : P.dataChoices(port, open.tool, dataSources);
+    for (const entry of choices) if (!fits.has(P.key(entry))) fits.set(P.key(entry), port);
   }
   return fits;
 }

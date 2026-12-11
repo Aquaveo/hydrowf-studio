@@ -8,14 +8,15 @@
 //    results: ["step.output", ...],        the step outputs kept as the pipeline's outputs
 //    data: ["id@version", ...]}            data blocks on the canvas (feeding inputs or not yet); editor-only
 //
-// Source is one of hydrowf-core's four shapes: {value}, {input} (asked when the pipeline runs: `true` for a
+// Source is one of hydrowf-core's five shapes: {value}, {input} (asked when the pipeline runs: `true` for a
 // new one named by toPipeline, or the name of a pipeline input), {step, output} (another step's output: an
-// edge), {data: {id, version}} (a registered data source). toPipeline() turns a draft into the JSON the registry
+// edge), {data: {id, version}} (a registered data source), {config: {id, version}} (a registered config). toPipeline() turns a draft into the JSON the registry
 // publishes. The rules here are hydrowf-core's (models/entries.py, registry/validate.py), so what the editor
 // allows the registry takes; the registry still has the last word.
 //
-// `tools` maps "id@version" to a tool as the registry serves it; `dataSources` is the registry's data and
-// datatype, one list (`kind` tells them apart): a port names a datatype, a data source its datatype (`type`).
+// `tools` maps "id@version" to a tool as the registry serves it; `dataSources` is the registry's data, datatypes,
+// configs and schemas, one list (`kind` tells them apart): a port names a datatype, a data source its datatype
+// (`type`); a config port lists the schema versions it takes (`schemas`), a config the one it follows (`type`).
 
 export const STEP_NAME = /^[a-z][a-z0-9-]*$/;            // StepName, also the Argo task name; at most 40
 // EntryId (models/entries.py): <namespace>/<name>, the namespace a GitHub-style handle, the name a DNS-label-like part
@@ -34,6 +35,7 @@ export const SEMVER = /^\d+\.\d+\.\d+$/;                 // SemVer; at most 32
 export const PORT_NAME = /^[a-z_][a-z0-9_]*$/;
 export const LINKABLE_OUTPUT = ["file", "directory"];
 export const DATA_PORT = ["file", "directory", "dataset"];
+export const BLOCK_PORT = [...DATA_PORT, "config"];     // the inputs a block (data or config) can feed
 export const key = (ref) => `${ref.id}@${ref.version}`;
 export const isLink = (src) => src != null && "step" in src;
 export const isRunInput = (src) => src != null && "input" in src;
@@ -138,6 +140,22 @@ export function dataSourceProblem(port, data, tool, dataSources) {
   if (storage.driver === "stac") return hostedProblem(data.id, data.location, port.type, storage.archive);
   if (port.type !== "dataset") return `${storage.driver} data ${data.id} is read in place: it feeds a dataset parameter, not a ${port.type} parameter`;
   return null;
+}
+
+/** Why `config` can't feed `port`, or null: a config port takes the configs of the schema versions it lists, the
+ *  pinned versions only (hydrowf-core argo.step_config). */
+export function configProblem(port, config) {
+  if (port.type !== "config") return `a ${port.type} parameter can't take a config`;
+  if (!config || config.kind !== "config") return "that config isn't in the registry";
+  const takes = (port.schemas ?? []).map(key);
+  if (!takes.includes(key(config.type))) return `config ${config.id} follows ${key(config.type)}, the parameter takes ${takes.join(" or ")}`;
+  return null;
+}
+
+/** The configs `port` can take: by id, then oldest version first. */
+export function configChoices(port, dataSources) {
+  return ofKind(dataSources, "config").filter((c) => !configProblem(port, c))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : byVersion(a, b)));
 }
 
 /** The data sources `port` of `tool` can take (their type is the port's datatype): copies of one datatype under
@@ -284,7 +302,7 @@ export function links(draft) {
 
 // ---- the pipeline JSON
 
-const PORT_FIELDS = ["type", "data", "symbols", "many", "pattern", "optional", "default", "description"];
+const PORT_FIELDS = ["type", "data", "schemas", "symbols", "many", "pattern", "optional", "default", "description"];
 
 function portSpec(name, port) {
   const spec = { name };
@@ -369,14 +387,17 @@ export function fromPipeline(pipeline) {
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const SCALAR = (v) => ["string", "number", "boolean"].includes(typeof v);
 
-/** Whether `src` is one of hydrowf-core's four Source shapes (extra keys are refused there, so here too). */
+/** Whether `src` is one of hydrowf-core's five Source shapes (extra keys are refused there, so here too). */
 export function isSource(src) {
   if (!isObject(src)) return false;
   const keys = Object.keys(src).sort().join(",");
   if (keys === "value") return SCALAR(src.value);
   if (keys === "input") return src.input === true || (typeof src.input === "string" && PORT_NAME.test(src.input));
   if (keys === "output,step") return typeof src.step === "string" && typeof src.output === "string";
-  if (keys === "data") return isObject(src.data) && typeof src.data.id === "string" && typeof src.data.version === "string";
+  if (keys === "data" || keys === "config") {
+    const ref = src[keys];
+    return isObject(ref) && typeof ref.id === "string" && typeof ref.version === "string";
+  }
   return false;
 }
 
@@ -431,6 +452,9 @@ export function problems(draft, tools, dataSources = []) {
       } else if ("data" in src) {
         const problem = dataSourceProblem(port, dataByKey.get(key(src.data)), tool, dataSources);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
+      } else if ("config" in src) {
+        const problem = configProblem(port, dataByKey.get(key(src.config)));
+        if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
       } else if (isLink(src)) {
         const problem = linkFit(draft, tools, { step: src.step, output: src.output }, { step: s.name, port: port.name }, dataSources);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
@@ -459,19 +483,22 @@ export function stepProblems(problems, name) {
 // placed (fed or not); an input reading data not placed (an imported pipeline) still draws its block. toPipeline
 // ignores both.
 
-const isData = (src) => src != null && "data" in src;
+const BLOCK_KINDS = ["data", "config"];
+const blockKind = (src) => (src == null ? null : BLOCK_KINDS.find((k) => k in src) ?? null);   // what a block feeds
+const blockKey = (src) => key(src[blockKind(src)]);
 export const blockId = (key) => `data:${key}`;               // a block's layout name: never a step name (no ":")
 
-/** The data blocks to draw, "id@version": those placed, then those step inputs read, each once. */
+/** The blocks to draw (data sources and configs), "id@version": those placed, then those step inputs read, each
+ *  once. Registry ids are unique across kinds, so a key names one entry. */
 export function dataBlocks(draft) {
-  const fed = draft.steps.flatMap((s) => Object.values(s.inputs).filter(isData).map((src) => key(src.data)));
+  const fed = draft.steps.flatMap((s) => Object.values(s.inputs).filter(blockKind).map(blockKey));
   return [...new Set([...(draft.data ?? []), ...fed])];
 }
 
-/** The inputs data blocks feed: [{from: "id@version", to: {step, port}}]. */
+/** The inputs blocks feed: [{from: "id@version", to: {step, port}}]. */
 export function dataLinks(draft) {
-  return draft.steps.flatMap((s) => Object.entries(s.inputs).filter(([, src]) => isData(src))
-    .map(([port, src]) => ({ from: key(src.data), to: { step: s.name, port } })));
+  return draft.steps.flatMap((s) => Object.entries(s.inputs).filter(([, src]) => blockKind(src))
+    .map(([port, src]) => ({ from: blockKey(src), to: { step: s.name, port } })));
 }
 
 /** The draft with a block for `data` placed at `at` (moved there if it is placed already). */
@@ -484,7 +511,7 @@ export function addData(draft, data, at = { x: 40, y: 40 }) {
 /** The draft without the block, and without what it fed: those inputs are unset again. */
 export function removeData(draft, k) {
   const steps = draft.steps.map((s) => ({
-    ...s, inputs: Object.fromEntries(Object.entries(s.inputs).filter(([, src]) => !(isData(src) && key(src.data) === k))),
+    ...s, inputs: Object.fromEntries(Object.entries(s.inputs).filter(([, src]) => !(blockKind(src) && blockKey(src) === k))),
   }));
   const { [blockId(k)]: _gone, ...layout } = draft.layout;
   return { ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== k) };
@@ -497,8 +524,9 @@ export function feedProblem(draft, tools, k, to, dataSources = []) {
   const port = tool?.inputs.find((p) => p.name === to.port);
   if (!port) return `${to.step} has no input ${to.port}`;
   if (isLink(step.inputs[to.port])) return `${to.step}.${to.port} is already linked`;
-  const data = dataSources.find((d) => d.kind === "data" && key(d) === k);
-  return dataSourceProblem(port, data, tool, dataSources);
+  const entry = dataSources.find((d) => BLOCK_KINDS.includes(d.kind) && key(d) === k);
+  if (entry?.kind === "config") return configProblem(port, entry);
+  return dataSourceProblem(port, entry, tool, dataSources);
 }
 
 /** The draft with block `k` feeding `to`, and placed: where it is, else left of that step. A block then leaves
@@ -507,9 +535,22 @@ export function feedData(draft, tools, k, to, dataSources = []) {
   const problem = feedProblem(draft, tools, k, to, dataSources);
   if (problem) throw new Error(problem);
   const [id, version] = k.split("@");
+  const kind = dataSources.find((d) => d.kind === "config" && key(d) === k) ? "config" : "data";
   const step = draft.layout[to.step] ?? { x: 300, y: 40 };
   const at = draft.layout[blockId(k)] ?? { x: Math.max(20, step.x - 260), y: step.y };   // on the canvas, not past its edge
-  return addData(setSource(draft, to.step, to.port, { data: { id, version } }), { id, version }, at);
+  return addData(setSource(draft, to.step, to.port, { [kind]: { id, version } }), { id, version }, at);
+}
+
+/** The draft with block `from` replaced by `to` (another version, or a copy): what it fed reads `to`, which sits
+ *  where `from` sat. For a config saved as a new version from its panel. */
+export function replaceBlock(draft, from, to) {
+  const [id, version] = to.split("@");
+  const steps = draft.steps.map((s) => ({
+    ...s, inputs: Object.fromEntries(Object.entries(s.inputs).map(([port, src]) =>
+      [port, blockKind(src) && blockKey(src) === from ? { [blockKind(src)]: { id, version } } : src])),
+  }));
+  const { [blockId(from)]: at, ...layout } = draft.layout;
+  return addData({ ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== from) }, { id, version }, at);
 }
 
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */

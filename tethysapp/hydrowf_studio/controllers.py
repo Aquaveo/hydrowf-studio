@@ -48,6 +48,11 @@ def entries(request):
                              "POST": lambda c: api.publish(c, request.body)}, ok=201)
 
 
+@controller(url="api/config-text", login_required=False)
+def config_text(request):
+    return respond(request, {"POST": lambda c: api.config_text(c, request.body)})
+
+
 @controller(url="api/entries/{entry_id}/{version}", login_required=False)
 def entry(request, entry_id, version):
     return respond(request, {"GET": lambda c: api.entry(c, entry_id, version)})

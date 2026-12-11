@@ -35,7 +35,7 @@ const MIN_FIT = 0.85;                                         // smaller, the po
 export function portsOf(step, tools) {
   const tool = tools[P.key(step.tool)];
   return {
-    inputs: (tool?.inputs ?? []).filter((p) => P.DATA_PORT.includes(p.type)).map((p) => p.name),
+    inputs: (tool?.inputs ?? []).filter((p) => P.BLOCK_PORT.includes(p.type)).map((p) => p.name),
     outputs: (tool?.outputs ?? []).filter((p) => P.LINKABLE_OUTPUT.includes(p.type)).map((p) => p.name),
   };
 }
@@ -249,15 +249,17 @@ export class Editor {
     el("path", { d, class: `edge data-edge${selected ? " selected" : ""}` }, this.linkLayer);
   }
 
-  /** A data source as a pill: its title over its id@version, one output on the right. */
+  /** A data source or config as a pill: its title over its id@version, one output on the right. */
   drawBlock(k) {
     const at = this.at(P.blockId(k));
-    const data = this.dataSources.find((d) => d.kind === "data" && P.key(d) === k);
+    const data = this.dataSources.find((d) => (d.kind === "data" || d.kind === "config") && P.key(d) === k);
+    const config = data?.kind === "config" || P.dataLinks(this.draft).some((l) => l.from === k &&
+      "config" in (this.draft.steps.find((s) => s.name === l.to.step)?.inputs[l.to.port] ?? {}));   // known by what it feeds
     const selected = this.selected?.kind === "data" && this.selected.id === k;
     const g = el("g", {
-      class: `node data-node${selected ? " selected" : ""}${data ? "" : " unknown"}`,
+      class: `node data-node${config ? " config-node" : ""}${selected ? " selected" : ""}${data ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-block": k, tabindex: 0, role: "button", "aria-pressed": String(selected),
-      "aria-label": `data ${data?.title || k}${data ? "" : ", not in the registry"}`,
+      "aria-label": `${config ? "config" : "data"} ${data?.title || k}${data ? "" : ", not in the registry"}`,
     }, this.stepLayer);
     el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: DATA_H / 2 }, g);
     el("title", {}, g).textContent = data?.title ? `${data.title}\n${k}` : k;

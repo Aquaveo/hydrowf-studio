@@ -13,6 +13,7 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
+import { fieldText, fieldValue, nextVersion, schemaFields, withField } from "./configs.js";
 
 const root = document.getElementById("root");
 const api = new Api(root.dataset.api);
@@ -29,7 +30,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   tools: {},                 // "id@version" -> tool (every version the user may see)
-  dataSources: [],             // data sources and datatypes (pipeline.js tells them apart by kind)
+  dataSources: [],             // data sources, datatypes, configs and schemas (pipeline.js tells them apart by kind)
   pipelines: [],             // the newest version of each pipeline the user may see: templates
   pipelineVersions: null,    // every version of them (a run's canvas); null until the registry answers
   drafts: load(),            // key -> draft
@@ -174,7 +175,9 @@ function panel() {
       onSource: (port, src) => {
         try {
           if (src && P.isLink(src)) update(P.link(P.setSource(d, step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
-          else if (src?.data) update(P.feedData(d, state.tools, P.key(src.data), { step: step.name, port }, state.dataSources));   // placed as a block
+          else if (src?.data || src?.config) {                                   // placed as a block
+            update(P.feedData(d, state.tools, P.key(src.data ?? src.config), { step: step.name, port }, state.dataSources));
+          }
           else update(P.setSource(d, step.name, port, src));
         } catch (err) { say(err.message, "error"); }
       },
@@ -188,8 +191,10 @@ function panel() {
   box.replaceChildren(settingsForm(d));
 }
 
-/** A data block: what it is, what it feeds, and how to feed or remove it. */
+/** A data block: what it is, what it feeds, and how to feed or remove it. A config block also edits the config. */
 function blockPanel(d, k) {
+  const config = state.dataSources.find((e) => e.kind === "config" && P.key(e) === k);
+  if (config) return configPanel(d, k, config);
   const data = state.dataSources.find((e) => e.kind === "data" && P.key(e) === k);
   const form = document.createElement("div");
   form.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
@@ -212,6 +217,178 @@ function blockPanel(d, k) {
   remove.addEventListener("click", () => { state.selected = null; editor.select(null); update(P.removeData(draft(), k)); });
   form.append(remove);
   return form;
+}
+
+// ---- a config block's panel
+
+// Unsaved edits to a config, per block key: {value, text (JSON/YAML being typed, or null), tab, problems:
+// {field: problem}}. Kept while the page is open, so a redraw of the panel (any draft change) keeps them.
+const configEdits = new Map();
+
+function configEdit(k, config) {
+  if (!configEdits.has(k)) configEdits.set(k, { value: config.value, text: null, tab: "form", problems: {} });
+  return configEdits.get(k);
+}
+
+/** A config block: what it follows and feeds, its value as a form (the schema's simple fields) or as JSON/YAML,
+ *  and saving the edits as a new version (or a copy under another id) that the block then is. */
+function configPanel(d, k, config) {
+  const schema = state.dataSources.find((e) => e.kind === "schema" && P.key(e) === P.key(config.type));
+  const work = configEdit(k, config);
+  const { fields, rest } = schemaFields(schema?.json_schema);
+  const edited = work.text !== null || JSON.stringify(work.value) !== JSON.stringify(config.value);
+  const panel = document.createElement("div");
+  panel.className = "config-panel";
+  panel.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
+    <h4>Settings</h4><div class="seg" role="group" aria-label="Edit as">
+      <button type="button" data-tab="form">Form</button><button type="button" data-tab="text">JSON / YAML</button></div>
+    <div class="config-edit"></div>
+    <h4>Save as a new version</h4>
+    <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false"></label>
+    <label class="field"><span class="field-title">version</span><input name="version" spellcheck="false"></label>
+    <p class="muted small">The registry checks the settings against the schema when saving. The block, and every input it
+    feeds, then reads the saved version.</p>
+    <div class="actions"><button type="button" class="primary save">Save</button><button type="button" class="discard">Discard changes</button></div>`;
+  panel.querySelector("h3").textContent = `Config · ${config.title || k}`;
+  panel.querySelector(".num").textContent = k;
+  panel.querySelector(".small").textContent = [config.description, `follows ${P.key(config.type)}`].filter(Boolean).join(" · ");
+  const fed = P.dataLinks(d).filter((l) => l.from === k);
+  panel.querySelector("ul").append(...(fed.length ? fed.map((l) => `${l.to.step}.${l.to.port}`) : ["nothing yet"]).map((text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+  const tab = schema && fields.length ? work.tab : "text";     // no form without the schema's simple fields
+  for (const button of panel.querySelectorAll("[data-tab]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.tab === tab));
+    button.disabled = button.dataset.tab === "form" && !(schema && fields.length);
+    button.addEventListener("click", async () => {
+      if (button.dataset.tab === "form" && work.text !== null && !(await readText(work))) return;   // the text first
+      work.tab = button.dataset.tab;
+      show();
+    });
+  }
+  const box = panel.querySelector(".config-edit");
+  if (tab === "form") box.append(...fields.map((field) => configField(work, field)), restNote(rest));
+  else box.append(textEditor(work, schema));
+  const id = panel.querySelector("[name=id]");
+  const version = panel.querySelector("[name=version]");
+  const pick = namespaced(id, config.id, "my-config");
+  if (!pick) id.value = config.id;
+  version.value = nextVersion(config.version);
+  const discard = panel.querySelector(".discard");
+  discard.disabled = !edited;
+  discard.addEventListener("click", () => { configEdits.delete(k); show(); });
+  const save = panel.querySelector(".save");
+  save.addEventListener("click", async () => {
+    save.disabled = true;                                    // one publish at a time: a second would be a 409
+    try { await saveConfig(k, config, composeId(pick?.value, id.value.trim()), version.value.trim()); }
+    finally { save.disabled = false; }
+  });
+  const remove = document.createElement("button");
+  remove.className = "danger";
+  remove.textContent = fed.length ? "Remove, and unset what it feeds" : "Remove";
+  remove.addEventListener("click", () => {
+    configEdits.delete(k);                                   // a block added back later starts from the stored config
+    state.selected = null; editor.select(null); update(P.removeData(draft(), k));
+  });
+  panel.append(remove);
+  return panel;
+}
+
+/** One schema field: its control, what it holds now, and the problem with what was typed. */
+function configField(work, field) {
+  const row = document.createElement("label");
+  row.className = "field";
+  row.innerHTML = "<span class='field-title'></span><small class='muted'></small>";
+  row.querySelector(".field-title").textContent = field.required ? `${field.name} (required)` : field.name;
+  row.querySelector("small").textContent = [field.title, field.description, field.many ? "one per line" : ""].filter(Boolean).join(" · ");
+  const current = work.value[field.name];
+  let control;
+  if (field.type === "boolean") {
+    control = Object.assign(document.createElement("input"), { type: "checkbox", checked: current === true });
+  } else if (field.type === "enum" && !field.many) {
+    control = document.createElement("select");
+    control.append(...(field.required ? [] : [new Option("(left out)", "")]), ...field.symbols.map((s) => new Option(s, s)));
+    control.value = current ?? "";
+  } else {
+    control = document.createElement(field.many ? "textarea" : "input");
+    if (field.many) control.rows = 3;
+    control.spellcheck = false;
+    if (field.type === "int" || field.type === "float") control.inputMode = "decimal";
+    control.value = fieldText(field, current);
+  }
+  control.name = field.name;
+  const problem = Object.assign(document.createElement("small"), { className: "field-problem" });
+  problem.textContent = work.problems[field.name] ?? "";
+  control.addEventListener("change", () => {
+    const parsed = fieldValue(field, control.type === "checkbox" ? control.checked : control.value);
+    work.value = withField(work.value, field.name, parsed);
+    if (parsed.problem) work.problems[field.name] = parsed.problem; else delete work.problems[field.name];
+    problem.textContent = parsed.problem ?? "";
+    control.closest(".config-panel").querySelector(".discard").disabled = false;
+  });
+  row.append(control, problem);
+  return row;
+}
+
+function restNote(rest) {
+  const note = Object.assign(document.createElement("p"), { className: "muted small" });
+  note.textContent = rest.length ? `Also set in JSON / YAML: ${rest.join(", ")}.` : "";
+  return note;
+}
+
+/** The whole value as JSON or YAML text: read (as hydrowf-core reads an upload) on Read, before Save, or when
+ *  going back to the form. */
+function textEditor(work, schema) {
+  const box = document.createElement("div");
+  box.innerHTML = `<textarea class="config-text num" rows="16" spellcheck="false" aria-label="settings as JSON or YAML"></textarea>
+    <p class="muted small"></p><button type="button">Read</button>`;
+  const text = box.querySelector("textarea");
+  text.value = work.text ?? JSON.stringify(work.value, null, 2);
+  text.addEventListener("input", () => { work.text = text.value; text.closest(".config-panel").querySelector(".discard").disabled = false; });
+  box.querySelector("p").textContent = schema ? "JSON or YAML; dates and yes/no stay text."
+    : "The schema isn't in the registry (or not yours to read): edit the settings as text.";
+  box.querySelector("button").addEventListener("click", async () => {
+    if (!(await readText(work))) return;
+    say("the text reads as settings: Save keeps them as a new version");
+    show();
+  });
+  return box;
+}
+
+/** The typed text as the edit's value; false (and why, said) when it isn't one. */
+async function readText(work) {
+  if (work.text === null) return true;
+  try {
+    work.value = (await api.configText(work.text)).value;
+    answered();
+    work.text = null;
+    work.problems = {};
+    return true;
+  } catch (err) { failed(err); return false; }
+}
+
+async function saveConfig(k, config, id, version) {
+  const work = configEdit(k, config);
+  if (!(await readText(work))) return;
+  const problem = Object.entries(work.problems)[0];
+  if (problem) return say(`not yet: ${problem[0]} is ${problem[1]}`, "error");
+  const idProblem = P.entryIdProblem(id, "config");
+  if (idProblem) return say(idProblem, "error");
+  const entry = { kind: "config", id, version, title: config.title, description: config.description ?? "",
+                  visibility: id === config.id ? config.visibility : "owner", type: config.type, value: work.value };
+  try {
+    const stored = await api.publish(entry);
+    answered();
+    const saved = P.key(stored);
+    configEdits.delete(k);
+    state.dataSources = [...state.dataSources, stored];     // the block draws it now; the catalogue catches up
+    update(P.replaceBlock(draft(), k, saved));               // the old block is gone: the editor drops its selection
+    editor.select({ kind: "data", id: saved });
+    say(`saved ${saved}: the block and what it feeds read it now`);
+    refreshCatalogue();
+  } catch (err) { failed(err); }
 }
 
 /** Put a namespace picker (the user's namespaces) before an id input, which then asks for the name alone: built
@@ -346,16 +523,19 @@ function palette() {
   const fitData = step ? dataFits(d, state.tools, step, state.dataSources) : new Map();
   const allTools = newest(Object.values(state.tools));
   const allData = newest(state.dataSources.filter((e) => e.kind === "data"));
+  const allConfigs = newest(state.dataSources.filter((e) => e.kind === "config"));
   // a namespace's tint is its place among all of them: steady while the catalogue is, and neighbours differ
   const tools = allTools
     .filter((t) => matches(t, query) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
   const data = allData
     .filter((e) => matches(e, query) && (!only || fitData.has(P.key(e))));
+  const configs = allConfigs
+    .filter((e) => matches(e, query) && (!only || fitData.has(P.key(e))));
   $("tools-count").textContent = tools.length;
   $("data-count").textContent = data.length;
-  $("lib-tools").setAttribute("aria-pressed", String(libraryKind === "tools"));
-  $("lib-data").setAttribute("aria-pressed", String(libraryKind === "data"));
-  const shown = libraryKind === "tools" ? tools : data;
+  $("configs-count").textContent = configs.length;
+  for (const kind of ["tools", "data", "configs"]) $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
+  const shown = { tools, data, configs }[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t) : (e) => dataEntry(d, e, step, fitData);
   const focused = document.activeElement?.closest?.("#tools [data-focus]")?.dataset.focus;   // kept across the redraw
   const searching = query.trim() !== "";
@@ -363,7 +543,7 @@ function palette() {
   if (focused) [...$("tools").querySelectorAll("[data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
     $("tools").textContent = only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
-      : query.trim() ? "Nothing matches the search." : libraryKind === "tools" ? "No tools yet." : "No data yet.";
+      : query.trim() ? "Nothing matches the search." : `No ${libraryKind} yet.`;
   }
 }
 
@@ -416,8 +596,8 @@ function toolEntry(d, tool) {
   return row;
 }
 
-/** A data source: picked with a step selected, it feeds the first open input of that step it fits; otherwise it is
- *  placed on the canvas as a block, to wire in by dragging. */
+/** A data source or config: picked with a step selected, it feeds the first open input of that step it fits;
+ *  otherwise it is placed on the canvas as a block, to wire in by dragging. */
 function dataEntry(d, data, step, fitData) {
   const item = document.createElement("button");
   item.className = "entry entry-main";
@@ -1131,11 +1311,11 @@ async function importDraft(file) {
 
 async function refreshCatalogue() {
   try {
-    const [tools, dataSources, datatypes, pipelines] = await Promise.all([api.tools(), api.dataSources(), api.datatypes(),
-                                                                       api.pipelines()]);
+    const [tools, dataSources, datatypes, configs, schemas, pipelines] = await Promise.all([
+      api.tools(), api.dataSources(), api.datatypes(), api.configs(), api.schemas(), api.pipelines()]);
     answered();
     state.tools = Object.fromEntries(tools.map((t) => [P.key(t), t]));
-    state.dataSources = [...dataSources, ...datatypes];
+    state.dataSources = [...dataSources, ...datatypes, ...configs, ...schemas];
     state.pipelineVersions = pipelines;                     // every version: a run's canvas draws the one it ran
     state.pipelines = newest(pipelines);
     show();
@@ -1179,7 +1359,7 @@ function wire() {
   });
   $("tool-filter").addEventListener("input", palette);
   $("fits").addEventListener("change", palette);
-  for (const kind of ["tools", "data"]) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
+  for (const kind of ["tools", "data", "configs"]) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
   $("upload").addEventListener("click", openUpload);

@@ -46,6 +46,10 @@ export class Api {
   tools() { return this.call("GET", "entries/?kind=tool"); }
   dataSources() { return this.call("GET", "entries/?kind=data"); }
   datatypes() { return this.call("GET", "entries/?kind=datatype"); }
+  configs() { return this.call("GET", "entries/?kind=config"); }
+  schemas() { return this.call("GET", "entries/?kind=schema"); }
+  /** A config's value from JSON or YAML text, read as hydrowf-core reads an upload: {value}, or a 422 saying why not. */
+  configText(text) { return this.call("POST", "config-text/", { text }); }
   pipelines() { return this.call("GET", "entries/?kind=pipeline"); }
   publish(pipeline) { return this.call("POST", "entries/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }

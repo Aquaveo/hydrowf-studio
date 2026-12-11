@@ -317,7 +317,7 @@ test("a new run input never takes a published input's name or spec", () => {
                                                     pattern: "^(?:gage-[0-9]+)$" }]);
 });
 
-test("only hydrowf-core's four source shapes survive a stored or imported draft", () => {
+test("only hydrowf-core's five source shapes survive a stored or imported draft", () => {
   const raw = { steps: [{ name: "a", tool: { id: "t", version: "1.0.0" }, inputs: {
     ok1: { value: 3 }, ok2: { input: true }, ok3: { input: "gage" }, ok4: { step: "b", output: "o" },
     ok5: { data: { id: "d", version: "1.0.0" } },
@@ -451,4 +451,59 @@ test("a many input asked when running stays a list in the published pipeline", (
   d = P.setSource(d, "chain", "models", { input: true });
   assert.deepEqual(P.toPipeline(d, tools).inputs, [{ name: "models", type: "enum", symbols: ["sloth", "nom", "cfe"], many: true,
                                                      default: ["sloth", "nom", "cfe"] }]);
+});
+
+// Configs: a tool reading one (realization, pinned to two schema versions), and configs following each.
+const RUNNER = { id: "hydrowf/ngiab-run", version: "2.3.0", title: "Run",
+  inputs: [{ name: "realization", type: "config", schemas: [{ id: "hydrowf/ngen-realization", version: "1.0.0" },
+                                                             { id: "hydrowf/ngen-realization", version: "2.0.0" }] },
+           { name: "hydrofabric", type: "file", data: "hydrofabric-gpkg", path: "hf.gpkg" }],
+  outputs: [{ name: "ngen_run", type: "directory", data: "ngen-run", path: "run" }] };
+const RUN_TOOLS = { [P.key(RUNNER)]: RUNNER };
+const config = (id, version, schemaVersion) => ({ kind: "config", id, version, title: id,
+  type: { id: "hydrowf/ngen-realization", version: schemaVersion }, value: {} });
+const CONFIGS = [...DATA, config("alice/lstm", "0.1.0", "1.0.0"), config("alice/lstm", "0.2.0", "2.0.0"),
+                 config("alice/future", "1.0.0", "3.0.0")];                          // a schema version it doesn't take
+const realization = { step: "ngiab-run", port: "realization" };
+
+test("a config feeds a config input whose schemas list the version it follows, and nothing else", () => {
+  const d = P.addStep(P.emptyDraft(), RUNNER).draft;
+  assert.equal(P.feedProblem(d, RUN_TOOLS, "alice/lstm@0.2.0", realization, CONFIGS), null);
+  assert.match(P.feedProblem(d, RUN_TOOLS, "alice/future@1.0.0", realization, CONFIGS), /follows hydrowf\/ngen-realization@3.0.0/);
+  assert.match(P.feedProblem(d, RUN_TOOLS, "alice/lstm@0.1.0", { ...realization, port: "hydrofabric" }, CONFIGS),
+               /a file parameter can't take a config/);
+  assert.match(P.feedProblem(d, RUN_TOOLS, "hydrowf/hf-conus@2.2.0", realization, CONFIGS), /a config parameter can't take a data source/);
+  assert.deepEqual(P.configChoices(RUNNER.inputs[0], CONFIGS).map(P.key), ["alice/lstm@0.1.0", "alice/lstm@0.2.0"]);
+});
+
+test("a config block feeds as {config}, is drawn as a block, and is published as the step's source", () => {
+  let d = P.addStep({ ...P.emptyDraft(), id: "alice/flow", title: "Flow" }, RUNNER).draft;
+  d = P.feedData(d, RUN_TOOLS, "alice/lstm@0.2.0", realization, CONFIGS);
+  assert.deepEqual(d.steps[0].inputs.realization, { config: { id: "alice/lstm", version: "0.2.0" } });
+  assert.deepEqual(P.dataBlocks(d), ["alice/lstm@0.2.0"]);
+  assert.deepEqual(P.dataLinks(d), [{ from: "alice/lstm@0.2.0", to: realization }]);
+  assert.deepEqual(P.toPipeline(d, RUN_TOOLS).steps[0].inputs.realization, { config: { id: "alice/lstm", version: "0.2.0" } });
+  assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify(d))).steps[0].inputs, d.steps[0].inputs);   // kept when stored
+  assert.ok(!P.problems(d, RUN_TOOLS, CONFIGS).some((p) => p.includes("realization")));
+  const stale = P.setSource(d, "ngiab-run", "realization", { config: { id: "alice/future", version: "1.0.0" } });
+  assert.ok(P.problems(stale, RUN_TOOLS, CONFIGS).some((p) => /realization: config alice\/future follows/.test(p)));
+  assert.deepEqual(P.removeData(d, "alice/lstm@0.2.0").steps[0].inputs, {});
+  const crossed = P.setSource(d, "ngiab-run", "realization", { data: { id: "alice/lstm", version: "0.2.0" } });   // a config as data
+  assert.ok(P.problems(crossed, RUN_TOOLS, CONFIGS).some((p) => /realization: a config parameter can't take a data source/.test(p)));
+});
+
+test("a config asked when running is published with the schemas it takes", () => {
+  const d = P.setSource(P.addStep(P.emptyDraft(), RUNNER).draft, "ngiab-run", "realization", { input: true });
+  assert.deepEqual(P.toPipeline(d, RUN_TOOLS).inputs, [{ name: "realization", type: "config", schemas: RUNNER.inputs[0].schemas }]);
+});
+
+test("replacing a block (a config saved as a new version) moves what it fed, and its place, to the new one", () => {
+  let d = P.addStep(P.emptyDraft(), RUNNER).draft;
+  d = P.feedData(d, RUN_TOOLS, "alice/lstm@0.1.0", realization, CONFIGS);
+  const at = d.layout["data:alice/lstm@0.1.0"];
+  const next = P.replaceBlock(d, "alice/lstm@0.1.0", "alice/lstm@0.1.1");
+  assert.deepEqual(next.steps[0].inputs.realization, { config: { id: "alice/lstm", version: "0.1.1" } });
+  assert.deepEqual(P.dataBlocks(next), ["alice/lstm@0.1.1"]);
+  assert.deepEqual(next.layout["data:alice/lstm@0.1.1"], at);
+  assert.equal(next.layout["data:alice/lstm@0.1.0"], undefined);
 });

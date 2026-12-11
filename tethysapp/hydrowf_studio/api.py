@@ -7,6 +7,7 @@ is the Tethys glue.
 
 What a failure becomes for the browser (always {"error": <text>}):
 - BadRequest (a body the browser shouldn't send): 400
+- ConfigTextError (config text that isn't a config's value): 422, as the registry refuses a config
 - Unauthorized: 401 ({"login": <url>} is added by the controller)
 - Refused: the service's own status (400, 403, 404, 409, 413, 422)
 - Unavailable: 503; OutcomeUnknown: 502 with "outcome": "unknown"; any other ServiceError: 502
@@ -16,6 +17,7 @@ from contextlib import contextmanager
 from typing import Any, Callable
 
 from hydrowf.ogc import OgcClient
+from hydrowf_core.config_text import ConfigTextError, load_config_text
 from hydrowf.registry import RegistryClient
 from hydrowf.service import OutcomeUnknown, Refused, ServiceError, Unauthorized, Unavailable, problem_text
 from pydantic import ValidationError
@@ -43,6 +45,8 @@ def answer(call: Callable[[], Any], ok: int = 200) -> tuple[int, Any]:
         return ok, call()
     except BadRequest as err:
         return 400, {"error": str(err)}
+    except ConfigTextError as err:
+        return 422, {"error": str(err)}
     except ValidationError as err:          # hydrowf-core refused the entry here, before the registry saw it
         return 422, {"error": "; ".join(problem_text(e) for e in err.errors())}     # as the registry's 422 reads
     except Unauthorized as err:
@@ -113,6 +117,15 @@ def respond(method: str, methods: dict[str, Callable[[Clients], Any]], authentic
 
 def entries(c: Clients, kind: str | None) -> list:
     return c.registry.entries(kind or None)
+
+
+def config_text(c: Clients, raw: bytes) -> dict:
+    """{"value": <config value>} from {"text": <JSON or YAML>}, read as hydrowf-core reads a config upload (YAML
+    also reads JSON). The registry still checks the value against its schema when the config is published."""
+    text = object_body(raw, "send config text").get("text")
+    if not isinstance(text, str):
+        raise BadRequest('send config text as {"text": "<JSON or YAML>"}')
+    return {"value": load_config_text(text)}
 
 
 def entry(c: Clients, entry_id: str, version: str) -> dict:
