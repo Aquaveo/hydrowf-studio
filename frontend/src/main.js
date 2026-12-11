@@ -14,6 +14,7 @@ import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { fieldText, fieldValue, nextVersion, schemaFields, withField } from "./configs.js";
+import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
 const root = document.getElementById("root");
 const api = new Api(root.dataset.api);
@@ -185,6 +186,9 @@ function panel() {
       onResult: (output, kept) => update(P.setResult(d, step.name, output, kept)),
       onRemove: () => { state.selected = null; update(P.removeStep(d, step.name)); },
     });
+    const presets = presetSection(d, step, state.tools[P.key(step.tool)]);
+    const first = box.querySelector("h4");                  // above the inputs: a preset fills them
+    if (presets && first) first.before(presets); else if (presets) box.append(presets);
     return;
   }
   if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) return box.replaceChildren(blockPanel(d, state.selected.id));
@@ -217,6 +221,78 @@ function blockPanel(d, k) {
   remove.addEventListener("click", () => { state.selected = null; editor.select(null); update(P.removeData(draft(), k)); });
   form.append(remove);
   return form;
+}
+
+// ---- a step's presets
+
+/** A step's Presets: apply one (its values become the step's constants), or save the step's constants as one.
+ *  None for a tool without value parameters. */
+function presetSection(d, step, tool) {
+  if (!presetSchema(tool)) return null;
+  const choices = presetChoices(tool, state.dataSources);
+  const values = presetValues(step, tool);
+  const box = document.createElement("section");
+  box.className = "presets";
+  box.innerHTML = `<h4>Presets</h4><div class="preset-apply"><select aria-label="preset"></select><button type="button">Apply</button></div>
+    <p class="muted small none"></p>
+    <details><summary>Save these values as a preset</summary>
+      <label class="field"><span class="field-title">preset id</span><input name="id" spellcheck="false"></label>
+      <p class="muted small saving"></p><button type="button" class="save">Save preset</button></details>`;
+  const pick = box.querySelector("select");
+  pick.append(...choices.map((c) => new Option(`${c.title || c.id} · ${c.id}@${c.version}`, P.key(c))));
+  box.querySelector(".preset-apply").hidden = !choices.length;
+  box.querySelector(".none").textContent = choices.length ? "" : "No presets for this tool yet.";
+  box.querySelector(".preset-apply button").addEventListener("click", () => {
+    const preset = choices.find((c) => P.key(c) === pick.value);
+    if (!preset) return;
+    update(applyPreset(draft(), step.name, tool, preset.value));
+    say(`${step.name}: ${presetNames(tool, preset.value).join(", ")} set from ${pick.value}`);
+  });
+  const id = box.querySelector("[name=id]");
+  const ns = namespaced(id, "", "my-settings");
+  const names = Object.keys(values);
+  box.querySelector(".saving").textContent = names.length
+    ? `Keeps ${names.join(", ")}: the values set on this step.` : "Set some values on this step first: a preset keeps them.";
+  const save = box.querySelector(".save");
+  save.disabled = !names.length;
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try { await savePreset(tool, composeId(ns?.value, id.value.trim()), values); } finally { save.disabled = false; }
+  });
+  return box;
+}
+
+const SCHEMA_TRIES = 5;        // versions of a preset schema id tried: someone else's may be ones we can't see
+
+/** Publish `values` as preset `id` (presetPlan: its next version, following a visible schema with the tool's
+ *  preset schema or a new one published first). */
+async function savePreset(tool, id, values) {
+  const problem = P.entryIdProblem(id, "preset") ?? presetValueProblem(values, tool);
+  if (problem) return say(`not saved: ${problem}`, "error");
+  const plan = presetPlan(tool, id, state.dataSources);
+  try {
+    let { schema } = plan;
+    for (let tries = 0; !schema; tries++) {
+      try {
+        schema = await api.publish({ kind: "schema", ...plan.newSchema, title: `Presets for ${tool.id}`,
+                                     description: `Values for ${tool.id}'s parameters, saved from the studio.`,
+                                     json_schema: presetSchema(tool) });
+      } catch (err) {         // that version exists, though we can't see it: the next major
+        if (!(err instanceof ApiError && err.status === 409) || tries + 1 >= SCHEMA_TRIES) throw err;
+        plan.newSchema.version = nextMajor([plan.newSchema.version]);
+      }
+    }
+    if (!plan.schema) state.dataSources = [...state.dataSources, schema];   // a retry after a failed preset follows it
+    const stored = await api.publish({ kind: "config", id, version: plan.version, title: id.split("/").pop(),
+                                       description: `A preset for ${tool.id}`, type: { id: schema.id, version: schema.version },
+                                       value: values });
+    answered();
+    state.dataSources = [...state.dataSources, stored];
+    say(`saved preset ${P.key(stored)}: any step of a tool with these parameters can apply it`);
+  } catch (err) {
+    failed(err, say, "if it went through, the list shows it after the refresh");
+  }
+  refreshCatalogue();
 }
 
 // ---- a config block's panel

@@ -391,7 +391,7 @@ const SCALAR = (v) => ["string", "number", "boolean"].includes(typeof v);
 export function isSource(src) {
   if (!isObject(src)) return false;
   const keys = Object.keys(src).sort().join(",");
-  if (keys === "value") return SCALAR(src.value);
+  if (keys === "value") return SCALAR(src.value) || (Array.isArray(src.value) && src.value.every(SCALAR));   // core's Value
   if (keys === "input") return src.input === true || (typeof src.input === "string" && PORT_NAME.test(src.input));
   if (keys === "output,step") return typeof src.step === "string" && typeof src.output === "string";
   if (keys === "data" || keys === "config") {

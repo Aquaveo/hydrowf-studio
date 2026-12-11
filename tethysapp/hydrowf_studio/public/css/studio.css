@@ -137,6 +137,11 @@ button.entry.entry-main { width: 100%; }
 .config-panel .actions { display: flex; gap: 8px; margin: 10px 0 14px; }
 .config-panel .field input[type="checkbox"] { align-self: flex-start; }
 .config-text { width: 100%; box-sizing: border-box; resize: vertical; }
+.preset-apply { display: flex; gap: 8px; }
+.preset-apply[hidden] { display: none; }
+.preset-apply select { flex: 1; min-width: 0; }
+.presets details { margin: 6px 0 4px; }
+.presets summary { cursor: pointer; color: var(--accent); }
 details.optional > summary { margin: 14px 0 4px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .filter { width: 100%; box-sizing: border-box; margin: 4px 0; }
 .muted { color: var(--muted); } .small { font-size: 12px; }

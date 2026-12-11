@@ -507,3 +507,9 @@ test("replacing a block (a config saved as a new version) moves what it fed, and
   assert.deepEqual(next.layout["data:alice/lstm@0.1.1"], at);
   assert.equal(next.layout["data:alice/lstm@0.1.0"], undefined);
 });
+
+test("a list constant (a many input's value) survives a stored draft, as hydrowf-core's Value takes it", () => {
+  const d = P.setSource(P.addStep(P.emptyDraft(), RUNNER).draft, "ngiab-run", "hydrofabric", null);
+  const listed = { ...d, steps: [{ ...d.steps[0], inputs: { modules: { value: ["cfe", "lstm"] }, bad: { value: [{ a: 1 }] } } }] };
+  assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify(listed))).steps[0].inputs, { modules: { value: ["cfe", "lstm"] } });
+});
