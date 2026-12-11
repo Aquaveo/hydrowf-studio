@@ -41,7 +41,7 @@ export const isLink = (src) => src != null && "step" in src;
 export const isRunInput = (src) => src != null && "input" in src;
 
 export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", description: "", steps: [], inputs: {},
-                                   layout: {}, results: [], data: [] });
+                                   layout: {}, results: [], data: [], labels: {} });
 
 const semverKey = (v) => String(v).split(".").map((n) => n.padStart(10, "0")).join(".");
 export const byVersion = (a, b) => (semverKey(a.version) < semverKey(b.version) ? -1 : semverKey(a.version) > semverKey(b.version) ? 1 : 0);
@@ -388,8 +388,11 @@ export function toPipeline(draft, tools) {
     const name = draft.results.filter((x) => x.split(".")[1] === output).length > 1 ? `${step}-${output}` : output;
     outputs[name] = { step, output };
   }
+  const read = new Set(dataLinks(draft).map((l) => l.from));            // core refuses a label nothing reads
+  const labels = Object.fromEntries(Object.entries(draft.labels ?? {}).filter(([k]) => read.has(k)));
   return { kind: "pipeline", id: draft.id, version: draft.version, title: draft.title,
-           description: draft.description, visibility: "owner", inputs: [...specs.values()], steps, outputs };
+           description: draft.description, visibility: "owner", inputs: [...specs.values()], steps, outputs,
+           ...(Object.keys(labels).length ? { labels } : {}) };          // none: a registry before labels takes it
 }
 
 /** A published pipeline opened as a draft: its inputs keep their names and specs, its outputs stay kept. */
@@ -401,7 +404,8 @@ export function fromPipeline(pipeline) {
   const inputs = Object.fromEntries((pipeline.inputs ?? []).map((p) => [p.name, { ...p }]));
   const results = Object.values(pipeline.outputs ?? {}).map((l) => `${l.step}.${l.output}`);
   return arrange({ id: pipeline.id, version: pipeline.version, title: pipeline.title ?? "",
-                   description: pipeline.description ?? "", steps, inputs, layout: {}, results, data: [] });
+                   description: pipeline.description ?? "", steps, inputs, layout: {}, results, data: [],
+                   labels: { ...(pipeline.labels ?? {}) } });
 }
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -439,8 +443,10 @@ export function normalizeDraft(raw) {
     layout[name] = isObject(at) && Number.isFinite(at.x) && Number.isFinite(at.y) ? { x: at.x, y: at.y } : { x: 40, y: 40 };
   }
   const results = Array.isArray(raw.results) ? raw.results.filter((r) => typeof r === "string" && r.includes(".")) : [];
+  const labels = isObject(raw.labels) ? Object.fromEntries(Object.entries(raw.labels).filter(([k, v]) =>
+    /^[^@]+@[^@]+$/.test(k) && typeof v === "string" && v.trim() === v && v && !labelProblem(v))) : {};
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
-           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data };
+           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels };
 }
 
 /** What the registry would refuse that the editor can see: hints before publishing. */
@@ -534,7 +540,8 @@ export function removeData(draft, k) {
     ...s, inputs: Object.fromEntries(Object.entries(s.inputs).filter(([, src]) => !(blockKind(src) && blockKey(src) === k))),
   }));
   const { [blockId(k)]: _gone, ...layout } = draft.layout;
-  return { ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== k) };
+  const { [k]: _label, ...labels } = draft.labels ?? {};
+  return { ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== k), labels };
 }
 
 /** Why the block `k` can't feed `to` ({step, port}), as the step's form would say; null when it can. */
@@ -561,6 +568,20 @@ export function feedData(draft, tools, k, to, dataSources = []) {
   return addData(setSource(draft, to.step, to.port, { [kind]: { id, version } }), { id, version }, at);
 }
 
+/** Why `text` can't label a block (core's Label, once trimmed), or null. */
+export const labelProblem = (text) => (text.length > 64 ? "a label is at most 64 characters"
+  : /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/.test(text) ? "a label is plain text on one line" : null);
+
+/** The draft with block `k` labelled `text` (trimmed), as this pipeline shows it in place of the entry's title;
+ *  an empty text clears it. Throws with the problem. */
+export function setLabel(draft, k, text) {
+  const label = text.trim();
+  const problem = labelProblem(label);
+  if (problem) throw new Error(problem);
+  const { [k]: _old, ...labels } = draft.labels ?? {};
+  return { ...draft, labels: label ? { ...labels, [k]: label } : labels };
+}
+
 /** The draft with block `from` replaced by `to` (another version, or a copy): what it fed reads `to`, which sits
  *  where `from` sat. For a config saved as a new version from its panel. */
 export function replaceBlock(draft, from, to) {
@@ -570,7 +591,9 @@ export function replaceBlock(draft, from, to) {
       [port, blockKind(src) && blockKey(src) === from ? { [blockKind(src)]: { id, version } } : src])),
   }));
   const { [blockId(from)]: at, ...layout } = draft.layout;
-  return addData({ ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== from) }, { id, version }, at);
+  const { [from]: label, ...labels } = draft.labels ?? {};                   // the label is the block's: it follows
+  return addData({ ...draft, steps, layout, data: (draft.data ?? []).filter((d) => d !== from),
+                   labels: label ? { ...labels, [to]: label } : labels }, { id, version }, at);
 }
 
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
