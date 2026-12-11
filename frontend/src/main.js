@@ -758,7 +758,8 @@ async function publish() {
 async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
-  if (d.published?.id === d.id && d.published.version === d.version && Object.keys(state.tools).length &&
+  if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
+  if (d.published?.id === d.id && d.published.version === d.version &&
       d.published.shape !== P.pipelineShape(d, state.tools)) {
     return say(`its steps, links or blocks changed since ${d.version} was published: publish a new version to run them ` +
                "(changed values alone run as they are)", "error");
@@ -808,7 +809,7 @@ async function openRun() {
                                    items: JSON.parse(control.dataset.items ?? "{}") });
       if (problem) { error.textContent = problem; control.focus(); return; }
       const value = control.type === "checkbox" ? control.checked : control.value.trim();
-      if (value === "") continue;
+      if (value === "" && control.dataset.prefill !== "") continue;         // "" set on the step is sent
       if (control.dataset.kind === "array") {
         const type = JSON.parse(control.dataset.items ?? "{}").type;
         inputs[control.dataset.input] = runWords(value).map((w) => (["integer", "number"].includes(type) ? Number(w)

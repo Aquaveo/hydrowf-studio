@@ -464,8 +464,8 @@ export function normalizeDraft(raw) {
   const results = Array.isArray(raw.results) ? raw.results.filter((r) => typeof r === "string" && r.includes(".")) : [];
   const labels = isObject(raw.labels) ? Object.fromEntries(Object.entries(raw.labels).filter(([k, v]) =>
     /^[^@]+@[^@]+$/.test(k) && typeof v === "string" && v.trim() === v && v && !labelProblem(v))) : {};
-  const published = isObject(raw.published) && typeof raw.published.version === "string" &&
-    typeof raw.published.shape === "string" ? { version: raw.published.version, shape: raw.published.shape } : undefined;
+  const published = isObject(raw.published) && ["id", "version", "shape"].every((f) => typeof raw.published[f] === "string")
+    ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape } : undefined;
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
            steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}) };
 }
