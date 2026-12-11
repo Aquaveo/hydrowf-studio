@@ -98,6 +98,23 @@ test("a link that would close a cycle is refused", () => {
                              { step: "ngiab-run", port: "ngen_run" }), /cycle/);
 });
 
+test("renaming a step carries its links, place and kept results; a bad or taken name is refused", () => {
+  let d = P.setResult(chain(), "ngiab-run", "ngen_run", true);
+  const at = d.layout["ngiab-run"];
+  d = P.renameStep(d, "ngiab-run", "lstm");
+  assert.deepEqual(d.steps.map((s) => s.name), ["ngiab-preprocess", "lstm", "ngiab-to-cng"]);
+  assert.deepEqual(P.links(d).map((l) => `${l.from.step}.${l.from.output}->${l.to.step}.${l.to.port}`),
+                   ["ngiab-preprocess.ngen_run->lstm.ngen_run", "lstm.ngen_run->ngiab-to-cng.ngen_run"]);
+  assert.deepEqual([d.layout.lstm, d.layout["ngiab-run"]], [at, undefined]);
+  assert.deepEqual(d.results, ["ngiab-to-cng.cng", "lstm.ngen_run"]);
+  assert.equal(P.renameStep(d, "lstm", "lstm"), d);                                   // unchanged: the same draft
+  assert.throws(() => P.renameStep(d, "lstm", "ngiab-to-cng"), /already a step named ngiab-to-cng/);
+  for (const bad of ["LSTM", "1st", "my_step", "", "a".repeat(41)]) assert.throws(() => P.renameStep(d, "lstm", bad), /a step name is/);
+  assert.deepEqual(P.problems(d, TOOLS).filter((p) => p.includes("step name")), []);
+  const twice = { ...d, steps: [...d.steps, { ...d.steps[1] }] };                      // an imported draft repeating a name
+  assert.deepEqual(P.renameStep(twice, "lstm", "lstm-a").steps.map((s) => s.name), ["ngiab-preprocess", "lstm-a", "ngiab-to-cng", "lstm"]);
+});
+
 test("removing a step removes its links and results", () => {
   const d = P.removeStep(chain(), "ngiab-run");
   assert.deepEqual(P.links(d), []);

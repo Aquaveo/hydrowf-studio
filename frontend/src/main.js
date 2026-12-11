@@ -185,6 +185,13 @@ function panel() {
       onFormat: (output, data) => update(P.setFormat(d, step.name, output, data)),
       onResult: (output, kept) => update(P.setResult(d, step.name, output, kept)),
       onRemove: () => { state.selected = null; update(P.removeStep(d, step.name)); },
+      onRename: (to) => {
+        try {
+          update(P.renameStep(d, step.name, to));                // the old name is gone: the editor drops its selection
+          editor.select({ kind: "step", id: to });
+        } catch (err) { say(err.message, "error"); panel(); }   // the field shows the name it still has
+        $("panel").querySelector(".step-name")?.focus();       // not the page: Backspace there removes the step
+      },
     });
     const presets = presetSection(d, step, state.tools[P.key(step.tool)]);
     const first = box.querySelector("h4");                  // above the inputs: a preset fills them
