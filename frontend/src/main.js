@@ -759,9 +759,9 @@ async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
   if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
-  if (d.published?.id === d.id && d.published.version === d.version &&
-      d.published.shape !== P.pipelineShape(d, state.tools)) {
-    return say(`its steps, links or blocks changed since ${d.version} was published: publish a new version to run them ` +
+  const shape = P.pipelineShape(d, state.tools);
+  if (d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
+    return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
                "(changed values alone run as they are)", "error");
   }
   const id = `${P.ogcId(d.id)}@${d.version}`;
