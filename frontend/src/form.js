@@ -1,15 +1,16 @@
 // A step's panel: where each tool input gets its value, and what happens to each output.
 // fieldsFor/outputsFor/parseValue are pure (tested); renderStep draws them.
-import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
+import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, configChoices, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
 
 const SCALARS = ["string", "int", "float", "boolean", "enum"];
 
-/** The mode of a source: linked (an edge), run (asked when the pipeline runs), data, value, or unset. */
+/** The mode of a source: linked (an edge), run (asked when the pipeline runs), data, config, value, or unset. */
 export function modeOf(src) {
   if (src == null) return "unset";
   if (isLink(src)) return "linked";
   if (isRunInput(src)) return "run";
   if ("data" in src) return "data";
+  if ("config" in src) return "config";
   return "value";
 }
 
@@ -21,13 +22,15 @@ export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) 
   return tool.inputs.map((port) => {
     const src = step.inputs[port.name];
     const data = DATA_PORT.includes(port.type) ? dataChoices(port, tool, dataSources) : [];
+    const configs = port.type === "config" ? configChoices(port, dataSources) : [];
     const links = DATA_PORT.includes(port.type) ? linkChoices(port) : [];
     const mode = modeOf(src);
     // one order in every row, so a choice is in the same place each time; a port shows only what it can take
     const modes = ["unset", ...(SCALARS.includes(port.type) ? ["value"] : []), ...(data.length || mode === "data" ? ["data"] : []),
+                   ...(configs.length || mode === "config" ? ["config"] : []),
                    ...(links.length || mode === "linked" ? ["linked"] : []), "run"];
     return {
-      name: port.name, port, mode, src, modes, dataChoices: data, linkChoices: links,
+      name: port.name, port, mode, src, modes, dataChoices: data, configChoices: configs, linkChoices: links,
       required: !port.optional && port.default == null,
       linkedFrom: isLink(src) ? `${src.step}.${src.output}` : null,
       problem: mode === "value" ? valueProblem(port, src.value) : null,
@@ -134,7 +137,7 @@ function el(tag, props = {}, ...children) {
 const FILTER_FROM = 9;                     // inputs a tool needs before its form gets a filter box
 const filters = new Map();                 // step name -> filter text: the form is redrawn after every edit
 
-const MODE_LABEL = { unset: "default", value: "value", run: "ask when running", data: "data", linked: "linked" };
+const MODE_LABEL = { unset: "default", value: "value", run: "ask when running", data: "data", config: "config", linked: "linked" };
 
 function valueControl(field, readOnly, onSource) {
   const { port, src } = field;
@@ -254,10 +257,11 @@ function inputRow(field, readOnly, onSource) {
     const picked = e.target.value;
     if (picked === "unset") onSource(port.name, null);
     else if (picked === "run") onSource(port.name, { input: true });
-    else if (picked === "data") {
-      const first = field.dataChoices[0].id;                    // the first id's newest version: a start, the
-      const d = field.dataChoices.filter((c) => c.id === first).at(-1);   // list below picks any copy
-      onSource(port.name, { data: { id: d.id, version: d.version } });
+    else if (picked === "data" || picked === "config") {
+      const choices = field[`${picked}Choices`];
+      const first = choices[0].id;                              // the first id's newest version: a start, the
+      const d = choices.filter((c) => c.id === first).at(-1);   // list below picks any copy
+      onSource(port.name, { [picked]: { id: d.id, version: d.version } });
     } else if (picked === "linked") {
       const [stepName, output] = field.linkChoices[0].split(".");
       onSource(port.name, { step: stepName, output });
@@ -269,12 +273,14 @@ function inputRow(field, readOnly, onSource) {
   });
   row.append(mode);
   if (field.mode === "value") row.append(...valueControl(field, readOnly, (parsed) => onSource(port.name, { value: parsed.value })));
-  if (field.mode === "data") {
-    const current = field.src.data ? `${field.src.data.id}@${field.src.data.version}` : "";
-    row.append(choiceControl(`${port.name} data source`, field.dataChoices.map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
-                             current, readOnly, (picked) => {
+  if (field.mode === "data" || field.mode === "config") {
+    const kind = field.mode;
+    const ref = field.src[kind];
+    row.append(choiceControl(`${port.name} ${kind === "data" ? "data source" : "config"}`,
+                             field[`${kind}Choices`].map((d) => [`${d.id}@${d.version}`, `${d.title || d.id} ${d.version}`]),
+                             ref ? `${ref.id}@${ref.version}` : "", readOnly, (picked) => {
       const [id, version] = picked.split("@");
-      onSource(port.name, { data: { id, version } });
+      onSource(port.name, { [kind]: { id, version } });
     }));
   }
   if (field.mode === "linked") {

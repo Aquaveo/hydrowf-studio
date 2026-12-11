@@ -82,3 +82,16 @@ test("the steps using a tool, whatever its version", () => {
   assert.deepEqual(L.stepsUsing(d, "hydrowf/ngiab-run"), ["ngiab-run", "ngiab-run-2"]);
   assert.deepEqual(L.stepsUsing(d, "alice/zz-run-reader"), []);
 });
+
+test("with a step selected, a config fits its open config input when the input lists the config's schema version", () => {
+  const schemas = [{ id: "hydrowf/ngen-realization", version: "2.0.0" }];
+  const runner = { id: "hydrowf/runner", version: "1.0.0", inputs: [{ name: "realization", type: "config", schemas }], outputs: [] };
+  const tools = { [P.key(runner)]: runner };
+  const configs = [{ kind: "config", id: "alice/lstm", version: "0.2.0", type: schemas[0] },
+                   { kind: "config", id: "alice/old", version: "0.1.0", type: { id: "hydrowf/ngen-realization", version: "1.0.0" } }];
+  const d = P.addStep(P.emptyDraft(), runner).draft;
+  assert.deepEqual([...L.dataFits(d, tools, "runner", configs).keys()], ["alice/lstm@0.2.0"]);
+  const fed = P.feedData(d, tools, "alice/lstm@0.2.0", { step: "runner", port: "realization" }, configs);
+  assert.equal(L.dataFits(fed, tools, "runner", configs).size, 0);                  // fed: no longer open
+  assert.ok(L.matches(configs[0], "ngen-realization"));                               // found by the schema it follows
+});

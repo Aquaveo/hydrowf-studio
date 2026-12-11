@@ -139,6 +139,12 @@ components:
     rounded: "{rounded.pill}"
     width: "200px"
     height: "44px"
+  config-pill:
+    backgroundColor: "{colors.sheet}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    width: "200px"
+    height: "44px"
   run-log:
     backgroundColor: "{colors.slate}"
     textColor: "{colors.slate-ink}"
@@ -205,7 +211,7 @@ Tints are assigned by a namespace's place among all namespaces (index mod 3), st
 - **Skipped** (skip): skipped and pending text in the Runs list.
 
 ### Named Rules
-**The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button.
+**The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button. A config is settings, not water: its pill has the data pill's shape in survey ink (Sheet fill, Rule stroke, Ink title), and the dashed link it feeds an input along stays blue like every link.
 
 **The Name Leads Rule.** A basin tint is a cue, never the only signal. The namespace name is always printed on the tint (library summary, step strip via its id).
 
@@ -264,8 +270,8 @@ Slate title block, 52px, 14px gaps. Left to right: the brand, the pipeline menu 
 - **Danger:** Problem-red text and border on Sheet.
 - **Small:** 1px 8px, 12px text, for Refresh, Arrange and in-heading toggles.
 
-### Segment (Tools | Data)
-Two equal halves in a 1px Control Line frame, 6px radius. Off: Sheet with Muted 600 text; on: Slate fill, white text. Each carries a mono count at 80% opacity.
+### Segment (Tools | Data | Configs)
+Equal parts in a 1px Control Line frame, 6px radius (the library's three tabs; a config panel's Form | JSON / YAML). Off: Sheet with Muted 600 text; on: Slate fill, white text. Each carries a mono count at 80% opacity.
 
 ### Library Basins
 A namespace is a bordered basin: 1.5px Rule border, 4px radius, Sheet body. Its summary row (13px 600, 7px 10px) is filled with the namespace's basin tint and holds a drawn chevron, the name, and a mono count at the right. Entries below are separated by a dashed rule: the title in 500, the id@version beneath in 12px Muted mono, truncated. A tool already on the canvas shows "on canvas ×N" in 11px blue 600 at the right; it selects those steps. A "Only what fits" checkbox narrows the list to entries that fit the selected step.

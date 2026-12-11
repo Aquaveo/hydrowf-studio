@@ -1,4 +1,5 @@
 """The studio's JSON API without Tethys: what each failure becomes for the browser, and the bodies it takes."""
+import json
 from contextlib import contextmanager
 
 import pytest
@@ -67,6 +68,25 @@ def test_an_output_to_publish_is_an_object(raw):
 def test_an_entry_to_publish_is_an_object(raw):
     with pytest.raises(api.BadRequest):
         api.entry_body(raw)
+
+
+@pytest.mark.parametrize("raw", [b"", b"[]", b"{", b'{"text": 3}', b'{"value": {}}'])
+def test_config_text_is_sent_as_text(raw):
+    with pytest.raises(api.BadRequest):
+        api.config_text(api.Clients(None, None), raw)
+
+
+def test_config_text_in_yaml_or_json_is_read_as_a_config_upload():
+    yaml_text = b'{"text": "start: 2018-01-01\\nmodules: [cfe, lstm]\\nfast: yes"}'
+    assert api.config_text(api.Clients(None, None), yaml_text) == {
+        "value": {"start": "2018-01-01", "modules": ["cfe", "lstm"], "fast": "yes"}}   # dates and yes stay text
+    assert api.config_text(api.Clients(None, None), b'{"text": "{\\"a\\": 1}"}') == {"value": {"a": 1}}
+
+
+@pytest.mark.parametrize("text", ["- a list", "a: &x 1\nb: *x", "a: [1"])
+def test_config_text_that_isnt_a_config_is_a_422_saying_why(text):
+    status, body = api.answer(lambda: api.config_text(api.Clients(None, None), json.dumps({"text": text}).encode()))
+    assert status == 422 and body["error"]
 
 
 class Recorder:

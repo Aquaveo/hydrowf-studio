@@ -127,3 +127,18 @@ test("a run dialog list field checks each word against the item schema", () => {
   assert.match(runProblem({ ...field, value: "1 x", items: { type: "integer" } }), /item x/);
   assert.match(runProblem({ ...field, value: "gage-1 cat-2", items: { type: "string" }, pattern: "^(?:gage-[0-9]+)$" }), /item cat-2/);   // main.js: items' pattern
 });
+
+test("a config input offers the configs whose schema version it lists, and shows the one it reads", () => {
+  const schemas = [{ id: "hydrowf/ngen-realization", version: "2.0.0" }];
+  const tool = { id: "runner", version: "1.0.0", inputs: [{ name: "realization", type: "config", schemas }], outputs: [] };
+  const follows = (version) => ({ id: "hydrowf/ngen-realization", version });
+  const configs = [{ kind: "config", id: "alice/lstm", version: "0.2.0", type: follows("2.0.0") },
+                   { kind: "config", id: "alice/old", version: "0.1.0", type: follows("1.0.0") }];
+  const [unset] = fieldsFor({ name: "run", inputs: {} }, tool, configs);
+  assert.deepEqual(unset.modes, ["unset", "config", "run"]);
+  assert.deepEqual(unset.configChoices.map((c) => c.id), ["alice/lstm"]);
+  const [set] = fieldsFor({ name: "run", inputs: { realization: { config: { id: "alice/lstm", version: "0.2.0" } } } }, tool, configs);
+  assert.equal(set.mode, "config");
+  assert.equal(modeOf({ config: { id: "alice/lstm", version: "0.2.0" } }), "config");
+  assert.deepEqual(fieldsFor({ name: "run", inputs: {} }, tool, [])[0].modes, ["unset", "run"]);   // none fits: asked at run
+});
