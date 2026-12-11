@@ -47,7 +47,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
   border: 0; border-radius: 4px; padding: 7px 10px; text-align: left; background: none; }
 .pipeline-menu button:hover, .pipeline-menu .button:hover { background: var(--field); }
 .pipeline-menu button[aria-current] { background: #d7e6e1; font-weight: 600; }
-.menu-drafts button { flex-direction: column; gap: 0; }
+.menu-drafts button { flex-direction: column; gap: 0; min-width: 0; }
+.menu-draft { display: flex; align-items: stretch; }
+.menu-draft > button:first-child { flex: 1; }
+.pipeline-menu .menu-draft-delete { flex: none; width: auto; justify-content: center; padding: 7px 9px; color: var(--muted); }
+.pipeline-menu .menu-draft-delete:hover { color: var(--danger); }
 .menu-drafts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pipeline-menu small { color: var(--muted); }
 .pipeline-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }

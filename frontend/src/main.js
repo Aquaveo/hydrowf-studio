@@ -571,17 +571,34 @@ function open(key) {
   editor.fitView();
 }
 
-/** The drafts in the pipeline menu: picking one opens it. */
+/** The drafts in the pipeline menu: picking one opens it; its ✕ deletes it, open or not. */
 function draftList() {
   $("drafts").replaceChildren(...Object.entries(state.drafts).map(([key, d]) => {
+    const name = d.title || d.id || "untitled";
     const item = document.createElement("button");
     item.innerHTML = "<span></span><small class='num'></small>";
-    item.querySelector("span").textContent = d.title || d.id || "untitled";
+    item.querySelector("span").textContent = name;
     item.querySelector("small").textContent = d.id ? `${d.id}@${d.version}` : "";
     if (key === state.current) item.setAttribute("aria-current", "true");
     item.addEventListener("click", () => { $("pipeline-menu").hidePopover(); open(key); });
-    return item;
+    const remove = document.createElement("button");
+    Object.assign(remove, { className: "menu-draft-delete", textContent: "✕", title: `Delete ${name} from this browser` });
+    remove.setAttribute("aria-label", `Delete draft ${name}`);
+    remove.addEventListener("click", () => deleteDraft(key));
+    const row = document.createElement("div");
+    row.className = "menu-draft";
+    row.append(item, remove);
+    return row;
   }));
+}
+
+function deleteDraft(key) {
+  const d = state.drafts[key];
+  if (!d || !confirm(`Delete the draft ${d.title || d.id || "untitled"} from this browser?`)) return;
+  delete state.drafts[key];
+  if (key !== state.current) { store(); draftList(); document.querySelector("#drafts .menu-draft-delete")?.focus(); return; }
+  const keys = Object.keys(state.drafts);
+  if (keys.length) open(keys[0]); else newDraft();
 }
 
 /** The published pipelines to start from, filtered by name or id. */
@@ -724,9 +741,15 @@ async function publish() {
   const d = draft();
   const problems = P.problems(d, state.tools, state.dataSources);
   if (problems.length) return say(`not yet: ${problems[0]}`, "error");
+  const key = state.current;
+  const shape = P.pipelineShape(d, state.tools);
   try {
     const stored = await api.publish(P.toPipeline(d, state.tools));
     answered();
+    if (state.drafts[key]) {                                  // not deleted meanwhile; Run compares
+      state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
+      store();
+    }
     say(`published ${stored.id}@${stored.version}: it can run within a minute (bump the version to publish changes)`);
     refreshCatalogue();
   } catch (err) { failed(err); }
@@ -735,6 +758,12 @@ async function publish() {
 async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
+  if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
+  const shape = P.pipelineShape(d, state.tools);
+  if (d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
+    return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
+               "(changed values alone run as they are)", "error");
+  }
   const id = `${P.ogcId(d.id)}@${d.version}`;
   let description;
   try { description = await api.process(id); } catch (err) {
@@ -745,7 +774,14 @@ async function openRun() {
   const fields = $("run-fields");
   const error = $("run-error");
   error.textContent = "";
-  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input)));
+  const values = P.runValues(d, state.tools);                // the draft's values, not the ones published
+  const fixed = Object.keys(values).filter((name) => !(name in (description.inputs ?? {})));
+  if (fixed.length) {                                        // published with them fixed: a run can't change them
+    return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
+  }
+  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
+  const unfit = [...fields.querySelectorAll("[data-prefill]")].filter((c) => c.value !== c.dataset.prefill);
+  error.textContent = unfit.length ? `the draft's ${unfit.map((c) => c.dataset.input).join(", ")} doesn't fit: set it here` : "";
   const keepList = $("run-keep-list");
   keepList.replaceChildren(...keepChoices(d, state.tools).map((choice) => {
     const box = document.createElement("input");
@@ -773,10 +809,11 @@ async function openRun() {
                                    items: JSON.parse(control.dataset.items ?? "{}") });
       if (problem) { error.textContent = problem; control.focus(); return; }
       const value = control.type === "checkbox" ? control.checked : control.value.trim();
-      if (value === "") continue;
+      if (value === "" && control.dataset.prefill !== "") continue;         // "" set on the step is sent
       if (control.dataset.kind === "array") {
-        const numeric = ["integer", "number"].includes(JSON.parse(control.dataset.items ?? "{}").type);
-        inputs[control.dataset.input] = runWords(value).map((w) => (numeric ? Number(w) : w));
+        const type = JSON.parse(control.dataset.items ?? "{}").type;
+        inputs[control.dataset.input] = runWords(value).map((w) => (["integer", "number"].includes(type) ? Number(w)
+          : type === "boolean" ? w === "true" : w));
         continue;
       }
       inputs[control.dataset.input] = control.type === "number" ? Number(value) : value;
@@ -800,7 +837,7 @@ async function openRun() {
   $("run-dialog").showModal();
 }
 
-function runField(name, input) {
+function runField(name, input, value) {
   const schema = input.schema ?? {};
   const required = (input.minOccurs ?? 1) >= 1 && schema.default == null;
   const label = document.createElement("label");
@@ -845,6 +882,10 @@ function runField(name, input) {
     Object.assign(note, { className: "muted small", id: `run-note-${name}`, textContent: input.description });
     control.setAttribute("aria-describedby", note.id);
     label.append(note);
+  }
+  if (value !== undefined) {
+    if (control.type === "checkbox") control.checked = value === true;
+    else control.value = control.dataset.prefill = Array.isArray(value) ? value.join(" ") : String(value);
   }
   return label;
 }
@@ -1480,12 +1521,7 @@ function wire() {
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
-  menu("delete-draft", () => {
-    if (!confirm("Delete this draft from this browser?")) return;
-    delete state.drafts[state.current];
-    const keys = Object.keys(state.drafts);
-    if (keys.length) open(keys[0]); else newDraft();
-  });
+  menu("delete-draft", () => deleteDraft(state.current));
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();
