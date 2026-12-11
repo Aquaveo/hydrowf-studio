@@ -156,6 +156,11 @@ test("a changed value is a run's answer, not a new pipeline version; a changed s
   assert.notEqual(P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", null), TOOLS), shape);   // unset: not asked
   assert.notEqual(P.pipelineShape(P.removeStep(d, "ngiab-run"), TOOLS), shape);
   assert.equal(P.pipelineShape({ ...d, title: "renamed", labels: {} }, TOOLS), shape);
+  assert.equal(P.pipelineShape(P.normalizeDraft(JSON.parse(JSON.stringify(d))), TOOLS), shape);   // stored, read back
+  const reset = P.setSource(P.setSource(d, "ngiab-to-cng", "configuration_name", null), "ngiab-to-cng", "configuration_name", { value: "x" });
+  assert.equal(P.pipelineShape(reset, TOOLS), shape);                                   // set again: not a new order
+  const imported = P.setSource(d, "ngiab-to-cng", "ngen_run", { value: "s3://b/run" });  // a file: never a value
+  assert.equal("ngen_run" in P.runValues(imported, TOOLS), false);
   const published = { version: "0.1.0", shape };
   assert.deepEqual(P.normalizeDraft({ ...d, published }).published, published);
   assert.equal("published" in P.normalizeDraft({ ...d, published: { version: 1 } }), false);

@@ -347,7 +347,7 @@ function runInputs(draft, tools) {
       if (isRunInput(src) && port) {
         const named = typeof src.input === "string" ? src.input : null;
         asked.push({ step: s.name, port, named, published: named !== null });
-      } else if (src && "value" in src && port) {
+      } else if (src && "value" in src && port && VALUE_TYPES[port.type]) {   // as core: no constant files
         asked.push({ step: s.name, port, named: null, published: false, value: src.value });
       }
     }
@@ -409,7 +409,9 @@ export function runValues(draft, tools) {
  *  run sends), titles or labels. Equal shapes run alike given the same answers. */
 export function pipelineShape(draft, tools) {
   const { inputs, steps, outputs } = toPipeline(draft, tools);
-  return JSON.stringify({ inputs: inputs.map(({ default: _, ...spec }) => spec), steps, outputs });
+  const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));   // not set order
+  return JSON.stringify({ inputs: inputs.map(({ default: _, ...spec }) => spec).sort((a, b) => (a.name < b.name ? -1 : 1)),
+                          steps: steps.map((s) => ({ ...s, inputs: sorted(s.inputs) })), outputs: sorted(outputs) });
 }
 
 /** A published pipeline opened as a draft: its inputs keep their names and specs, its outputs stay kept. */

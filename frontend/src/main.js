@@ -596,7 +596,7 @@ function deleteDraft(key) {
   const d = state.drafts[key];
   if (!d || !confirm(`Delete the draft ${d.title || d.id || "untitled"} from this browser?`)) return;
   delete state.drafts[key];
-  if (key !== state.current) { store(); draftList(); return; }
+  if (key !== state.current) { store(); draftList(); document.querySelector("#drafts .menu-draft-delete")?.focus(); return; }
   const keys = Object.keys(state.drafts);
   if (keys.length) open(keys[0]); else newDraft();
 }
@@ -746,8 +746,10 @@ async function publish() {
   try {
     const stored = await api.publish(P.toPipeline(d, state.tools));
     answered();
-    state.drafts[key] = { ...state.drafts[key], published: { version: stored.version, shape } };   // Run compares
-    store();
+    if (state.drafts[key]) {                                  // not deleted meanwhile; Run compares
+      state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
+      store();
+    }
     say(`published ${stored.id}@${stored.version}: it can run within a minute (bump the version to publish changes)`);
     refreshCatalogue();
   } catch (err) { failed(err); }
@@ -756,7 +758,8 @@ async function publish() {
 async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
-  if (d.published?.version === d.version && d.published.shape !== P.pipelineShape(d, state.tools)) {
+  if (d.published?.id === d.id && d.published.version === d.version && Object.keys(state.tools).length &&
+      d.published.shape !== P.pipelineShape(d, state.tools)) {
     return say(`its steps, links or blocks changed since ${d.version} was published: publish a new version to run them ` +
                "(changed values alone run as they are)", "error");
   }
@@ -771,7 +774,13 @@ async function openRun() {
   const error = $("run-error");
   error.textContent = "";
   const values = P.runValues(d, state.tools);                // the draft's values, not the ones published
+  const fixed = Object.keys(values).filter((name) => !(name in (description.inputs ?? {})));
+  if (fixed.length) {                                        // published with them fixed: a run can't change them
+    return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
+  }
   fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
+  const unfit = [...fields.querySelectorAll("[data-prefill]")].filter((c) => c.value !== c.dataset.prefill);
+  error.textContent = unfit.length ? `the draft's ${unfit.map((c) => c.dataset.input).join(", ")} doesn't fit: set it here` : "";
   const keepList = $("run-keep-list");
   keepList.replaceChildren(...keepChoices(d, state.tools).map((choice) => {
     const box = document.createElement("input");
@@ -801,8 +810,9 @@ async function openRun() {
       const value = control.type === "checkbox" ? control.checked : control.value.trim();
       if (value === "") continue;
       if (control.dataset.kind === "array") {
-        const numeric = ["integer", "number"].includes(JSON.parse(control.dataset.items ?? "{}").type);
-        inputs[control.dataset.input] = runWords(value).map((w) => (numeric ? Number(w) : w));
+        const type = JSON.parse(control.dataset.items ?? "{}").type;
+        inputs[control.dataset.input] = runWords(value).map((w) => (["integer", "number"].includes(type) ? Number(w)
+          : type === "boolean" ? w === "true" : w));
         continue;
       }
       inputs[control.dataset.input] = control.type === "number" ? Number(value) : value;
@@ -874,7 +884,7 @@ function runField(name, input, value) {
   }
   if (value !== undefined) {
     if (control.type === "checkbox") control.checked = value === true;
-    else control.value = Array.isArray(value) ? value.join(" ") : String(value);
+    else control.value = control.dataset.prefill = Array.isArray(value) ? value.join(" ") : String(value);
   }
   return label;
 }
