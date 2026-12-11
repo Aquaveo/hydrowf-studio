@@ -571,17 +571,34 @@ function open(key) {
   editor.fitView();
 }
 
-/** The drafts in the pipeline menu: picking one opens it. */
+/** The drafts in the pipeline menu: picking one opens it; its ✕ deletes it, open or not. */
 function draftList() {
   $("drafts").replaceChildren(...Object.entries(state.drafts).map(([key, d]) => {
+    const name = d.title || d.id || "untitled";
     const item = document.createElement("button");
     item.innerHTML = "<span></span><small class='num'></small>";
-    item.querySelector("span").textContent = d.title || d.id || "untitled";
+    item.querySelector("span").textContent = name;
     item.querySelector("small").textContent = d.id ? `${d.id}@${d.version}` : "";
     if (key === state.current) item.setAttribute("aria-current", "true");
     item.addEventListener("click", () => { $("pipeline-menu").hidePopover(); open(key); });
-    return item;
+    const remove = document.createElement("button");
+    Object.assign(remove, { className: "menu-draft-delete", textContent: "✕", title: `Delete ${name} from this browser` });
+    remove.setAttribute("aria-label", `Delete draft ${name}`);
+    remove.addEventListener("click", () => deleteDraft(key));
+    const row = document.createElement("div");
+    row.className = "menu-draft";
+    row.append(item, remove);
+    return row;
   }));
+}
+
+function deleteDraft(key) {
+  const d = state.drafts[key];
+  if (!d || !confirm(`Delete the draft ${d.title || d.id || "untitled"} from this browser?`)) return;
+  delete state.drafts[key];
+  if (key !== state.current) { store(); draftList(); return; }
+  const keys = Object.keys(state.drafts);
+  if (keys.length) open(keys[0]); else newDraft();
 }
 
 /** The published pipelines to start from, filtered by name or id. */
@@ -724,9 +741,13 @@ async function publish() {
   const d = draft();
   const problems = P.problems(d, state.tools, state.dataSources);
   if (problems.length) return say(`not yet: ${problems[0]}`, "error");
+  const key = state.current;
+  const shape = P.pipelineShape(d, state.tools);
   try {
     const stored = await api.publish(P.toPipeline(d, state.tools));
     answered();
+    state.drafts[key] = { ...state.drafts[key], published: { version: stored.version, shape } };   // Run compares
+    store();
     say(`published ${stored.id}@${stored.version}: it can run within a minute (bump the version to publish changes)`);
     refreshCatalogue();
   } catch (err) { failed(err); }
@@ -735,6 +756,10 @@ async function publish() {
 async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
+  if (d.published?.version === d.version && d.published.shape !== P.pipelineShape(d, state.tools)) {
+    return say(`its steps, links or blocks changed since ${d.version} was published: publish a new version to run them ` +
+               "(changed values alone run as they are)", "error");
+  }
   const id = `${P.ogcId(d.id)}@${d.version}`;
   let description;
   try { description = await api.process(id); } catch (err) {
@@ -745,7 +770,8 @@ async function openRun() {
   const fields = $("run-fields");
   const error = $("run-error");
   error.textContent = "";
-  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input)));
+  const values = P.runValues(d, state.tools);                // the draft's values, not the ones published
+  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
   const keepList = $("run-keep-list");
   keepList.replaceChildren(...keepChoices(d, state.tools).map((choice) => {
     const box = document.createElement("input");
@@ -800,7 +826,7 @@ async function openRun() {
   $("run-dialog").showModal();
 }
 
-function runField(name, input) {
+function runField(name, input, value) {
   const schema = input.schema ?? {};
   const required = (input.minOccurs ?? 1) >= 1 && schema.default == null;
   const label = document.createElement("label");
@@ -845,6 +871,10 @@ function runField(name, input) {
     Object.assign(note, { className: "muted small", id: `run-note-${name}`, textContent: input.description });
     control.setAttribute("aria-describedby", note.id);
     label.append(note);
+  }
+  if (value !== undefined) {
+    if (control.type === "checkbox") control.checked = value === true;
+    else control.value = Array.isArray(value) ? value.join(" ") : String(value);
   }
   return label;
 }
@@ -1480,12 +1510,7 @@ function wire() {
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
-  menu("delete-draft", () => {
-    if (!confirm("Delete this draft from this browser?")) return;
-    delete state.drafts[state.current];
-    const keys = Object.keys(state.drafts);
-    if (keys.length) open(keys[0]); else newDraft();
-  });
+  menu("delete-draft", () => deleteDraft(state.current));
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();

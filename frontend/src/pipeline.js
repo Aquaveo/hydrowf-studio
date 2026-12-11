@@ -337,7 +337,8 @@ function portSpec(name, port) {
 
 /** Each step input asked when the pipeline runs, with the pipeline input it reads: a named one keeps its name
  *  (and its spec, from draft.inputs when it came from a published pipeline); a new one is named after its port,
- *  or step_port when that name is taken. */
+ *  or step_port when that name is taken. A value set on a step is asked too, with that value as its default:
+ *  changing it is a run's choice, not a new pipeline version. */
 function runInputs(draft, tools) {
   const asked = [];
   for (const s of draft.steps) {
@@ -346,6 +347,8 @@ function runInputs(draft, tools) {
       if (isRunInput(src) && port) {
         const named = typeof src.input === "string" ? src.input : null;
         asked.push({ step: s.name, port, named, published: named !== null });
+      } else if (src && "value" in src && port) {
+        asked.push({ step: s.name, port, named: null, published: false, value: src.value });
       }
     }
   }
@@ -370,7 +373,8 @@ export function toPipeline(draft, tools) {
   const specs = new Map();
   for (const a of asked) {
     if (!specs.has(a.named)) {
-      specs.set(a.named, a.published && draft.inputs?.[a.named] ? { ...draft.inputs[a.named], name: a.named } : portSpec(a.named, a.port));
+      specs.set(a.named, a.published && draft.inputs?.[a.named] ? { ...draft.inputs[a.named], name: a.named }
+        : "value" in a ? { ...portSpec(a.named, a.port), default: a.value } : portSpec(a.named, a.port));
     }
   }
   const steps = draft.steps.map((s) => {
@@ -378,7 +382,8 @@ export function toPipeline(draft, tools) {
     const inputs = {};
     for (const [port, src] of Object.entries(s.inputs)) {
       if (tool && !tool.inputs.some((p) => p.name === port)) continue;
-      inputs[port] = isRunInput(src) ? { input: asked.find((a) => a.step === s.name && a.port.name === port)?.named ?? port } : src;
+      const run = asked.find((a) => a.step === s.name && a.port.name === port);
+      inputs[port] = run ? { input: run.named } : src;
     }
     return { name: s.name, tool: { ...s.tool }, inputs, ...(Object.keys(s.formats ?? {}).length ? { formats: { ...s.formats } } : {}) };
   });
@@ -393,6 +398,18 @@ export function toPipeline(draft, tools) {
   return { kind: "pipeline", id: draft.id, version: draft.version, title: draft.title,
            description: draft.description, visibility: "owner", inputs: [...specs.values()], steps, outputs,
            ...(Object.keys(labels).length ? { labels } : {}) };          // none: a registry before labels takes it
+}
+
+/** The values set on steps, by the pipeline input each is published as: a run's prefilled answers. */
+export function runValues(draft, tools) {
+  return Object.fromEntries(runInputs(draft, tools).filter((a) => "value" in a).map((a) => [a.named, a.value]));
+}
+
+/** What a run needs published: steps, links, blocks, inputs and outputs, without the inputs' defaults (values a
+ *  run sends), titles or labels. Equal shapes run alike given the same answers. */
+export function pipelineShape(draft, tools) {
+  const { inputs, steps, outputs } = toPipeline(draft, tools);
+  return JSON.stringify({ inputs: inputs.map(({ default: _, ...spec }) => spec), steps, outputs });
 }
 
 /** A published pipeline opened as a draft: its inputs keep their names and specs, its outputs stay kept. */
@@ -445,8 +462,10 @@ export function normalizeDraft(raw) {
   const results = Array.isArray(raw.results) ? raw.results.filter((r) => typeof r === "string" && r.includes(".")) : [];
   const labels = isObject(raw.labels) ? Object.fromEntries(Object.entries(raw.labels).filter(([k, v]) =>
     /^[^@]+@[^@]+$/.test(k) && typeof v === "string" && v.trim() === v && v && !labelProblem(v))) : {};
+  const published = isObject(raw.published) && typeof raw.published.version === "string" &&
+    typeof raw.published.shape === "string" ? { version: raw.published.version, shape: raw.published.shape } : undefined;
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
-           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels };
+           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}) };
 }
 
 /** What the registry would refuse that the editor can see: hints before publishing. */

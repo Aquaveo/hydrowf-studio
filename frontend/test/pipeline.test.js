@@ -122,7 +122,7 @@ test("removing a step removes its links and results", () => {
   assert.deepEqual(d.results, ["ngiab-to-cng.cng"]);
 });
 
-test("the pipeline JSON: run inputs, constants, links, formats and outputs as hydrowf-core has them", () => {
+test("the pipeline JSON: run inputs, values, links, formats and outputs as hydrowf-core has them", () => {
   let d = chain();
   d = P.setSource(d, "ngiab-preprocess", "feature", { input: true });
   d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
@@ -131,18 +131,34 @@ test("the pipeline JSON: run inputs, constants, links, formats and outputs as hy
   d = P.setResult(d, "ngiab-run", "ngen_run", true);
   assert.deepEqual(P.toPipeline(d, TOOLS), {
     kind: "pipeline", id: "alice/my-flow", version: "0.1.0", title: "My flow", description: "", visibility: "owner",
-    inputs: [{ name: "feature", type: "string", pattern: "^(?:gage-[0-9]+)$" }],          // no `path`
+    inputs: [{ name: "feature", type: "string", pattern: "^(?:gage-[0-9]+)$" },           // no `path`
+             { name: "configuration_name", type: "string", default: "ngiab_mine" }],      // a value: asked, its default
     steps: [
       { name: "ngiab-preprocess", tool: { id: "ngiab-preprocess", version: "0.1.0" },
         inputs: { feature: { input: "feature" }, hydrofabric: { data: { id: "hydrowf/hf-conus", version: "2.2.0" } } } },
       { name: "ngiab-run", tool: { id: "ngiab-run", version: "2.1.0" },
         inputs: { ngen_run: { step: "ngiab-preprocess", output: "ngen_run" } } },
       { name: "ngiab-to-cng", tool: { id: "ngiab-to-cng", version: "0.4.1" },
-        inputs: { ngen_run: { step: "ngiab-run", output: "ngen_run" }, configuration_name: { value: "ngiab_mine" } },
+        inputs: { ngen_run: { step: "ngiab-run", output: "ngen_run" }, configuration_name: { input: "configuration_name" } },
         formats: { cng: "ngen-cng" } },
     ],
     outputs: { cng: { step: "ngiab-to-cng", output: "cng" }, ngen_run: { step: "ngiab-run", output: "ngen_run" } },
   });
+});
+
+test("a changed value is a run's answer, not a new pipeline version; a changed step or link is", () => {
+  let d = P.setSource(chain(), "ngiab-to-cng", "configuration_name", { value: "lstm" });
+  const shape = P.pipelineShape(d, TOOLS);
+  assert.deepEqual(P.runValues(d, TOOLS), { configuration_name: "lstm" });
+  d = P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "cfe" });
+  assert.equal(P.pipelineShape(d, TOOLS), shape);
+  assert.deepEqual(P.runValues(d, TOOLS), { configuration_name: "cfe" });
+  assert.notEqual(P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", null), TOOLS), shape);   // unset: not asked
+  assert.notEqual(P.pipelineShape(P.removeStep(d, "ngiab-run"), TOOLS), shape);
+  assert.equal(P.pipelineShape({ ...d, title: "renamed", labels: {} }, TOOLS), shape);
+  const published = { version: "0.1.0", shape };
+  assert.deepEqual(P.normalizeDraft({ ...d, published }).published, published);
+  assert.equal("published" in P.normalizeDraft({ ...d, published: { version: 1 } }), false);
 });
 
 test("two steps asking for the same input name each get their own pipeline input", () => {
