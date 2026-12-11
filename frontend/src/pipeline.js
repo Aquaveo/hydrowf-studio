@@ -388,7 +388,7 @@ export function toPipeline(draft, tools) {
     const name = draft.results.filter((x) => x.split(".")[1] === output).length > 1 ? `${step}-${output}` : output;
     outputs[name] = { step, output };
   }
-  const read = new Set(dataLinks(draft).map((l) => l.from));            // core refuses a label nothing reads
+  const read = new Set(steps.flatMap((s) => Object.values(s.inputs).filter(blockKind).map(blockKey)));   // core refuses a label nothing reads
   const labels = Object.fromEntries(Object.entries(draft.labels ?? {}).filter(([k]) => read.has(k)));
   return { kind: "pipeline", id: draft.id, version: draft.version, title: draft.title,
            description: draft.description, visibility: "owner", inputs: [...specs.values()], steps, outputs,
@@ -570,7 +570,7 @@ export function feedData(draft, tools, k, to, dataSources = []) {
 
 /** Why `text` can't label a block (core's Label, once trimmed), or null. */
 export const labelProblem = (text) => (text.length > 64 ? "a label is at most 64 characters"
-  : /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/.test(text) ? "a label is plain text on one line" : null);
+  : /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]|\p{Cs}/u.test(text) ? "a label is plain text on one line" : null);
 
 /** The draft with block `k` labelled `text` (trimmed), as this pipeline shows it in place of the entry's title;
  *  an empty text clears it. Throws with the problem. */

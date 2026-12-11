@@ -531,7 +531,7 @@ test("a block's label is published for what a step reads, read back, and refused
   const HF = "hydrowf/hf-conus@2.2.0";
   let d = P.setLabel(fedPreprocess(), HF, "  CONUS hydrofabric ");
   assert.deepEqual(d.labels, { [HF]: "CONUS hydrofabric" });                          // trimmed
-  d = P.addData(P.setLabel(d, "alice/my-run@1.0.0", "placed, feeds nothing"), DATUM("alice", "my-run") ?? { id: "alice/my-run", version: "1.0.0" });
+  d = P.addData(P.setLabel(d, "alice/my-run@1.0.0", "placed, feeds nothing"), { id: "alice/my-run", version: "1.0.0" });
   const published = P.toPipeline(d, TOOLS);
   assert.deepEqual(published.labels, { [HF]: "CONUS hydrofabric" });                 // core refuses a label nothing reads
   assert.deepEqual(P.fromPipeline(published).labels, published.labels);
@@ -540,7 +540,11 @@ test("a block's label is published for what a step reads, read back, and refused
   assert.equal("labels" in P.toPipeline(fedPreprocess(), TOOLS), false);             // none: a registry before labels takes it
   assert.deepEqual(P.removeData(d, HF).labels, { "alice/my-run@1.0.0": "placed, feeds nothing" });
   assert.throws(() => P.setLabel(d, HF, "x".repeat(65)), /at most 64/);
-  for (const bad of ["two\nlines", "a\u0085b", "a\u2028b", "a\u202eb", "a\ufeffb"]) assert.throws(() => P.setLabel(d, HF, bad), /plain text on one line/);
+  for (const bad of ["two\nlines", "a\tb", "a\x7fb", "a\u0085b", "a\u2028b", "a\u202eb", "a\u2066b", "a\ufeffb", "a\ud800b"]) {
+    assert.throws(() => P.setLabel(d, HF, bad), /plain text on one line/);
+  }
+  assert.equal(P.setLabel(d, HF, "\u00a0x\u3000").labels[HF], "x");                // trimmed as core's \s would refuse
+  assert.equal(P.setLabel(d, HF, "x".repeat(64)).labels[HF].length, 64);
   const stored = { ...JSON.parse(JSON.stringify(d)), labels: { [HF]: " padded", "no-version": "x", "a@1.0.0": 7 } };
   assert.deepEqual(P.normalizeDraft(stored).labels, {});
 });

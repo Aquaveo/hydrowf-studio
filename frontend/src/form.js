@@ -138,7 +138,7 @@ function el(tag, props = {}, ...children) {
  *  calls onRename with the trimmed text (a click on the canvas redraws the panel first, as for value fields),
  *  Escape puts the name back. */
 export function nameField(name, onRename, { maxlength, ariaLabel, title, placeholder } = {}) {
-  const input = el("input", { class: "step-name", value: name, spellcheck: "false", maxlength: String(maxlength),
+  const input = el("input", { class: "step-name", value: name, spellcheck: "false", maxlength,
                                "aria-label": ariaLabel, title, placeholder });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") input.blur();
