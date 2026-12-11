@@ -3,7 +3,7 @@
 // the services. While a job is shown, its steps are read every poll-seconds; nothing here runs a pipeline.
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
-import { renderStep, runProblem, runWords } from "./form.js";
+import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { dataFits, groups, matches, stepsUsing, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
@@ -202,6 +202,22 @@ function panel() {
   box.replaceChildren(settingsForm(d));
 }
 
+/** A block's label in this pipeline, as its panel's heading field (empty: the entry's title shows), then what the
+ *  entry is called in the registry. Relabelling is this pipeline's, never a new version of the entry. */
+function labelField(d, k, kind, title) {
+  const box = document.createDocumentFragment();
+  box.append(nameField(d.labels?.[k] ?? "", (text) => {
+    try { update(P.setLabel(d, k, text)); } catch (err) { say(err.message, "error"); panel(); }
+    $("panel").querySelector(".step-name")?.focus();          // not the page: Backspace there removes the block
+  }, { maxlength: 64, ariaLabel: `${kind.toLowerCase()} label in this pipeline`, placeholder: title || k.split("@")[0],
+       title: "This pipeline's label for it. Empty shows its title in the registry" }));
+  const what = document.createElement("p");
+  what.className = "muted";
+  what.textContent = `${kind} · ${title || k}`;
+  box.append(what);
+  return box;
+}
+
 /** A data block: what it is, what it feeds, and how to feed or remove it. A config block also edits the config. */
 function blockPanel(d, k) {
   const config = state.dataSources.find((e) => e.kind === "config" && P.key(e) === k);
@@ -211,7 +227,7 @@ function blockPanel(d, k) {
   form.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
     <p class="muted small">Drag from its output (right) to a step's input to feed it, or select the step and pick this
     data in the library's Data tab. Select a dashed link and press Delete to unset that input.</p>`;
-  form.querySelector("h3").textContent = `Data · ${data?.title || k}`;
+  form.querySelector("h3").replaceWith(labelField(d, k, "Data", data?.title));
   form.querySelector(".num").textContent = k;
   form.querySelector(".small").textContent = data
     ? [data.description, data.type && `${data.type.id}@${data.type.version}`].filter(Boolean).join(" · ")
@@ -332,7 +348,7 @@ function configPanel(d, k, config) {
     <p class="muted small">The registry checks the settings against the schema when saving. The block, and every input it
     feeds, then reads the saved version.</p>
     <div class="actions"><button type="button" class="primary save">Save</button><button type="button" class="discard">Discard changes</button></div>`;
-  panel.querySelector("h3").textContent = `Config · ${config.title || k}`;
+  panel.querySelector("h3").replaceWith(labelField(d, k, "Config", config.title));
   panel.querySelector(".num").textContent = k;
   panel.querySelector(".small").textContent = [config.description, `follows ${P.key(config.type)}`].filter(Boolean).join(" · ");
   const fed = P.dataLinks(d).filter((l) => l.from === k);

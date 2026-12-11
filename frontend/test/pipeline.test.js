@@ -305,7 +305,7 @@ test("a stored or imported draft is checked and completed before it is kept", ()
   assert.deepEqual(P.normalizeDraft({ steps: [{ name: "a", tool: { id: "t", version: "1.0.0" } }], results: null }),
                    { id: "", version: "0.1.0", title: "", description: "", inputs: {}, results: [],
                      steps: [{ name: "a", tool: { id: "t", version: "1.0.0" }, inputs: {}, formats: {} }],
-                     layout: { a: { x: 40, y: 40 } }, data: [] });
+                     layout: { a: { x: 40, y: 40 } }, data: [], labels: {} });
   for (const bad of [null, [], { steps: "x" }, { steps: [{ name: "a" }] }, { steps: [{ name: "a", tool: { id: "t" } }] },
                      { steps: [{ name: 1, tool: { id: "t", version: "1" } }] }]) {
     assert.throws(() => P.normalizeDraft(bad));
@@ -523,6 +523,30 @@ test("replacing a block (a config saved as a new version) moves what it fed, and
   assert.deepEqual(P.dataBlocks(next), ["alice/lstm@0.1.1"]);
   assert.deepEqual(next.layout["data:alice/lstm@0.1.1"], at);
   assert.equal(next.layout["data:alice/lstm@0.1.0"], undefined);
+  const labelled = P.replaceBlock(P.setLabel(d, "alice/lstm@0.1.0", "LSTM setup"), "alice/lstm@0.1.0", "alice/lstm@0.1.1");
+  assert.deepEqual(labelled.labels, { "alice/lstm@0.1.1": "LSTM setup" });          // the label is the block's
+});
+
+test("a block's label is published for what a step reads, read back, and refused when it isn't plain text", () => {
+  const HF = "hydrowf/hf-conus@2.2.0";
+  let d = P.setLabel(fedPreprocess(), HF, "  CONUS hydrofabric ");
+  assert.deepEqual(d.labels, { [HF]: "CONUS hydrofabric" });                          // trimmed
+  d = P.addData(P.setLabel(d, "alice/my-run@1.0.0", "placed, feeds nothing"), { id: "alice/my-run", version: "1.0.0" });
+  const published = P.toPipeline(d, TOOLS);
+  assert.deepEqual(published.labels, { [HF]: "CONUS hydrofabric" });                 // core refuses a label nothing reads
+  assert.deepEqual(P.fromPipeline(published).labels, published.labels);
+  assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify(d))).labels, d.labels);
+  assert.equal(P.toPipeline(P.setLabel(d, HF, ""), TOOLS).labels?.[HF], undefined);                 // cleared
+  assert.equal("labels" in P.toPipeline(fedPreprocess(), TOOLS), false);             // none: a registry before labels takes it
+  assert.deepEqual(P.removeData(d, HF).labels, { "alice/my-run@1.0.0": "placed, feeds nothing" });
+  assert.throws(() => P.setLabel(d, HF, "x".repeat(65)), /at most 64/);
+  for (const bad of ["two\nlines", "a\tb", "a\x7fb", "a\u0085b", "a\u2028b", "a\u202eb", "a\u2066b", "a\ufeffb", "a\ud800b"]) {
+    assert.throws(() => P.setLabel(d, HF, bad), /plain text on one line/);
+  }
+  assert.equal(P.setLabel(d, HF, "\u00a0x\u3000").labels[HF], "x");                // trimmed as core's \s would refuse
+  assert.equal(P.setLabel(d, HF, "x".repeat(64)).labels[HF].length, 64);
+  const stored = { ...JSON.parse(JSON.stringify(d)), labels: { [HF]: " padded", "no-version": "x", "a@1.0.0": 7 } };
+  assert.deepEqual(P.normalizeDraft(stored).labels, {});
 });
 
 test("a list constant (a many input's value) survives a stored draft, as hydrowf-core's Value takes it", () => {

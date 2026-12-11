@@ -256,15 +256,16 @@ export class Editor {
     const config = data?.kind === "config" || P.dataLinks(this.draft).some((l) => l.from === k &&
       "config" in (this.draft.steps.find((s) => s.name === l.to.step)?.inputs[l.to.port] ?? {}));   // known by what it feeds
     const selected = this.selected?.kind === "data" && this.selected.id === k;
+    const label = this.draft.labels?.[k];                    // this pipeline's name for it, over the entry's title
     const g = el("g", {
       class: `node data-node${config ? " config-node" : ""}${selected ? " selected" : ""}${data ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-block": k, tabindex: 0, role: "button", "aria-pressed": String(selected),
-      "aria-label": `${config ? "config" : "data"} ${data?.title || k}${data ? "" : ", not in the registry"}`,
+      "aria-label": `${config ? "config" : "data"} ${label || data?.title || k}${data ? "" : ", not in the registry"}`,
     }, this.stepLayer);
     el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: DATA_H / 2 }, g);
-    el("title", {}, g).textContent = data?.title ? `${data.title}\n${k}` : k;
+    el("title", {}, g).textContent = [label, data?.title, k].filter(Boolean).join("\n");
     const title = el("text", { class: "data-title", x: 18, y: 19 }, g);
-    title.textContent = data?.title || k.split("@")[0];
+    title.textContent = label || data?.title || k.split("@")[0];
     fit(title, DATA_W - 40, `block|${title.textContent}`);   // keyed by the text: the title arrives later
     const id = el("text", { class: "data-id", x: 18, y: 34 }, g);
     id.textContent = k;

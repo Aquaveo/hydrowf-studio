@@ -134,11 +134,12 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-/** The step's name as a field: Enter, Tab or a click outside the canvas renames the step (a click on the canvas
- *  redraws the panel first, as for value fields), Escape puts the name back. */
-function nameField(name, onRename) {
-  const input = el("input", { class: "step-name", value: name, spellcheck: "false", maxlength: "40", "aria-label": "step name",
-                               title: "Rename the step: lowercase letters, digits and -" });
+/** A name as a panel's heading field (a step's name, a block's label): Enter, Tab or a click outside the canvas
+ *  calls onRename with the trimmed text (a click on the canvas redraws the panel first, as for value fields),
+ *  Escape puts the name back. */
+export function nameField(name, onRename, { maxlength, ariaLabel, title, placeholder } = {}) {
+  const input = el("input", { class: "step-name", value: name, spellcheck: "false", maxlength,
+                               "aria-label": ariaLabel, title, placeholder });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") input.blur();
     if (e.key === "Escape") { input.value = name; input.blur(); }
@@ -198,7 +199,9 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
     const { port, value } = { port: chip.dataset.port, value: chip.value };
     queueMicrotask(() => container.querySelector(`.mode input[data-port="${CSS.escape(port)}"][value="${value}"]`)?.focus());
   }
-  container.append(onRename && !readOnly ? nameField(step.name, onRename) : el("h3", {}, step.name),
+  container.append(onRename && !readOnly ? nameField(step.name, onRename, { maxlength: 40, ariaLabel: "step name",
+                                                                       title: "Rename the step: lowercase letters, digits and -" })
+                                         : el("h3", {}, step.name),
                    el("p", { class: "muted" }, `${tool.title || tool.id} · ${tool.id}@${tool.version}`));
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 
