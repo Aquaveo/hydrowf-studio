@@ -79,6 +79,9 @@ function itemProblem(port, value) {
       : want === "int" ? Number.isSafeInteger(value) : typeof value === "number" && Number.isFinite(value);
   if (!ok && want === "int" && Number.isInteger(value)) return `${value} is too large for this page to send exactly`;
   if (!ok) return `${JSON.stringify(value)} is not a ${port.type}`;
+  if (typeof value === "string" && /[{}$\x00-\x1f]/.test(value)) {          // as core: Argo reads {{...}} in args
+    return `${JSON.stringify(value)} can't hold {, }, $ or control characters`;
+  }
   if (port.type === "enum" && !port.symbols.includes(value)) return `${JSON.stringify(value)} is not one of ${port.symbols.join(", ")}`;
   if (port.pattern != null) {
     let re = null;

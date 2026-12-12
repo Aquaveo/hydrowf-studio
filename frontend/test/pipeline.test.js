@@ -186,6 +186,13 @@ test("a run's step shows what fed each input: recorded values, else the publishe
   assert.deepEqual(P.runStepInputs(ran, "gone", {}), []);
 });
 
+test("a value Argo would read as a template is refused before publishing, as the registry does", () => {
+  const port = { name: "configuration_name", type: "string" };
+  for (const bad of ["{{workflow.name}}", "a $b", "two\nlines"]) assert.match(P.valueProblem(port, bad), /can't hold/);
+  assert.match(P.valueProblem({ ...port, many: true }, ["ok", "{x}"]), /item .*can't hold/);
+  assert.equal(P.valueProblem(port, "ngiab_cfe (v2) #1, 50%"), null);
+});
+
 test("two steps asking for the same input name each get their own pipeline input", () => {
   let d = P.emptyDraft();
   d = P.addStep(d, tool("ngiab-preprocess")).draft;
