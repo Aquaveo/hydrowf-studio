@@ -808,6 +808,17 @@ async function runDialog(id, values, keepFrom, whose) {
     return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
   }
   fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
+  for (const named of fields.querySelectorAll("[data-default-from]")) {    // named after a config until typed in
+    const source = fields.querySelector(`[data-input="${CSS.escape(named.dataset.defaultFrom)}"]`);
+    if (!source) continue;
+    // typed: a name other than the config's; Run again's recorded name follows the config only if it was its name
+    const isTyped = () => named.value !== "" && named.value !== P.configLabel(source.value);
+    let typed = isTyped();
+    named.addEventListener("input", () => { typed = isTyped(); });
+    const follow = () => { if (!typed) named.value = P.configLabel(source.value); };
+    source.addEventListener("change", follow);
+    follow();
+  }
   const unfit = [...fields.querySelectorAll("[data-prefill]")].filter((c) => c.value !== c.dataset.prefill);
   error.textContent = unfit.length ? `${whose} ${unfit.map((c) => c.dataset.input).join(", ")} doesn't fit: set it here` : "";
   const keepList = $("run-keep-list");
@@ -898,6 +909,10 @@ function runField(name, input, value) {
     control.placeholder = schema.default != null ? String(schema.default) : schema.format === "uri" ? "s3://bucket/key" : "";
   }
   const more = (each.allOf ?? []).map((part) => part?.pattern).filter((p) => typeof p === "string");
+  if (input["x-hydrowf-default-from"]) {                       // left empty, /ogc names it after that config
+    control.dataset.defaultFrom = input["x-hydrowf-default-from"];
+    control.placeholder = `named after the ${input["x-hydrowf-default-from"]} chosen`;
+  }
   Object.assign(control.dataset, { input: name, kind: schema.type ?? "string", required: String(required),
                                    ...(each.pattern ? { pattern: each.pattern } : {}),
                                    ...(more.length ? { patterns: JSON.stringify(more) } : {}),

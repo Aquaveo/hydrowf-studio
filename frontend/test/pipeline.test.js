@@ -649,3 +649,11 @@ test("the Run dialog offers the configs on the schemas /ogc lists for the input,
   assert.deepEqual(P.runConfigChoices(["hydrowf/ngen-realization@2.0.0"], CONFIGS), ["alice/lstm@0.2.0"]);
   assert.deepEqual(P.runConfigChoices([], CONFIGS), []);
 });
+
+test("configLabel names an input after its config as hydrowf-core's config_label does", () => {
+  assert.equal(P.configLabel("hydrowf/lstm-realization@0.1.0"), "lstm-realization_0-1-0");
+  assert.equal(P.configLabel("hydrowf/teehr.metrics@12.0.3"), "teehr-metrics_12-0-3");   // as test_configs.py
+  assert.equal(P.configLabel("alice/quick"), "");
+  assert.equal(P.configLabel(""), "");
+  assert.match(P.configLabel("a/b@1.2.3"), /^[A-Za-z0-9][A-Za-z0-9_-]*$/);
+});
