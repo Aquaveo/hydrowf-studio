@@ -642,3 +642,10 @@ test("holdsLabel says where a datatype's data sits, a folder with a slash", () =
   assert.equal(P.holdsLabel({ id: "hydrowf/ngen-run", version: "1.0.0" }), null);
   assert.equal(P.holdsLabel(undefined), null);
 });
+
+test("the Run dialog offers the configs on the schemas /ogc lists for the input, as id@version", () => {
+  assert.deepEqual(P.runConfigChoices(["hydrowf/ngen-realization@1.0.0", "hydrowf/ngen-realization@2.0.0"], CONFIGS),
+                   ["alice/lstm@0.1.0", "alice/lstm@0.2.0"]);
+  assert.deepEqual(P.runConfigChoices(["hydrowf/ngen-realization@2.0.0"], CONFIGS), ["alice/lstm@0.2.0"]);
+  assert.deepEqual(P.runConfigChoices([], CONFIGS), []);
+});
