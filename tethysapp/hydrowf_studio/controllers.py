@@ -122,7 +122,10 @@ def job(request, job_id):
 
 @controller(url="api/jobs/{job_id}/steps", login_required=False)
 def job_steps(request, job_id):
-    return respond(request, {"GET": lambda c: api.steps(c, job_id)})
+    """A job's step statuses and the values it ran with: never cached."""
+    response = respond(request, {"GET": lambda c: api.steps(c, job_id)})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @controller(url="api/jobs/{job_id}/steps/{step}/log", login_required=False)

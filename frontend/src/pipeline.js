@@ -440,8 +440,8 @@ export function runStepInputs(draft, step, recorded) {
   const s = draft.steps.find((x) => x.name === step);
   return Object.entries(s?.inputs ?? {}).map(([port, src]) => {
     if (isRunInput(src)) {
-      const name = typeof src.input === "string" ? src.input : port;
-      if (recorded && name in recorded) return { port, text: shown(recorded[name]), note: `run input ${name}` };
+      const name = src.input;                                               // published: always a name
+      if (recorded && Object.hasOwn(recorded, name)) return { port, text: shown(recorded[name]), note: `run input ${name}` };
       return { port, text: shown(draft.inputs?.[name]?.default), note: `run input ${name}: published default, not recorded` };
     }
     if ("value" in src) return { port, text: shown(src.value), note: "fixed in the pipeline" };
