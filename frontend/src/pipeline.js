@@ -168,6 +168,13 @@ export function configChoices(port, dataSources) {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : byVersion(a, b)));
 }
 
+/** A config's "<id>@<version>" as a name: "<name>_<version>", dots as dashes (hydrowf-core argo.config_label),
+ *  for an input that /ogc says is named after it (x-hydrowf-default-from); "" when it isn't a config's. */
+export function configLabel(ref) {
+  const match = /^[a-z0-9-]+\/([a-z0-9.-]+)@([0-9]+\.[0-9]+\.[0-9]+)$/.exec(ref ?? "");
+  return match ? `${match[1]}_${match[2]}`.replaceAll(".", "-") : "";
+}
+
 /** The configs a run input takes, as "<id>@<version>": `refs` is its x-hydrowf-schemas from /ogc's description
  *  ("<schema id>@<version>"), so the Run dialog offers what the step panel would. */
 export function runConfigChoices(refs, dataSources) {

@@ -14,7 +14,7 @@ authors = [
 ]
 dependencies = [
     # the SDK's clients (and hydrowf-core through it); pinned: git, not PyPI
-    "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@152f8715b38cc966ba68e50245df60cdaa85bd28",
+    "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@1f872712fdd348c63dc536b696caac3c3b6ce920",
     "requests",
     "social-auth-app-django",
 ]
