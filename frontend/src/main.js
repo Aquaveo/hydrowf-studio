@@ -950,7 +950,8 @@ async function pollJob(job) {
     }
     finished = ACTIVE.includes(job.record?.status) && !ACTIVE.includes(record.status);   // seen running, now done
     const pipeline = answer.pipeline?.id && answer.pipeline?.version ? answer.pipeline : null;   // what it ran
-    Object.assign(job, { record, steps, kept, paused, results, pipeline });
+    const inputs = answer.inputs && typeof answer.inputs === "object" ? answer.inputs : null;   // the values it ran with
+    Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs });
     answered();
     if (job.logStep) await readLog(job, current);
   } catch (err) {
@@ -1015,6 +1016,7 @@ function jobPanel() {
     return li;
   }));
   box.append(head);
+  if (job.logStep && runDraft(job)) box.append(inputsView(job));
   if (job.logStep) box.append(logView(job, job.logScroll));
   if (focused) box.querySelector(`[data-step="${CSS.escape(focused)}"]`)?.focus();
   if (logFocused) box.querySelector(".step-log pre")?.focus({ preventScroll: true });
@@ -1044,6 +1046,29 @@ function jobPanel() {
     }
   });
   box.append(dismiss);
+}
+
+/** The open step's inputs: what fed each one in this run. */
+function inputsView(job) {
+  const box = document.createElement("section");
+  box.className = "step-inputs";
+  box.setAttribute("aria-label", `Inputs of ${job.logStep}`);
+  const title = document.createElement("h4");
+  title.textContent = `Inputs · ${job.logStep}`;
+  const list = document.createElement("dl");
+  for (const { port, text, note } of P.runStepInputs(runDraft(job), job.logStep, job.inputs)) {
+    const name = document.createElement("dt");
+    name.textContent = port;
+    const value = document.createElement("dd");
+    value.textContent = text;
+    const more = document.createElement("small");
+    more.className = "muted";
+    more.textContent = ` · ${note}`;
+    value.append(more);
+    list.append(name, value);
+  }
+  box.append(title, list);
+  return box;
 }
 
 /** The open step's log: its last lines, following new ones while the reader is at the bottom. */

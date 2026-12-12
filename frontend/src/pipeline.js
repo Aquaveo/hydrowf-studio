@@ -432,6 +432,25 @@ export function shapeChange(before, after) {
   return JSON.stringify(a.outputs) !== JSON.stringify(b.outputs) ? "the kept outputs changed" : "the run's inputs changed";
 }
 
+/** What fed each input of a run's step, from the draft of the version it ran (fromPipeline) and the values the run
+ *  recorded (null for a run from before the record): [{port, text, note}]. A run input the run didn't record shows
+ *  its published default, said so. */
+export function runStepInputs(draft, step, recorded) {
+  const shown = (v) => (v == null ? "not set" : Array.isArray(v) ? v.join(" ") : String(v));
+  const s = draft.steps.find((x) => x.name === step);
+  return Object.entries(s?.inputs ?? {}).map(([port, src]) => {
+    if (isRunInput(src)) {
+      const name = typeof src.input === "string" ? src.input : port;
+      if (recorded && name in recorded) return { port, text: shown(recorded[name]), note: `run input ${name}` };
+      return { port, text: shown(draft.inputs?.[name]?.default), note: `run input ${name}: published default, not recorded` };
+    }
+    if ("value" in src) return { port, text: shown(src.value), note: "fixed in the pipeline" };
+    if ("step" in src) return { port, text: `${src.step}.${src.output}`, note: "linked" };
+    const k = blockKey(src);
+    return { port, text: draft.labels?.[k] || k, note: blockKind(src) };
+  });
+}
+
 /** A published pipeline opened as a draft: its inputs keep their names and specs, its outputs stay kept. */
 export function fromPipeline(pipeline) {
   const steps = pipeline.steps.map((s) => ({

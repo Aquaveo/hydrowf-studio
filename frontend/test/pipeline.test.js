@@ -171,6 +171,21 @@ test("a changed value is a run's answer, not a new pipeline version; a changed s
   assert.equal("published" in P.normalizeDraft({ ...d, published: { version: 1 } }), false);
 });
 
+test("a run's step shows what fed each input: recorded values, else the published default, said so", () => {
+  let d = P.setSource(chain(), "ngiab-to-cng", "configuration_name", { value: "lstm" });
+  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
+  d = P.setLabel(d, "hydrowf/hf-conus@2.2.0", "CONUS");
+  const ran = P.fromPipeline(P.toPipeline(d, TOOLS));                          // the version the run used
+  assert.deepEqual(P.runStepInputs(ran, "ngiab-to-cng", { configuration_name: ["nom", "cfe"] }), [
+    { port: "ngen_run", text: "ngiab-run.ngen_run", note: "linked" },
+    { port: "configuration_name", text: "nom cfe", note: "run input configuration_name" }]);
+  assert.deepEqual(P.runStepInputs(ran, "ngiab-to-cng", null)[1],
+                   { port: "configuration_name", text: "lstm", note: "run input configuration_name: published default, not recorded" });
+  assert.deepEqual(P.runStepInputs(ran, "ngiab-preprocess", {}).find((i) => i.port === "hydrofabric"),
+                   { port: "hydrofabric", text: "CONUS", note: "data" });
+  assert.deepEqual(P.runStepInputs(ran, "gone", {}), []);
+});
+
 test("two steps asking for the same input name each get their own pipeline input", () => {
   let d = P.emptyDraft();
   d = P.addStep(d, tool("ngiab-preprocess")).draft;
