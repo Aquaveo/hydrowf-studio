@@ -299,15 +299,16 @@ export class Editor {
     el("path", { d: `M${at.x - SLOT_GAP},${at.y + SLOT_H / 2} H${at.x}`, class: "edge" }, this.linkLayer);
     const datatype = this.dataSources.filter((d) => d.kind === "datatype" && d.id === slot.data).sort(P.byVersion).at(-1);
     const name = datatype?.title || slot.data?.split("/").pop() || slot.output;
+    const where = P.holdsLabel(datatype);
     const selected = this.selected?.kind === "slot" && this.selected.id === slot.id;
     const filled = this.statuses[slot.step] === "successful";
     const g = el("g", {
       class: `node slot-node${filled ? " filled" : ""}${slot.kept ? " kept" : ""}${selected ? " selected" : ""}`,
       transform: `translate(${at.x},${at.y})`, "data-slot": slot.id, tabindex: 0, role: "button", "aria-pressed": String(selected),
-      "aria-label": `slot ${name} from ${slot.id}${filled ? ", filled" : ", empty"}${slot.kept ? ", kept" : ""}`,
+      "aria-label": `slot ${name}${where ? ` in ${where}` : ""} from ${slot.id}${filled ? ", filled" : ", empty"}${slot.kept ? ", kept" : ""}`,
     }, this.stepLayer);
     el("rect", { class: "slot-box", width: SLOT_W, height: SLOT_H, rx: 4 }, g);
-    el("title", {}, g).textContent = [name, slot.data, `from ${slot.id}`, slot.kept && "kept as a result"].filter(Boolean).join("\n");
+    el("title", {}, g).textContent = [name, slot.data, where && `in ${where}`, `from ${slot.id}`, slot.kept && "kept as a result"].filter(Boolean).join("\n");
     if (slot.kept) el("circle", { class: "slot-kept", cx: 11, cy: SLOT_H / 2, r: 3.5 }, g);
     const text = el("text", { class: "slot-title", x: 20, y: SLOT_H / 2 + 4 }, g);
     text.textContent = name;

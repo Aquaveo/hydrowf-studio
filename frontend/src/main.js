@@ -213,7 +213,7 @@ function slotPanel(d, slot) {
     <p class="muted small">Empty until a run fills it. Drag from its output (right) to a step's input to read it, or drop
     a data block on it so its readers read that data instead.</p>`;
   form.querySelector("h3").textContent = datatype?.title || slot.data || slot.output;
-  form.querySelector(".num").textContent = slot.data ?? "datatype not known";
+  form.querySelector(".num").textContent = [slot.data ?? "datatype not known", P.holdsLabel(datatype)].filter(Boolean).join(" · ");
   form.querySelector(".small").textContent = `filled by ${slot.id}`;
   form.querySelector("ul").append(...(slot.readers.length ? slot.readers.map((r) => `${r.step}.${r.port}`) : ["nothing yet"]).map((text) => {
     const li = document.createElement("li");

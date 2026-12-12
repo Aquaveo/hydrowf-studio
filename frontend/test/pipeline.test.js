@@ -635,3 +635,10 @@ test("a data block dropped on a slot feeds every reader of it; a refusal changes
   assert.equal(JSON.stringify(mixed), before);
   assert.ok(P.slotted(mixed, "ngiab-run", "ngen_run") && !P.slotted(filled, "ngiab-run", "ngen_run"));
 });
+
+test("holdsLabel says where a datatype's data sits, a folder with a slash", () => {
+  assert.equal(P.holdsLabel({ holds: { kind: "directory", name: "ngen-run" } }), "ngen-run/");
+  assert.equal(P.holdsLabel({ holds: { kind: "file", name: "realization.json" } }), "realization.json");
+  assert.equal(P.holdsLabel({ id: "hydrowf/ngen-run", version: "1.0.0" }), null);
+  assert.equal(P.holdsLabel(undefined), null);
+});
