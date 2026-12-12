@@ -29,6 +29,9 @@ const HEAD = 34;
 const ROW = 22;
 const DATA_W = 200;
 const DATA_H = 44;
+const SLOT_W = 120;
+const SLOT_H = 26;
+const SLOT_GAP = 30;                                          // between a step's output and its slot
 const MIN_FIT = 0.85;                                         // smaller, the port labels and statuses can't be read
 
 /** The ports a step draws, from its tool: inputs and outputs that can take or give a link. */
@@ -49,8 +52,11 @@ const linkKey = (l) => `${l.from.step}.${l.from.output}->${l.to.step}.${l.to.por
 const dataLinkKey = (l) => `${P.blockId(l.from)}->${l.to.step}.${l.to.port}`;
 const portY = (at, index) => at.y + HEAD + index * ROW + ROW / 2;
 
-/** What names a drawn node across a redraw: "step:<name>" or "block:<id@version>". */
-const focusKey = (node) => (node.dataset.block ? `block:${node.dataset.block}` : `step:${node.dataset.step}`);
+/** What names a drawn node across a redraw: "step:<name>", "block:<id@version>" or "slot:<step.output>". */
+const focusKey = (node) => (node.dataset.block ? `block:${node.dataset.block}`
+  : node.dataset.slot ? `slot:${node.dataset.slot}` : `step:${node.dataset.step}`);
+const selectionOf = (node) => (node.dataset.block ? { kind: "data", id: node.dataset.block }
+  : node.dataset.slot ? { kind: "slot", id: node.dataset.slot } : { kind: "step", id: node.dataset.step });
 
 function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(NS, name);
@@ -110,7 +116,7 @@ export class Editor {
       if (hit && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         this.focusAfter = focusKey(hit);
-        this.select(hit.dataset.block ? { kind: "data", id: hit.dataset.block } : { kind: "step", id: hit.dataset.step });
+        this.select(selectionOf(hit));
       }
     });
   }
@@ -124,6 +130,7 @@ export class Editor {
   exists({ kind, id }) {
     if (kind === "step") return this.draft.steps.some((s) => s.name === id);
     if (kind === "data") return P.dataBlocks(this.draft).includes(id);
+    if (kind === "slot") return P.slots(this.draft, this.tools).some((s) => s.id === id);
     return P.links(this.draft).some((l) => linkKey(l) === id) || P.dataLinks(this.draft).some((l) => dataLinkKey(l) === id);
   }
 
@@ -150,7 +157,8 @@ export class Editor {
    *  MIN_FIT, where the canvas text stops being readable; a pipeline wider than that shows from its start. */
   fitted(width, height) {
     const boxes = [...this.draft.steps.map((s) => ({ ...this.at(s.name), w: WIDTH, h: heightOf(s, this.tools) })),
-                   ...P.dataBlocks(this.draft).map((k) => ({ ...this.at(P.blockId(k)), w: DATA_W, h: DATA_H }))];
+                   ...P.dataBlocks(this.draft).map((k) => ({ ...this.at(P.blockId(k)), w: DATA_W, h: DATA_H })),
+                   ...P.slots(this.draft, this.tools).map((s) => this.slotAt(s)).filter(Boolean).map((a) => ({ ...a, w: SLOT_W, h: SLOT_H }))];
     if (!boxes.length) return { x: 0, y: 0, k: 1 };
     const pad = 32;
     // across, a return path's loops reach RETURN past the blocks: the fit keeps them on the canvas too
@@ -178,7 +186,7 @@ export class Editor {
   }
 
   deleteSelected() {
-    if (this.readOnly || !this.selected) return;
+    if (this.readOnly || !this.selected || this.selected.kind === "slot") return;   // a slot goes with its links and keep
     const { kind, id } = this.selected;
     this.selected = null;
     this.onSelect(null);
@@ -206,9 +214,11 @@ export class Editor {
     this.viewport.setAttribute("transform", `translate(${x},${y}) scale(${k})`);
     this.linkLayer.replaceChildren();
     this.stepLayer.replaceChildren();
+    const slots = P.slots(this.draft, this.tools);
     for (const l of P.links(this.draft)) this.drawLink(l);
     for (const l of P.dataLinks(this.draft)) this.drawDataLink(l);
     for (const k of P.dataBlocks(this.draft)) this.drawBlock(k);
+    for (const slot of slots) this.drawSlot(slot);
     for (const step of this.draft.steps) this.drawStep(step);
     if (this.focusAfter) {                                     // a redraw replaces the focused element
       [...this.stepLayer.querySelectorAll(".node")].find((n) => focusKey(n) === this.focusAfter)?.focus();
@@ -220,17 +230,24 @@ export class Editor {
     return this.draft.layout[name] ?? { x: 40, y: 40 };
   }
 
+  /** Where a slot sits: just right of its step's output, never stored. null when that output isn't drawn. */
+  slotAt({ step, output }) {
+    const source = this.draft.steps.find((s) => s.name === step);
+    const out = source ? portsOf(source, this.tools).outputs.indexOf(output) : -1;
+    if (out < 0) return null;
+    const a = this.at(step);
+    return { x: a.x + WIDTH + SLOT_GAP, y: portY(a, out) - SLOT_H / 2 };
+  }
+
+  /** A link runs from its output's slot to the input. */
   drawLink(l) {
-    const source = this.draft.steps.find((s) => s.name === l.from.step);
     const target = this.draft.steps.find((s) => s.name === l.to.step);
-    if (!source || !target) return;
-    const out = portsOf(source, this.tools).outputs.indexOf(l.from.output);
-    const inp = portsOf(target, this.tools).inputs.indexOf(l.to.port);
-    if (out < 0 || inp < 0) return;
-    const a = this.at(source.name);
+    const a = this.slotAt(l.from);
+    const inp = target ? portsOf(target, this.tools).inputs.indexOf(l.to.port) : -1;
+    if (!a || inp < 0) return;
     const b = this.at(target.name);
     const id = linkKey(l);
-    const d = route(a.x + WIDTH, portY(a, out), b.x, portY(b, inp), a.y + heightOf(source, this.tools), b.y);
+    const d = route(a.x + SLOT_W, a.y + SLOT_H / 2, b.x, portY(b, inp), a.y + SLOT_H, b.y);
     const selected = this.selected?.kind === "link" && this.selected.id === id;
     el("path", { d, class: "edge-hit", "data-link": id }, this.linkLayer);
     el("path", { d, class: `edge${selected ? " selected" : ""}` }, this.linkLayer);
@@ -272,6 +289,32 @@ export class Editor {
     fit(id, DATA_W - 40, `block-id|${k}`);
     const port = el("circle", { class: "port port-out data-port", cx: DATA_W, cy: DATA_H / 2, r: 6, "data-side": "out", "data-block": k }, g);
     el("title", {}, port).textContent = `${k}: drag to an input`;
+  }
+
+  /** A data slot: the datatype an output carries, empty (dashed) until a run fills it, a dot when it is kept; the
+   *  short line in from its output, and one output on the right that wires like the step's. */
+  drawSlot(slot) {
+    const at = this.slotAt(slot);
+    if (!at) return;
+    el("path", { d: `M${at.x - SLOT_GAP},${at.y + SLOT_H / 2} H${at.x}`, class: "edge" }, this.linkLayer);
+    const datatype = this.dataSources.filter((d) => d.kind === "datatype" && d.id === slot.data).sort(P.byVersion).at(-1);
+    const name = datatype?.title || slot.data?.split("/").pop() || slot.output;
+    const selected = this.selected?.kind === "slot" && this.selected.id === slot.id;
+    const filled = this.statuses[slot.step] === "successful";
+    const g = el("g", {
+      class: `node slot-node${filled ? " filled" : ""}${slot.kept ? " kept" : ""}${selected ? " selected" : ""}`,
+      transform: `translate(${at.x},${at.y})`, "data-slot": slot.id, tabindex: 0, role: "button", "aria-pressed": String(selected),
+      "aria-label": `slot ${name} from ${slot.id}${filled ? ", filled" : ", empty"}${slot.kept ? ", kept" : ""}`,
+    }, this.stepLayer);
+    el("rect", { class: "slot-box", width: SLOT_W, height: SLOT_H, rx: 4 }, g);
+    el("title", {}, g).textContent = [name, slot.data, `from ${slot.id}`, slot.kept && "kept as a result"].filter(Boolean).join("\n");
+    if (slot.kept) el("circle", { class: "slot-kept", cx: 11, cy: SLOT_H / 2, r: 3.5 }, g);
+    const text = el("text", { class: "slot-title", x: 20, y: SLOT_H / 2 + 4 }, g);
+    text.textContent = name;
+    fit(text, SLOT_W - 30, `slot|${name}`);
+    const port = el("circle", { class: "port port-out", cx: SLOT_W, cy: SLOT_H / 2, r: 5, "data-side": "out",
+                                "data-step": slot.step, "data-port": slot.output, "data-slot": slot.id }, g);
+    el("title", {}, port).textContent = `${slot.id}: drag to an input`;
   }
 
   drawStep(step) {
@@ -342,16 +385,21 @@ export class Editor {
     const stepHit = e.target.closest?.(".node");
     if (port && port.dataset.side === "out" && !this.readOnly) {
       const from = port.dataset.block ? { data: port.dataset.block } : { step: port.dataset.step, output: port.dataset.port };
-      this.drag = { kind: "wire", from };
+      const slot = port.dataset.slot && this.slotAt(from);
+      this.drag = { kind: "wire", from, start: slot && { x: slot.x + SLOT_W, y: slot.y + SLOT_H / 2 } };
       this.wire = el("path", { class: `edge wiring${from.data ? " data-edge" : ""}` }, this.overlay);
     } else if (linkHit) {
       this.select({ kind: "link", id: linkHit.dataset.link });
+      return;
+    } else if (stepHit?.dataset.slot) {                       // a slot sits where its step puts it: select only
+      this.focusAfter = focusKey(stepHit);
+      this.select(selectionOf(stepHit));
       return;
     } else if (stepHit) {
       const block = stepHit.dataset.block;
       const name = block ? P.blockId(block) : stepHit.dataset.step;   // its name in the layout
       const p = this.at(name);
-      this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false };
+      this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false, origin: p };
       this.select(block ? { kind: "data", id: block } : { kind: "step", id: name });
     } else {
       this.drag = { kind: "pan", x: e.clientX - this.view.x, y: e.clientY - this.view.y };
@@ -376,6 +424,10 @@ export class Editor {
       this.render();
     } else if (drag.kind === "wire") {
       const at = this.toGraph(e.clientX, e.clientY);
+      if (drag.start) {
+        this.wire.setAttribute("d", curve(drag.start.x, drag.start.y, at.x, at.y));
+        return;
+      }
       if (drag.from.data) {
         const a = this.at(P.blockId(drag.from.data));
         this.wire.setAttribute("d", curve(a.x + DATA_W, a.y + DATA_H / 2, at.x, at.y));
@@ -393,7 +445,23 @@ export class Editor {
     this.drag = null;                                           // first: releasing capture fires lostpointercapture
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!drag) return;
-    if (drag.kind === "move" && drag.moved) this.change(this.draft);
+    if (drag.kind === "move" && drag.moved) {
+      // a block dropped on a slot fills it: the slot's readers read the block, which goes back where it was picked
+      // up (the gap between columns is narrower than a block: in the slot's place it would sit under a step)
+      const slot = drag.name.startsWith("data:") && document.elementsFromPoint?.(e.clientX, e.clientY)
+        .map((n) => n.closest?.("[data-slot]")).find(Boolean);
+      if (slot && !this.readOnly) {
+        const k = drag.name.slice("data:".length);
+        const found = P.slots(this.draft, this.tools).find((s) => s.id === slot.dataset.slot);
+        try {
+          return this.change(P.fillSlot(this.draft, this.tools, found.id, k, this.dataSources, drag.origin));
+        } catch (err) {
+          this.onProblem(err.message);
+          return this.change(P.moveStep(this.draft, drag.name, drag.origin.x, drag.origin.y));   // not left on the slot
+        }
+      }
+      this.change(this.draft);
+    }
     if (drag.kind === "wire") {
       this.wire?.remove();
       this.wire = null;

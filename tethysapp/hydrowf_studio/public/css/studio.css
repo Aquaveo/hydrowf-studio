@@ -239,3 +239,14 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .step-name:focus { border-color: var(--accent); background: var(--sheet); outline: 2px solid var(--accent); outline-offset: 1px; }
 .step-name-pencil { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; font-weight: 400; }
 .step-name-row:hover .step-name-pencil, .step-name:focus + .step-name-pencil { color: var(--accent); }
+
+/* a data slot: what a step's output carries to its readers; dashed and empty until a run fills it */
+.slot-box { fill: var(--panel); stroke: var(--edge); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.slot-node { cursor: pointer; }
+.slot-node.filled .slot-box { fill: var(--accent); stroke: #174f80; stroke-dasharray: none; }
+.slot-node.filled .slot-title { fill: #fff; }
+.slot-node.selected .slot-box { stroke: var(--slate); stroke-width: 3; }
+.slot-node:focus-visible .slot-box { stroke: var(--slate); stroke-width: 3; }
+.slot-title { fill: var(--ink); font-size: 11px; pointer-events: none; }
+.slot-kept { fill: var(--ink); pointer-events: none; }
+.slot-node.filled .slot-kept { fill: #fff; }

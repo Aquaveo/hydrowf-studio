@@ -458,7 +458,7 @@ test("a stored draft keeps its blocks and their places; arrange puts blocks in t
   assert.deepEqual(imported.layout["data:n/d@1.0.0"], { x: 40, y: 40 });
   const laid = P.arrange(back);
   assert.equal(laid.layout["data:hydrowf/nwm-forcing-3@1.0.0"].x, 40);
-  assert.equal(laid.layout["ngiab-preprocess"].x, 340);
+  assert.equal(laid.layout["ngiab-preprocess"].x, 460);
 });
 
 test("blocks never change the published pipeline; feeding replaces a constant", () => {
@@ -481,9 +481,9 @@ test("arrange wraps columns that don't fit the width onto a band below", () => {
   }
   d = { ...d, steps: d.steps.map((s, i) => (i ? { ...s, inputs: { x: { step: names[i - 1], output: "o" } } } : s)) };
   const wide = P.arrange(d, () => 100).layout;
-  assert.deepEqual(names.map((n) => wide[n].x), [40, 340, 640]);                // one band: a column per depth
-  const narrow = P.arrange(d, () => 100, { width: 700 }).layout;               // two columns fit
-  assert.deepEqual(names.map((n) => [narrow[n].x, narrow[n].y]), [[40, 40], [340, 40], [40, 200]]);
+  assert.deepEqual(names.map((n) => wide[n].x), [40, 460, 880]);                // one band: a column per depth
+  const narrow = P.arrange(d, () => 100, { width: 940 }).layout;               // two columns fit
+  assert.deepEqual(names.map((n) => [narrow[n].x, narrow[n].y]), [[40, 40], [460, 40], [40, 200]]);
   assert.deepEqual(names, ["one", "two", "three"]);                             // named from the tool, not its namespace
 });
 
@@ -494,7 +494,7 @@ test("arrange starts a new column when a depth's column would be taller than the
   d = { ...d, steps: d.steps.map((s) => (["one", "two", "three"].includes(s.name) ? { ...s, inputs: fed } : s)) };
   const layout = P.arrange(d, () => 100, { tall: 250 }).layout;            // two steps (100 + 40 + 100) fit a column
   assert.deepEqual(["root", "one", "two", "three"].map((n) => [layout[n].x, layout[n].y]),
-                   [[40, 40], [340, 40], [340, 180], [640, 40]]);
+                   [[40, 40], [460, 40], [460, 180], [880, 40]]);
   assert.deepEqual([layout.loose.x, layout.loose.y], [40, 340]);          // under the pipeline's band, not in its column
 });
 
@@ -601,4 +601,37 @@ test("a list constant (a many input's value) survives a stored draft, as hydrowf
   const d = P.setSource(P.addStep(P.emptyDraft(), RUNNER).draft, "ngiab-run", "hydrofabric", null);
   const listed = { ...d, steps: [{ ...d.steps[0], inputs: { modules: { value: ["cfe", "lstm"] }, bad: { value: [{ a: 1 }] } } }] };
   assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify(listed))).steps[0].inputs, { modules: { value: ["cfe", "lstm"] } });
+});
+
+test("slots come from links and kept outputs, never stored", () => {
+  const d = chain();
+  assert.deepEqual(P.slots(d, TOOLS).map((s) => [s.id, s.data, s.kept, s.readers]), [
+    ["ngiab-preprocess.ngen_run", "ngen-run", false, [{ step: "ngiab-run", port: "ngen_run" }]],
+    ["ngiab-run.ngen_run", "ngen-run", false, [{ step: "ngiab-to-cng", port: "ngen_run" }]],
+    ["ngiab-to-cng.cng", "ngen-cng", true, []],                                    // kept, read by nothing
+  ]);
+  assert.ok(!("slots" in d));
+  const unkept = P.setResult(d, "ngiab-to-cng", "cng", false);
+  assert.equal(P.slots(unkept, TOOLS).length, 2);                                 // neither read nor kept: no slot
+  const reopened = P.fromPipeline(P.toPipeline(d, TOOLS));                         // a published pipeline shows them
+  assert.deepEqual(P.slots(reopened, TOOLS).map((s) => s.id), P.slots(d, TOOLS).map((s) => s.id));
+});
+
+test("a data block dropped on a slot feeds every reader of it; a refusal changes nothing", () => {
+  let d = chain();
+  d = P.addStep(d, tool("ngiab-to-cng")).draft;                                   // a second reader: ngiab-to-cng-2
+  d = P.link(d, TOOLS, { step: "ngiab-run", output: "ngen_run" }, { step: "ngiab-to-cng-2", port: "ngen_run" });
+  const filled = P.fillSlot(d, TOOLS, "ngiab-run.ngen_run", "alice/my-run@1.0.0", DATA, { x: 500, y: 60 });
+  const ref = { data: { id: "alice/my-run", version: "1.0.0" } };
+  assert.deepEqual([filled.steps[2].inputs.ngen_run, filled.steps[3].inputs.ngen_run], [ref, ref]);
+  assert.deepEqual(filled.layout["data:alice/my-run@1.0.0"], { x: 500, y: 60 });
+  assert.ok(!P.slots(filled, TOOLS).some((s) => s.id === "ngiab-run.ngen_run"));   // read by nothing, not kept: gone
+  assert.throws(() => P.fillSlot(d, TOOLS, "ngiab-run.ngen_run", "hydrowf/hf-conus@2.2.0", DATA), /wants|hydrofabric/);
+  assert.throws(() => P.fillSlot(d, TOOLS, "ngiab-to-cng.cng", "alice/my-run@1.0.0", DATA), /nothing reads/);
+  const mixed = P.link(P.addStep(d, tool("run-reader")).draft, TOOLS,       // a third reader refuses the .tgz
+                       { step: "ngiab-run", output: "ngen_run" }, { step: "run-reader", port: "ngen_run" });
+  const before = JSON.stringify(mixed);
+  assert.throws(() => P.fillSlot(mixed, TOOLS, "ngiab-run.ngen_run", "alice/my-run@1.0.0", DATA), /\.tgz/);
+  assert.equal(JSON.stringify(mixed), before);
+  assert.ok(P.slotted(mixed, "ngiab-run", "ngen_run") && !P.slotted(filled, "ngiab-run", "ngen_run"));
 });

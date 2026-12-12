@@ -629,6 +629,37 @@ export function feedData(draft, tools, k, to, dataSources = []) {
   return addData(setSource(draft, to.step, to.port, { [kind]: { id, version } }), { id, version }, at);
 }
 
+/** The data slots: one per step output that a link reads or the pipeline keeps, as {id: "step.output", step,
+ *  output, data (its datatype, as the step chose), readers: [{step, port}], kept}. Worked out from the links and
+ *  results, never stored, so a pipeline saved before slots shows them too. */
+export function slots(draft, tools) {
+  const all = links(draft);                                // slotted() below says the same: read or kept
+  const ids = [...new Set([...all.map((l) => `${l.from.step}.${l.from.output}`), ...draft.results])];
+  return ids.flatMap((id) => {
+    const [step, output] = id.split(".");
+    const s = draft.steps.find((x) => x.name === step);
+    if (!s) return [];
+    const port = tools[key(s.tool)]?.outputs.find((o) => o.name === output);
+    return [{ id, step, output, data: port ? chosenFormat(s, port) : null, kept: draft.results.includes(id),
+              readers: all.filter((l) => l.from.step === step && l.from.output === output).map((l) => l.to) }];
+  });
+}
+
+/** Whether step `step`'s output `output` has a slot: a link reads it or the pipeline keeps it. */
+export const slotted = (draft, step, output) => draft.results.includes(`${step}.${output}`)
+  || links(draft).some((l) => l.from.step === step && l.from.output === output);
+
+/** The draft with the slot `id` filled by block `k`: every input that read the slot reads `k` instead, and the
+ *  block sits at `at`. All or nothing: throws with the first input's problem. */
+export function fillSlot(draft, tools, id, k, dataSources = [], at = undefined) {
+  const slot = slots(draft, tools).find((s) => s.id === id);
+  if (!slot?.readers.length) throw new Error(`nothing reads ${id}: link it to an input first`);
+  let next = draft;
+  for (const to of slot.readers) next = feedData(setSource(next, to.step, to.port, null), tools, k, to, dataSources);
+  const [bid, version] = k.split("@");
+  return at ? addData(next, { id: bid, version }, at) : next;
+}
+
 /** Why `text` can't label a block (core's Label, once trimmed), or null. */
 export const labelProblem = (text) => (text.length > 64 ? "a label is at most 64 characters"
   : /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]|\p{Cs}/u.test(text) ? "a label is plain text on one line" : null);
@@ -658,9 +689,9 @@ export function replaceBlock(draft, from, to) {
 }
 
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
-const WIDEST = 240;                                        // the widest node (a step), for wrapping
+const WIDEST = 390;                                        // a step and its slots (editor.js WIDTH + SLOT_GAP + SLOT_W), for wrapping
 
-export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 300, rowGap = 40, width = Infinity,
+export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 420, rowGap = 40, width = Infinity,
                                                       tall = Infinity, bandGap = 60 } = {}) {
   const column = new Map();
   const depth = (name, trail = new Set()) => {

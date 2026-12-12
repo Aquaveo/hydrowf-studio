@@ -199,7 +199,31 @@ function panel() {
     return;
   }
   if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) return box.replaceChildren(blockPanel(d, state.selected.id));
+  const slot = state.selected?.kind === "slot" && P.slots(d, state.tools).find((s) => s.id === state.selected.id);
+  if (slot) return box.replaceChildren(slotPanel(d, slot));
   box.replaceChildren(settingsForm(d));
+}
+
+/** A data slot: the datatype its step's output fills it with, what reads it, and whether the run keeps it. */
+function slotPanel(d, slot) {
+  const datatype = state.dataSources.filter((e) => e.kind === "datatype" && e.id === slot.data).sort(P.byVersion).at(-1);
+  const form = document.createElement("div");
+  form.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Read by</h4><ul class="problems"></ul>
+    <label class="keep"><input type="checkbox"> keep as a result</label>
+    <p class="muted small">Empty until a run fills it. Drag from its output (right) to a step's input to read it, or drop
+    a data block on it so its readers read that data instead.</p>`;
+  form.querySelector("h3").textContent = datatype?.title || slot.data || slot.output;
+  form.querySelector(".num").textContent = slot.data ?? "datatype not known";
+  form.querySelector(".small").textContent = `filled by ${slot.id}`;
+  form.querySelector("ul").append(...(slot.readers.length ? slot.readers.map((r) => `${r.step}.${r.port}`) : ["nothing yet"]).map((text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+  const keep = form.querySelector("input");
+  keep.checked = slot.kept;
+  keep.addEventListener("change", () => update(P.setResult(d, slot.step, slot.output, keep.checked)));
+  return form;
 }
 
 /** A block's label in this pipeline, as its panel's heading field (empty: the entry's title shows), then what the

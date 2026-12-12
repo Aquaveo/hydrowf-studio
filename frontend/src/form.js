@@ -1,6 +1,6 @@
 // A step's panel: where each tool input gets its value, and what happens to each output.
 // fieldsFor/outputsFor/parseValue are pure (tested); renderStep draws them.
-import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, configChoices, dataChoices, isLink, isRunInput, stepProblems, valueProblem } from "./pipeline.js";
+import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, configChoices, dataChoices, isLink, isRunInput, slotted, stepProblems, valueProblem } from "./pipeline.js";
 
 const SCALARS = ["string", "int", "float", "boolean", "enum"];
 
@@ -245,7 +245,9 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
     } else if (out.chosen) {
       row.append(el("small", { class: "muted" }, out.chosen));
     }
-    if (out.linkable) {
+    if (out.linkable && slotted(draft, step.name, out.name)) {
+      row.append(el("small", { class: "muted" }, "has a slot: select it on the canvas to keep it"));
+    } else if (out.linkable) {
       const keep = el("input", { type: "checkbox", disabled: readOnly });
       keep.checked = out.kept;
       keep.addEventListener("change", () => onResult(out.name, keep.checked));
