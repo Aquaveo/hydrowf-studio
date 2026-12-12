@@ -101,6 +101,7 @@ test("a run field's value is checked like /ogc will", () => {
   assert.equal(runProblem(field({ type: "number", kind: "integer", value: "4.5" })), "x is a whole number");
   assert.match(runProblem(field({ type: "number", kind: "integer", value: "9007199254740993" })), /too large/);
   assert.equal(runProblem(field({ value: "gage-1", pattern: "^(gage)-[0-9]+$" })), null);
+  assert.match(runProblem(field({ value: "{{workflow.name}}" })), /can't hold/);           // Argo would read it
   assert.match(runProblem(field({ value: "xgage-1", pattern: "(gage)-[0-9]+" })), /doesn't match/);   // the whole value
   const file = { pattern: "^s3://[^/]+/.+", patterns: ["^(?:.+\\.gpkg)$"] };          // a file input: s3, then allOf
   assert.equal(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_nextgen.gpkg" })), null);

@@ -97,6 +97,7 @@ export function runProblem(field) {
   if (field.badInput) return `${field.name} is a number`;
   const value = String(field.value ?? "").trim();
   if (value === "") return field.required ? `${field.name} is required` : null;
+  if (/[{}$\x00-\x1f]/.test(value)) return `${field.name} can't hold {, }, $ or control characters`;   // as /ogc
   if (field.kind === "array") {             // words in order; `items`: each word's schema (type, enum)
     const words = runWords(value);
     if (words.length > MAX_ITEMS) return `${field.name} takes at most ${MAX_ITEMS} items`;
