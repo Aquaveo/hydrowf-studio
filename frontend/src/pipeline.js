@@ -168,6 +168,13 @@ export function configChoices(port, dataSources) {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : byVersion(a, b)));
 }
 
+/** The configs a run input takes, as "<id>@<version>": `refs` is its x-hydrowf-schemas from /ogc's description
+ *  ("<schema id>@<version>"), so the Run dialog offers what the step panel would. */
+export function runConfigChoices(refs, dataSources) {
+  const schemas = refs.map((ref) => ({ id: ref.slice(0, ref.lastIndexOf("@")), version: ref.slice(ref.lastIndexOf("@") + 1) }));
+  return configChoices({ type: "config", schemas }, dataSources).map(key);
+}
+
 /** The data sources `port` of `tool` can take (their type is the port's datatype): copies of one datatype under
  *  several ids, so by id, then oldest version first. */
 export function dataChoices(port, tool, dataSources) {

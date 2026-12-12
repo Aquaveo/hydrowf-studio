@@ -879,6 +879,10 @@ function runField(name, input, value) {
     control = document.createElement("input");
     control.spellcheck = false;
     control.placeholder = Array.isArray(schema.default) ? `(default: ${schema.default.join(" ")})` : "";
+  } else if (Array.isArray(input["x-hydrowf-schemas"])) {      // a config: the ones the caller can see that fit
+    control = document.createElement("select");
+    control.append(new Option("", ""), ...P.runConfigChoices(input["x-hydrowf-schemas"], state.dataSources)
+      .map((ref) => new Option(ref, ref)));
   } else if (Array.isArray(schema.enum)) {
     control = document.createElement("select");
     control.append(new Option(schema.default != null ? `(default: ${schema.default})` : "", ""),
