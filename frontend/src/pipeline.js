@@ -46,6 +46,13 @@ export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", descript
 const semverKey = (v) => String(v).split(".").map((n) => n.padStart(10, "0")).join(".");
 export const byVersion = (a, b) => (semverKey(a.version) < semverKey(b.version) ? -1 : semverKey(a.version) > semverKey(b.version) ? 1 : 0);
 
+/** Where a datatype's data sits in a step's work folder (its `holds`): "ngen-run/" for a directory, the name for a
+ *  file; null when the datatype does not say. */
+export function holdsLabel(datatype) {
+  const holds = datatype?.holds;
+  return holds ? `${holds.name}${holds.kind === "directory" ? "/" : ""}` : null;
+}
+
 /** The datatype a step writes to its tool's `output`: the step's choice, else the port's first format. */
 export function chosenFormat(step, port) {
   return step.formats?.[port.name] ?? port.formats?.[0] ?? port.data ?? null;
