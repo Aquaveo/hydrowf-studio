@@ -764,7 +764,12 @@ async function openRun() {
     return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
                "(changed values alone run as they are)", "error");
   }
-  const id = `${P.ogcId(d.id)}@${d.version}`;
+  return runDialog(`${P.ogcId(d.id)}@${d.version}`, P.runValues(d, state.tools), d, "the draft's");
+}
+
+/** The Run dialog for one published version: its fields prefilled with `values` (whose, for a value that doesn't
+ *  fit), the outputs to keep offered from `keepFrom`, a draft of that pipeline. */
+async function runDialog(id, values, keepFrom, whose) {
   let description;
   try { description = await api.process(id); } catch (err) {
     if (err instanceof ApiError && err.status === 404) return say(`${id} isn't published yet (or was published under a minute ago)`, "error");
@@ -774,16 +779,15 @@ async function openRun() {
   const fields = $("run-fields");
   const error = $("run-error");
   error.textContent = "";
-  const values = P.runValues(d, state.tools);                // the draft's values, not the ones published
   const fixed = Object.keys(values).filter((name) => !(name in (description.inputs ?? {})));
   if (fixed.length) {                                        // published with them fixed: a run can't change them
     return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
   }
   fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
   const unfit = [...fields.querySelectorAll("[data-prefill]")].filter((c) => c.value !== c.dataset.prefill);
-  error.textContent = unfit.length ? `the draft's ${unfit.map((c) => c.dataset.input).join(", ")} doesn't fit: set it here` : "";
+  error.textContent = unfit.length ? `${whose} ${unfit.map((c) => c.dataset.input).join(", ")} doesn't fit: set it here` : "";
   const keepList = $("run-keep-list");
-  keepList.replaceChildren(...keepChoices(d, state.tools).map((choice) => {
+  keepList.replaceChildren(...keepChoices(keepFrom, state.tools).map((choice) => {
     const box = document.createElement("input");
     Object.assign(box, { type: "checkbox", value: choice.ref });
     const label = document.createElement("label");
@@ -883,7 +887,7 @@ function runField(name, input, value) {
     control.setAttribute("aria-describedby", note.id);
     label.append(note);
   }
-  if (value !== undefined) {
+  if (value != null) {                                       // null: an optional input left unset
     if (control.type === "checkbox") control.checked = value === true;
     else control.value = control.dataset.prefill = Array.isArray(value) ? value.join(" ") : String(value);
   }
@@ -1023,6 +1027,15 @@ function jobPanel() {
   if (job.paused) box.append(pausedNotice(job));
   if (job.results) box.append(resultList(job.results));
   if (job.kept.length) box.append(keptList(job));
+  if (job.pipeline && runDraft(job)) {
+    const again = document.createElement("button");
+    again.textContent = "Run again…";
+    again.title = job.inputs ? "Start a new run of this version with this run's values, to change some"
+      : "Start a new run of this version (this run's values weren't recorded: its fields show the defaults)";
+    again.addEventListener("click", () => runDialog(`${P.ogcId(job.pipeline.id)}@${job.pipeline.version}`,
+                                                    job.inputs ?? {}, runDraft(job), "this run's"));
+    box.append(again);
+  }
   const dismiss = document.createElement("button");
   dismiss.className = "danger";
   const left = job.kept.filter((ref) => !job.deleted.has(ref) && !job.published.has(ref));   // kept, still nobody's data
