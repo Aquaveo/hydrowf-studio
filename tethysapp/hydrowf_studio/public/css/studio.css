@@ -163,6 +163,8 @@ dialog::backdrop { background: rgb(34 50 58 / .35); }
 dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .keep-box { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 4px 8px 8px; }
 .keep-box label.keep { display: block; color: var(--ink); }
+.checklist { border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; max-height: 12em; overflow-y: auto; }
+.checklist label { display: block; }
 .kept ul { list-style: none; margin: 4px 0; padding: 0; }
 .kept li { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 .kept code { font-size: 11px; }

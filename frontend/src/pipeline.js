@@ -346,7 +346,8 @@ export function links(draft) {
 
 // ---- the pipeline JSON
 
-const PORT_FIELDS = ["type", "data", "schemas", "symbols", "many", "pattern", "optional", "default", "description"];
+const PORT_FIELDS = ["type", "data", "schemas", "symbols", "many", "pattern", "optional", "default", "default_from",
+                     "description"];
 
 function portSpec(name, port) {
   const spec = { name };
@@ -409,7 +410,8 @@ export function toPipeline(draft, tools) {
       const run = asked.find((a) => a.step === s.name && a.port.name === port);
       inputs[port] = run ? { input: run.named } : src;
     }
-    return { name: s.name, tool: { ...s.tool }, inputs, ...(Object.keys(s.formats ?? {}).length ? { formats: { ...s.formats } } : {}) };
+    return { name: s.name, tool: { ...s.tool }, inputs, ...(Object.keys(s.formats ?? {}).length ? { formats: { ...s.formats } } : {}),
+             ...(s.for_each ? { for_each: s.for_each } : {}) };      // run once per config of that input
   });
   const outputs = {};
   for (const r of draft.results) {
@@ -459,12 +461,16 @@ export function shapeChange(before, after) {
 /** What fed each input of a run's step, from the draft of the version it ran (fromPipeline) and the values the run
  *  recorded (null for a run from before the record): [{port, text, note}]. A run input the run didn't record shows
  *  its published default, said so. */
-export function runStepInputs(draft, step, recorded) {
+export function runStepInputs(draft, step, recorded, branch = null) {
   const shown = (v) => (v == null ? "not set" : Array.isArray(v) ? v.join(" ") : String(v));
-  const s = draft.steps.find((x) => x.name === step);
+  const s = draft.steps.find((x) => x.name === (branch?.step ?? step));     // a copy runs its step's inputs
   return Object.entries(s?.inputs ?? {}).map(([port, src]) => {
     if (isRunInput(src)) {
       const name = src.input;                                               // published: always a name
+      if (branch && Array.isArray(recorded?.[name])) return { port, text: branch.config, note: `run input ${name}: this branch's` };
+      if (branch && recorded?.[name] == null && draft.inputs?.[name]?.default_from) {
+        return { port, text: configLabel(branch.config), note: `run input ${name}: named after this branch's config` };
+      }
       if (recorded && Object.hasOwn(recorded, name)) return { port, text: shown(recorded[name]), note: `run input ${name}` };
       return { port, text: shown(draft.inputs?.[name]?.default), note: `run input ${name}: published default, not recorded` };
     }
@@ -475,11 +481,36 @@ export function runStepInputs(draft, step, recorded) {
   });
 }
 
+/** A job's step statuses as the canvas draws them: a step the run made once per config (`branches`, /ogc's
+ *  {"<step>-<n>": {step, config}}) shows one status for all its copies, and `copies` says how many it made. */
+export function foldStatuses(steps, branches) {
+  const statuses = {};
+  const copies = {};
+  const of = {};                                             // drawn step -> its copies' statuses
+  for (const [name, status] of Object.entries(steps ?? {})) {
+    const step = branches?.[name]?.step;
+    if (step) (of[step] ??= []).push(status);
+    else statuses[name] = status;
+  }
+  for (const [step, all] of Object.entries(of)) {
+    statuses[step] = combinedStatus(all);
+    copies[step] = all.length;
+  }
+  return { statuses, copies };
+}
+
+/** One status for a step's copies, each one of pending, running, successful, failed, skipped, cached. */
+export function combinedStatus(all) {
+  // the first one any copy has: a failure shows at once, and successful only when every copy is
+  return ["failed", "running", "pending", "skipped", "cached", "successful"].find((s) => all.includes(s)) ?? all[0];
+}
+
 /** A published pipeline opened as a draft: its inputs keep their names and specs, its outputs stay kept. */
 export function fromPipeline(pipeline) {
   const steps = pipeline.steps.map((s) => ({
     name: s.name, tool: { ...s.tool }, formats: { ...(s.formats ?? {}) },
     inputs: Object.fromEntries(Object.entries(s.inputs ?? {}).map(([port, src]) => [port, { ...src }])),
+    ...(s.for_each ? { for_each: s.for_each } : {}),
   }));
   const inputs = Object.fromEntries((pipeline.inputs ?? []).map((p) => [p.name, { ...p }]));
   const results = Object.values(pipeline.outputs ?? {}).map((l) => `${l.step}.${l.output}`);
@@ -514,7 +545,8 @@ export function normalizeDraft(raw) {
         typeof s.tool.version !== "string") throw new Error("a step needs a name and a tool");
     const inputs = isObject(s.inputs) ? Object.fromEntries(Object.entries(s.inputs).filter(([, v]) => isSource(v))) : {};
     return { name: s.name, tool: { id: s.tool.id, version: s.tool.version }, inputs,
-             formats: isObject(s.formats) ? { ...s.formats } : {} };
+             formats: isObject(s.formats) ? { ...s.formats } : {},
+             ...(typeof s.for_each === "string" && s.for_each ? { for_each: s.for_each } : {}) };
   });
   const data = Array.isArray(raw.data) ? [...new Set(raw.data.filter((k) => typeof k === "string" && /^[^@]+@[^@]+$/.test(k)))] : [];
   const layout = {};

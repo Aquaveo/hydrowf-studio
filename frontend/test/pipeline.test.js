@@ -215,6 +215,16 @@ test("a published pipeline opens as a draft that publishes the same pipeline", (
   assert.ok(reopened.layout["ngiab-to-cng"].x > reopened.layout["ngiab-run"].x);       // arranged by depth
 });
 
+test("a step run once per config, and an input named after a config, survive opening, storing and publishing", () => {
+  let d = P.setSource(chain(), "ngiab-preprocess", "feature", { input: true });
+  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { input: true });
+  const published = P.toPipeline(d, TOOLS);
+  published.steps[1].for_each = "feature";                    // the fields only: whether they fit is core's to say
+  published.inputs[0].default_from = "hydrofabric";
+  const stored = P.normalizeDraft(JSON.parse(JSON.stringify(P.fromPipeline(published))));
+  assert.deepEqual(P.toPipeline(stored, TOOLS), published);
+});
+
 test("problems name what the registry would refuse", () => {
   assert.deepEqual(P.problems(P.emptyDraft(), TOOLS),
                    ["the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .", "the pipeline needs a title",
@@ -656,4 +666,37 @@ test("configLabel names an input after its config as hydrowf-core's config_label
   assert.equal(P.configLabel("alice/quick"), "");
   assert.equal(P.configLabel(""), "");
   assert.match(P.configLabel("a/b@1.2.3"), /^[A-Za-z0-9][A-Za-z0-9_-]*$/);
+});
+
+const LSTM = "hydrowf/lstm-realization@0.1.0";
+const CFE = "hydrowf/sloth-nom-cfe-realization@0.1.0";
+const BRANCHES = { "run-1": { step: "run", config: LSTM }, "run-2": { step: "run", config: CFE },
+                   "to-cng-1": { step: "to-cng", config: LSTM }, "to-cng-2": { step: "to-cng", config: CFE } };
+
+test("foldStatuses draws a step run once per config as one step, saying how many copies ran", () => {
+  const steps = { models: "successful", "run-1": "successful", "run-2": "successful", "to-cng-1": "pending", "to-cng-2": "pending" };
+  assert.deepEqual(P.foldStatuses(steps, BRANCHES), { statuses: { models: "successful", run: "successful", "to-cng": "pending" },
+                                                      copies: { run: 2, "to-cng": 2 } });
+  assert.deepEqual(P.foldStatuses({ run: "running" }, {}), { statuses: { run: "running" }, copies: {} });   // no branches
+  assert.deepEqual(P.foldStatuses(undefined, undefined), { statuses: {}, copies: {} });
+});
+
+test("combinedStatus shows a failure at once and success only when every copy succeeded", () => {
+  assert.equal(P.combinedStatus(["running", "failed"]), "failed");
+  assert.equal(P.combinedStatus(["successful", "running"]), "running");
+  assert.equal(P.combinedStatus(["successful", "skipped"]), "skipped");
+  assert.equal(P.combinedStatus(["successful", "successful"]), "successful");
+  assert.equal(P.combinedStatus(["cached", "successful"]), "cached");
+});
+
+test("runStepInputs shows a copy its own config and the name /ogc gave it", () => {
+  const ran = { steps: [{ name: "to-cng", inputs: { ngen_run: { step: "run", output: "ngen_run" }, configuration_name: { input: "configuration_name" } } },
+                        { name: "run", inputs: { realization: { input: "realization" } } }],
+                inputs: { realization: { type: "config", many: true }, configuration_name: { type: "string", default_from: "realization" } } };
+  const recorded = { realization: [LSTM, CFE], configuration_name: null };
+  assert.deepEqual(P.runStepInputs(ran, "run-2", recorded, BRANCHES["run-2"]),
+                   [{ port: "realization", text: CFE, note: "run input realization: this branch's" }]);
+  assert.deepEqual(P.runStepInputs(ran, "to-cng-1", recorded, BRANCHES["to-cng-1"])[1],
+                   { port: "configuration_name", text: "lstm-realization_0-1-0",
+                     note: "run input configuration_name: named after this branch's config" });
 });
