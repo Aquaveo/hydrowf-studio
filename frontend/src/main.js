@@ -136,8 +136,8 @@ function canvas() {
   const d = draft();
   if ($("studio").dataset.view === "runs") {                // the open run's own pipeline, as it ran: not editable
     const ran = runDraft(state.job);
-    editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true,
-                                                     statuses: ran ? state.job.steps : {} });
+    const { statuses, copies } = ran ? P.foldStatuses(state.job.steps, state.job.branches) : { statuses: {}, copies: {} };
+    editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true, statuses, copies });
   } else {
     editor.show(d, state.tools, { dataSources: state.dataSources, problems: P.problems(d, state.tools, state.dataSources) });
   }
@@ -815,7 +815,13 @@ async function runDialog(id, values, keepFrom, whose) {
     const isTyped = () => named.value !== "" && named.value !== P.configLabel(source.value);
     let typed = isTyped();
     named.addEventListener("input", () => { typed = isTyped(); });
-    const follow = () => { if (!typed) named.value = P.configLabel(source.value); };
+    const placeholder = named.placeholder;
+    const follow = () => {
+      named.disabled = runWords(source.value).length > 1;   // several configs: /ogc names each branch after its own
+      named.placeholder = named.disabled ? "each branch is named after its config" : placeholder;
+      if (named.disabled) named.value = "";
+      else if (!typed) named.value = P.configLabel(source.value);
+    };
     source.addEventListener("change", follow);
     follow();
   }
@@ -876,17 +882,46 @@ async function runDialog(id, values, keepFrom, whose) {
   $("run-dialog").showModal();
 }
 
+/** A list of configs as checkboxes, one control as the Run dialog reads it: `value` is the checked ones, in list
+ *  order, separated by spaces (a config's id@version has none), as a list field's text is. */
+function configChecklist(name, refs) {
+  const box = document.createElement("div");
+  box.className = "checklist";
+  box.setAttribute("role", "group");
+  box.dataset.checklist = "true";
+  box.append(...refs.map((ref) => {
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    Object.assign(check, { type: "checkbox", value: ref, name: `run-${name}` });
+    label.append(check, ` ${ref}`);
+    return label;
+  }));
+  const checks = () => [...box.querySelectorAll("input")];
+  Object.defineProperty(box, "value", {
+    get: () => checks().filter((c) => c.checked).map((c) => c.value).join(" "),
+    set: (text) => { const chosen = new Set(runWords(text)); for (const c of checks()) c.checked = chosen.has(c.value); },
+  });
+  box.focus = () => checks()[0]?.focus();
+  return box;
+}
+
 function runField(name, input, value) {
   const schema = input.schema ?? {};
   const required = (input.minOccurs ?? 1) >= 1 && schema.default == null;
-  const label = document.createElement("label");
+  let label = document.createElement("label");
   label.className = "field";
   const title = document.createElement("span");
   title.className = "field-title";
   title.textContent = `${input.title || name}${required ? " *" : ""}`;
   let control;
   const each = schema.type === "array" ? schema.items ?? {} : schema;       // a list: patterns and choices are each item's
-  if (schema.type === "array") {
+  if (schema.type === "array" && Array.isArray(input["x-hydrowf-schemas"])) {   // configs: one branch each
+    control = configChecklist(name, P.runConfigChoices(input["x-hydrowf-schemas"], state.dataSources));
+    label = document.createElement("div");                  // its checkboxes have labels of their own
+    label.className = "field";
+    title.id = `run-title-${name}`;
+    control.setAttribute("aria-labelledby", title.id);
+  } else if (schema.type === "array") {
     control = document.createElement("input");
     control.spellcheck = false;
     control.placeholder = Array.isArray(schema.default) ? `(default: ${schema.default.join(" ")})` : "";
@@ -921,7 +956,8 @@ function runField(name, input, value) {
   if (schema.type === "array") {
     const hint = document.createElement("small");
     hint.className = "muted small";
-    hint.textContent = Array.isArray(each.enum) ? `in order, separated by spaces, from: ${each.enum.join(" ")}` : "in order, separated by spaces";
+    hint.textContent = control.dataset.checklist ? "each one checked runs as its own branch, in this order"
+      : Array.isArray(each.enum) ? `in order, separated by spaces, from: ${each.enum.join(" ")}` : "in order, separated by spaces";
     label.append(hint);
   }
   if (input.description) {                                  // shown, not a tooltip: it says which file goes where
@@ -998,7 +1034,8 @@ async function pollJob(job) {
     finished = ACTIVE.includes(job.record?.status) && !ACTIVE.includes(record.status);   // seen running, now done
     const pipeline = answer.pipeline?.id && answer.pipeline?.version ? answer.pipeline : null;   // what it ran
     const inputs = answer.inputs && typeof answer.inputs === "object" ? answer.inputs : null;   // the values it ran with
-    Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs });
+    const branches = answer.branches && typeof answer.branches === "object" ? answer.branches : {};   // copy -> {step, config}
+    Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs, branches });
     answered();
     if (job.logStep) await readLog(job, current);
   } catch (err) {
@@ -1049,7 +1086,8 @@ function jobPanel() {
     open.dataset.step = step;
     open.setAttribute("aria-pressed", String(job.logStep === step));
     open.title = job.logStep === step ? "Close its log" : "Show its log";
-    open.textContent = `${step}: ${status}`;
+    const branch = job.branches?.[step];                    // a copy of a step run once per config: which one
+    open.textContent = `${step}: ${status}${branch ? ` · ${branch.config}` : ""}`;
     open.addEventListener("click", async () => {
       const opening = job.logStep !== step;
       Object.assign(job, { logStep: opening ? step : null, log: null, logError: "", logScroll: null });
@@ -1112,7 +1150,7 @@ function inputsView(job) {
   const title = document.createElement("h4");
   title.textContent = `Inputs · ${job.logStep}`;
   const list = document.createElement("dl");
-  for (const { port, text, note } of P.runStepInputs(runDraft(job), job.logStep, job.inputs)) {
+  for (const { port, text, note } of P.runStepInputs(runDraft(job), job.logStep, job.inputs, job.branches?.[job.logStep])) {
     const name = document.createElement("dt");
     name.textContent = port;
     const value = document.createElement("dd");

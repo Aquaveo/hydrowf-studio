@@ -94,6 +94,7 @@ export class Editor {
     this.tools = {};
     this.dataSources = [];
     this.statuses = {};                        // step -> a job's step status, while one is shown
+    this.copies = {};                          // step -> how many copies the job ran (once per config)
     this.problems = [];                        // the draft's problems(), counted on each step
     this.readOnly = false;
     this.selected = null;                      // {kind: "step"|"data"|"link", id}
@@ -121,8 +122,8 @@ export class Editor {
     });
   }
 
-  show(draft, tools, { dataSources = this.dataSources, statuses = {}, problems = [], readOnly = false } = {}) {
-    Object.assign(this, { draft, tools, dataSources, statuses, problems, readOnly });
+  show(draft, tools, { dataSources = this.dataSources, statuses = {}, copies = {}, problems = [], readOnly = false } = {}) {
+    Object.assign(this, { draft, tools, dataSources, statuses, copies, problems, readOnly });
     if (this.selected && !this.exists(this.selected)) this.select(null);
     this.render();
   }
@@ -330,18 +331,19 @@ export class Editor {
       class: `node tint-${this.tint(step.tool.id.split("/")[0])} status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-step": step.name,
       tabindex: 0, role: "button", "aria-pressed": String(selected),
-      "aria-label": `step ${step.name}${status ? `, ${status}` : ""}${flag ? `, ${flag}` : ""}`,
+      "aria-label": `step ${step.name}${this.copies[step.name] ? `, run ${this.copies[step.name]} times` : ""}${status ? `, ${status}` : ""}${flag ? `, ${flag}` : ""}`,
     }, this.stepLayer);
     el("rect", { class: "node-box", width: WIDTH, height: heightOf(step, this.tools), rx: 6 }, g);
     el("rect", { class: "node-head", width: WIDTH, height: HEAD - 6, rx: 6 }, g);
     el("rect", { class: "node-ring", x: 4, y: 4, width: WIDTH - 8, height: heightOf(step, this.tools) - 8, rx: 3 }, g);   // running: the doubled line
-    el("title", {}, g).textContent = step.name;
+    const each = step.for_each ? ` × ${step.for_each}` : "";     // runs once per config of that input
+    el("title", {}, g).textContent = step.for_each ? `${step.name}: runs once per ${step.for_each} chosen` : step.name;
     const title = el("text", { class: "node-title", x: 10, y: 17 }, g);
-    title.textContent = step.name;
+    title.textContent = `${step.name}${each}`;
     let corner = null;
     if (status) {
       corner = el("text", { class: "node-status", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g);
-      corner.textContent = status;
+      corner.textContent = this.copies[step.name] ? `${status} ×${this.copies[step.name]}` : status;
     } else if (flag) {                                         // the count, unless a job's status has the corner
       corner = el("text", { class: "node-problems", x: WIDTH - 10, y: 17, "text-anchor": "end" }, g);
       corner.textContent = flag;
