@@ -152,20 +152,44 @@ export function dataSourceProblem(port, data, tool, dataSources) {
   return null;
 }
 
+/** The schema versions a config fed to `port` may follow (hydrowf-core models.accepted_schemas): a config port's
+ *  `schemas`, or the one a file port's datatype names (its newest version's `config_schema`, written into the
+ *  step as the file); null when `port` takes no config. */
+export function acceptedSchemas(port, dataSources = []) {
+  if (port.type === "config") return port.schemas ?? [];
+  if (port.type !== "file") return null;
+  const datatype = dataSources.filter((d) => d.kind === "datatype" && d.id === port.data).sort(byVersion).at(-1);
+  return datatype?.config_schema ? [datatype.config_schema] : null;
+}
+
 /** Why `config` can't feed `port`, or null: a config port takes the configs of the schema versions it lists, the
- *  pinned versions only (hydrowf-core argo.step_config). */
-export function configProblem(port, config) {
-  if (port.type !== "config") return `a ${port.type} parameter can't take a config`;
+ *  pinned versions only (hydrowf-core argo.step_config), a file port those of its datatype's schema. */
+export function configProblem(port, config, dataSources = []) {
+  const accepted = acceptedSchemas(port, dataSources);
+  if (!accepted) {
+    return port.type === "file" ? `a file parameter takes a config only when its datatype names a schema (${port.data} names none)`
+      : `a ${port.type} parameter can't take a config`;
+  }
   if (!config || config.kind !== "config") return "that config isn't in the registry";
-  const takes = (port.schemas ?? []).map(key);
+  const takes = accepted.map(key);
   if (!takes.includes(key(config.type))) return `config ${config.id} follows ${key(config.type)}, the parameter takes ${takes.join(" or ")}`;
   return null;
 }
 
 /** The configs `port` can take: by id, then oldest version first. */
 export function configChoices(port, dataSources) {
-  return ofKind(dataSources, "config").filter((c) => !configProblem(port, c))
+  if (!acceptedSchemas(port, dataSources)) return [];
+  return ofKind(dataSources, "config").filter((c) => !configProblem(port, c, dataSources))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : byVersion(a, b)));
+}
+
+/** The data a run input `spec` (a published pipeline input) can be given, from /ogc's /data answers: hosted data
+ *  of its datatype, as {s3, label}, by label. A file or directory input takes the s3:// address; none for others. */
+export function runDataChoices(spec, data) {
+  if (!spec || !["file", "directory"].includes(spec.type) || !spec.data) return [];
+  return (data ?? []).filter((d) => d.s3 && d.type?.id === spec.data)
+    .map((d) => ({ s3: d.s3, label: `${d.title || d.id} (${d.id}@${d.version})` }))
+    .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
 }
 
 /** A config's "<id>@<version>" as a name: "<name>_<version>", dots as dashes (hydrowf-core argo.config_label),
@@ -349,6 +373,15 @@ export function links(draft) {
 const PORT_FIELDS = ["type", "data", "schemas", "symbols", "many", "pattern", "optional", "default", "default_from",
                      "description"];
 
+/** The port a run is asked for: a file port that takes a config (acceptedSchemas) is asked for a config of its
+ *  schema, as the run picks a saved one (hydrowf-core writes it into the step as the file). */
+function askedAs(port, dataSources) {
+  const schemas = port.type === "file" ? acceptedSchemas(port, dataSources) : null;
+  if (!schemas) return port;
+  const { data: _data, pattern: _pattern, formats: _formats, ...rest } = port;
+  return { ...rest, type: "config", schemas };
+}
+
 function portSpec(name, port) {
   const spec = { name };
   for (const f of PORT_FIELDS) {
@@ -393,13 +426,13 @@ function runInputs(draft, tools) {
 /** The hydrowf-core Pipeline JSON for the registry. Run inputs become the pipeline's inputs (the tool port,
  *  without its `path`, or the published spec); kept outputs its outputs, named by the output when that is
  *  unique, else step-output. Inputs naming a port the tool doesn't have are left out (problems() says so). */
-export function toPipeline(draft, tools) {
+export function toPipeline(draft, tools, dataSources = []) {
   const asked = runInputs(draft, tools);
   const specs = new Map();
   for (const a of asked) {
     if (!specs.has(a.named)) {
       specs.set(a.named, a.published && draft.inputs?.[a.named] ? { ...draft.inputs[a.named], name: a.named }
-        : "value" in a ? { ...portSpec(a.named, a.port), default: a.value } : portSpec(a.named, a.port));
+        : "value" in a ? { ...portSpec(a.named, a.port), default: a.value } : portSpec(a.named, askedAs(a.port, dataSources)));
     }
   }
   const steps = draft.steps.map((s) => {
@@ -433,8 +466,8 @@ export function runValues(draft, tools) {
 
 /** What a run needs published: steps, links, blocks, inputs and outputs, without the inputs' defaults (values a
  *  run sends), titles or labels. Equal shapes run alike given the same answers. */
-export function pipelineShape(draft, tools) {
-  const { inputs, steps, outputs } = toPipeline(draft, tools);
+export function pipelineShape(draft, tools, dataSources = []) {
+  const { inputs, steps, outputs } = toPipeline(draft, tools, dataSources);
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));   // not set order
   return JSON.stringify({ inputs: inputs.map(({ default: _, ...spec }) => spec).sort((a, b) => (a.name < b.name ? -1 : 1)),
                           steps: steps.map((s) => ({ ...s, inputs: sorted(s.inputs) })), outputs: sorted(outputs) });
@@ -593,7 +626,7 @@ export function problems(draft, tools, dataSources = []) {
         const problem = dataSourceProblem(port, dataByKey.get(key(src.data)), tool, dataSources);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
       } else if ("config" in src) {
-        const problem = configProblem(port, dataByKey.get(key(src.config)));
+        const problem = configProblem(port, dataByKey.get(key(src.config)), dataSources);
         if (problem) found.push(`${s.name}.${port.name}: ${problem}`);
       } else if (isLink(src)) {
         const problem = linkFit(draft, tools, { step: src.step, output: src.output }, { step: s.name, port: port.name }, dataSources);
@@ -666,7 +699,7 @@ export function feedProblem(draft, tools, k, to, dataSources = []) {
   if (!port) return `${to.step} has no input ${to.port}`;
   if (isLink(step.inputs[to.port])) return `${to.step}.${to.port} is already linked`;
   const entry = dataSources.find((d) => BLOCK_KINDS.includes(d.kind) && key(d) === k);
-  if (entry?.kind === "config") return configProblem(port, entry);
+  if (entry?.kind === "config") return configProblem(port, entry, dataSources);
   return dataSourceProblem(port, entry, tool, dataSources);
 }
 
