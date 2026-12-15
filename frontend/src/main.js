@@ -642,7 +642,17 @@ function templateList() {
       const d = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
       newDraft({ ...d, id: "", version: "0.1.0", title: `Copy of ${p.title || p.id}` });   // its id is its owner's
     });
-    return item;
+    const run = document.createElement("button");             // the published version as it is: no copy to publish
+    Object.assign(run, { type: "button", textContent: "Run…" });
+    run.setAttribute("aria-label", `Run ${p.id}@${p.version}`);
+    run.addEventListener("click", () => {
+      $("template-dialog").close();
+      runDialog(`${P.ogcId(p.id)}@${p.version}`, {}, P.fromPipeline(p), "its");
+    });
+    const row = document.createElement("div");
+    row.className = "template-row";
+    row.append(item, run);
+    return row;
   }));
   if (!shown.length) $("template-list").textContent = state.pipelines.length ? "Nothing matches." : "No published pipelines yet.";
 }
