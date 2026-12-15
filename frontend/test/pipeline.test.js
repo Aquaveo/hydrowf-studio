@@ -546,7 +546,7 @@ test("a config feeds a config input whose schemas list the version it follows, a
   assert.equal(P.feedProblem(d, RUN_TOOLS, "alice/lstm@0.2.0", realization, CONFIGS), null);
   assert.match(P.feedProblem(d, RUN_TOOLS, "alice/future@1.0.0", realization, CONFIGS), /follows hydrowf\/ngen-realization@3.0.0/);
   assert.match(P.feedProblem(d, RUN_TOOLS, "alice/lstm@0.1.0", { ...realization, port: "hydrofabric" }, CONFIGS),
-               /a file parameter can't take a config/);
+               /a file parameter takes a config only when its datatype names a schema \(hydrofabric-gpkg names none\)/);
   assert.match(P.feedProblem(d, RUN_TOOLS, "hydrowf/hf-conus@2.2.0", realization, CONFIGS), /a config parameter can't take a data source/);
   assert.deepEqual(P.configChoices(RUNNER.inputs[0], CONFIGS).map(P.key), ["alice/lstm@0.1.0", "alice/lstm@0.2.0"]);
 });
@@ -570,6 +570,28 @@ test("a config block feeds as {config}, is drawn as a block, and is published as
 test("a config asked when running is published with the schemas it takes", () => {
   const d = P.setSource(P.addStep(P.emptyDraft(), RUNNER).draft, "ngiab-run", "realization", { input: true });
   assert.deepEqual(P.toPipeline(d, RUN_TOOLS).inputs, [{ name: "realization", type: "config", schemas: RUNNER.inputs[0].schemas }]);
+});
+
+// ngiab-run 2.5.0: a realization file; its datatype's newest version names the schema its configs follow
+const FILE_RUNNER = { id: "hydrowf/ngiab-run", version: "2.5.0", title: "Run",
+  inputs: [{ name: "realization", type: "file", data: "hydrowf/ngen-realization-file", pattern: ".+\\.json", optional: true,
+             path: "inputs/realization.json" }], outputs: [] };
+const FILE_TOOLS = { [P.key(FILE_RUNNER)]: FILE_RUNNER };
+const REALIZATION_FILE = [{ kind: "datatype", id: "hydrowf/ngen-realization-file", version: "1.0.0" },
+  { kind: "datatype", id: "hydrowf/ngen-realization-file", version: "1.1.0", config_schema: { id: "hydrowf/ngen-realization", version: "2.0.0" } }];
+
+test("a file input whose datatype names a schema takes that schema's configs: as a block, and asked as a config at run", () => {
+  const sources = [...CONFIGS, ...REALIZATION_FILE];
+  const d = P.addStep(P.emptyDraft(), FILE_RUNNER).draft;
+  assert.equal(P.feedProblem(d, FILE_TOOLS, "alice/lstm@0.2.0", realization, sources), null);
+  assert.match(P.feedProblem(d, FILE_TOOLS, "alice/lstm@0.1.0", realization, sources), /follows hydrowf\/ngen-realization@1.0.0/);
+  assert.deepEqual(P.configChoices(FILE_RUNNER.inputs[0], sources).map(P.key), ["alice/lstm@0.2.0"]);
+  assert.deepEqual(P.configChoices(FILE_RUNNER.inputs[0], [...CONFIGS, REALIZATION_FILE[0]]), []);   // newest names none
+  const asked = P.setSource(d, "ngiab-run", "realization", { input: true });
+  assert.deepEqual(P.toPipeline(asked, FILE_TOOLS, sources).inputs,
+                   [{ name: "realization", type: "config", schemas: [{ id: "hydrowf/ngen-realization", version: "2.0.0" }], optional: true }]);
+  assert.equal(P.toPipeline(asked, FILE_TOOLS).inputs[0].type, "file");          // no datatypes known: asked as the file
+  assert.notEqual(P.pipelineShape(asked, FILE_TOOLS, sources), P.pipelineShape(asked, FILE_TOOLS));   // publish and Run agree only given both
 });
 
 test("replacing a block (a config saved as a new version) moves what it fed, and its place, to the new one", () => {
@@ -658,6 +680,21 @@ test("the Run dialog offers the configs on the schemas /ogc lists for the input,
                    ["alice/lstm@0.1.0", "alice/lstm@0.2.0"]);
   assert.deepEqual(P.runConfigChoices(["hydrowf/ngen-realization@2.0.0"], CONFIGS), ["alice/lstm@0.2.0"]);
   assert.deepEqual(P.runConfigChoices([], CONFIGS), []);
+});
+
+test("a file or folder run input is offered the hosted data of its datatype, by its s3 address", () => {
+  const data = [
+    { id: "studio-a/basin-b", version: "0.1.0", title: "Basin B", type: { id: "hydrowf/ngen-basin", version: "1.0.0" }, s3: "s3://b/users/x/b.tgz" },
+    { id: "studio-a/basin-a", version: "0.1.0", title: "", type: { id: "hydrowf/ngen-basin", version: "1.0.0" }, s3: "s3://b/users/x/a.tgz" },
+    { id: "bob/basin", version: "1.0.0", title: "Far", type: { id: "hydrowf/ngen-basin", version: "1.0.0" } },   // not hosted
+    { id: "studio-a/run", version: "1.0.0", title: "Run", type: { id: "hydrowf/ngen-run", version: "1.0.0" }, s3: "s3://b/r.tgz" }];
+  assert.deepEqual(P.runDataChoices({ name: "basin", type: "directory", data: "hydrowf/ngen-basin" }, data), [
+    { s3: "s3://b/users/x/b.tgz", label: "Basin B (studio-a/basin-b@0.1.0)" },
+    { s3: "s3://b/users/x/a.tgz", label: "studio-a/basin-a (studio-a/basin-a@0.1.0)" }]);
+  assert.deepEqual(P.runDataChoices({ name: "run", type: "file", data: "hydrowf/ngen-run" }, data).map((c) => c.s3), ["s3://b/r.tgz"]);
+  assert.deepEqual(P.runDataChoices({ name: "f", type: "file" }, data), []);                  // no datatype: nothing to match
+  assert.deepEqual(P.runDataChoices({ name: "n", type: "string" }, data), []);
+  assert.deepEqual(P.runDataChoices(undefined, data), []);
 });
 
 test("configLabel names an input after its config as hydrowf-core's config_label does", () => {

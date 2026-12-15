@@ -766,9 +766,9 @@ async function publish() {
   const problems = P.problems(d, state.tools, state.dataSources);
   if (problems.length) return say(`not yet: ${problems[0]}`, "error");
   const key = state.current;
-  const shape = P.pipelineShape(d, state.tools);
+  const shape = P.pipelineShape(d, state.tools, state.dataSources);
   try {
-    const stored = await api.publish(P.toPipeline(d, state.tools));
+    const stored = await api.publish(P.toPipeline(d, state.tools, state.dataSources));
     answered();
     if (state.drafts[key]) {                                  // not deleted meanwhile; Run compares
       state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
@@ -783,7 +783,7 @@ async function openRun() {
   const d = draft();
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
   if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
-  const shape = P.pipelineShape(d, state.tools);
+  const shape = P.pipelineShape(d, state.tools, state.dataSources);
   if (d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
     return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
                "(changed values alone run as they are)", "error");
@@ -794,12 +794,17 @@ async function openRun() {
 /** The Run dialog for one published version: its fields prefilled with `values` (whose, for a value that doesn't
  *  fit), the outputs to keep offered from `keepFrom`, a draft of that pipeline. */
 async function runDialog(id, values, keepFrom, whose) {
+  // the hosted data the caller may use (theirs and public), offered for file and folder inputs; unreadable,
+  // links are typed as before
+  const hostedSoon = api.data().catch((err) => { console.warn("the Run dialog can't list data", err); return []; });
   let description;
   try { description = await api.process(id); } catch (err) {
     if (err instanceof ApiError && err.status === 404) return say(`${id} isn't published yet (or was published under a minute ago)`, "error");
     return failed(err);
   }
   answered();
+  const hosted = await hostedSoon;
+  const specs = new Map((keepFrom ? P.toPipeline(keepFrom, state.tools, state.dataSources).inputs : []).map((s) => [s.name, s]));
   const fields = $("run-fields");
   const error = $("run-error");
   error.textContent = "";
@@ -807,7 +812,8 @@ async function runDialog(id, values, keepFrom, whose) {
   if (fixed.length) {                                        // published with them fixed: a run can't change them
     return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
   }
-  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name])));
+  fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name],
+                                                                                     P.runDataChoices(specs.get(name), hosted))));
   for (const named of fields.querySelectorAll("[data-default-from]")) {    // named after a config until typed in
     const source = fields.querySelector(`[data-input="${CSS.escape(named.dataset.defaultFrom)}"]`);
     if (!source) continue;
@@ -905,7 +911,7 @@ function configChecklist(name, refs) {
   return box;
 }
 
-function runField(name, input, value) {
+function runField(name, input, value, dataChoices = []) {
   const schema = input.schema ?? {};
   const required = (input.minOccurs ?? 1) >= 1 && schema.default == null;
   let label = document.createElement("label");
@@ -942,6 +948,14 @@ function runField(name, input, value) {
     if (schema.type === "integer" || schema.type === "number") control.type = "number";
     if (schema.type === "number") control.step = "any";
     control.placeholder = schema.default != null ? String(schema.default) : schema.format === "uri" ? "s3://bucket/key" : "";
+    if (dataChoices.length) {                                 // pick your data, or type any link
+      const list = document.createElement("datalist");
+      list.id = `run-data-${name}`;
+      list.append(...dataChoices.map((choice) => new Option(choice.label, choice.s3)));
+      control.setAttribute("list", list.id);
+      control.placeholder = "pick your data, or type an s3:// link";
+      label.append(list);
+    }
   }
   const more = (each.allOf ?? []).map((part) => part?.pattern).filter((p) => typeof p === "string");
   if (input["x-hydrowf-default-from"]) {                       // left empty, /ogc names it after that config

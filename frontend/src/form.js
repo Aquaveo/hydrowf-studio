@@ -22,7 +22,7 @@ export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) 
   return tool.inputs.map((port) => {
     const src = step.inputs[port.name];
     const data = DATA_PORT.includes(port.type) ? dataChoices(port, tool, dataSources) : [];
-    const configs = port.type === "config" ? configChoices(port, dataSources) : [];
+    const configs = configChoices(port, dataSources);        // a config port, or a file port whose datatype names a schema
     const links = DATA_PORT.includes(port.type) ? linkChoices(port) : [];
     const mode = modeOf(src);
     // one order in every row, so a choice is in the same place each time; a port shows only what it can take

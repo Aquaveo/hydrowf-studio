@@ -54,7 +54,8 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
   const open = openInputs(draft, tools, stepName);
   const fits = new Map();
   for (const port of open?.ports ?? []) {
-    const choices = port.type === "config" ? P.configChoices(port, dataSources) : P.dataChoices(port, open.tool, dataSources);
+    const choices = [...P.configChoices(port, dataSources),
+                     ...(port.type === "config" ? [] : P.dataChoices(port, open.tool, dataSources))];
     for (const entry of choices) if (!fits.has(P.key(entry))) fits.set(P.key(entry), port);
   }
   return fits;
