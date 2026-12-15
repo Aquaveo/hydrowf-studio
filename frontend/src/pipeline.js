@@ -593,7 +593,8 @@ export function normalizeDraft(raw) {
   const published = isObject(raw.published) && ["id", "version", "shape"].every((f) => typeof raw.published[f] === "string")
     ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape } : undefined;
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
-           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}) };
+           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}),
+           ...(raw.readOnly === true ? { readOnly: true, ...(typeof raw.owner === "string" ? { owner: raw.owner } : {}) } : {}) };
 }
 
 /** What the registry would refuse that the editor can see: hints before publishing. */

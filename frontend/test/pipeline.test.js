@@ -169,6 +169,9 @@ test("a changed value is a run's answer, not a new pipeline version; a changed s
   const published = { id: "alice/my-flow", version: "0.1.0", shape };
   assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, published }))).published, published);
   assert.equal("published" in P.normalizeDraft({ ...d, published: { version: 1 } }), false);
+  const opened = P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, published, readOnly: true, owner: "hydrowf" })));
+  assert.deepEqual([opened.readOnly, opened.owner], [true, "hydrowf"]);           // a published pipeline opened stays read-only
+  assert.equal("readOnly" in P.normalizeDraft({ ...d, readOnly: "yes" }), false);
 });
 
 test("a run's step shows what fed each input: recorded values, else the published default, said so", () => {
