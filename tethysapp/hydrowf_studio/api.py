@@ -151,6 +151,12 @@ def publish_output(c: Clients, job_id: str, step: str, output: str, raw: bytes) 
     return c.ogc.publish_output(job_id, step, output, entry)
 
 
+def save_output_as_config(c: Clients, job_id: str, step: str, output: str, raw: bytes) -> dict:
+    """A file output of the user's job saved as a config of theirs: {id, version, title, schema, ...}."""
+    body = object_body(raw, "save an output as a config")       # checked before /ogc is asked
+    return c.ogc.save_output_as_config(job_id, step, output, body)
+
+
 def delete_output(c: Clients, job_id: str, step: str, output: str) -> dict:
     return c.ogc.delete_output(job_id, step, output)
 

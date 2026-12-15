@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_KEEP, keepChoices, publishBody, publishProblem, runBody } from "../src/outputs.js";
+import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem, runBody } from "../src/outputs.js";
 
 const TOOLS = {
   "hydrowf/ngiab-run@2.1.0": { id: "hydrowf/ngiab-run", version: "2.1.0",
@@ -49,4 +49,52 @@ test("the publish body: trimmed fields, a description only when given, a period 
   assert.deepEqual(publishBody({ ...OK, description: "June", visibility: "public", start: "2020-06-01", end: "2020-06-30" }),
                    { id: "alice/my-run", version: "1.0.0", title: "My run", visibility: "public", description: "June",
                      extent: { start_datetime: "2020-06-01T00:00:00Z", end_datetime: "2020-06-30T00:00:00Z" } });
+});
+
+// ---- saving a result as a config
+
+const REALIZATION = { kind: "datatype", id: "hydrowf/ngen-realization-file" };
+const DATATYPES = [{ ...REALIZATION, version: "1.0.0" },
+                   { ...REALIZATION, version: "1.1.0", config_schema: { id: "hydrowf/ngen-realization", version: "2.0.0" } },
+                   { kind: "datatype", id: "hydrowf/ngen-run", version: "1.1.0" }];
+const RUN_TOOLS = { "hydrowf/ngiab-run@2.5.0": { outputs: [{ name: "ngen_run", type: "directory", data: "hydrowf/ngen-run" },
+                                                           { name: "realization", type: "file", data: "hydrowf/ngen-realization-file" }] } };
+const SIMULATION = { steps: [{ name: "run", tool: { id: "hydrowf/ngiab-run", version: "2.5.0" } }],
+                     outputs: { run: { step: "run", output: "ngen_run" }, realization: { step: "run", output: "realization" } } };
+const SCHEMA = "hydrowf/ngen-realization@2.0.0";
+
+test("a file result whose datatype names a schema can be saved as a config of that schema", () => {
+  assert.deepEqual(configResults(SIMULATION, RUN_TOOLS, DATATYPES, {}, { run: {}, realization: {} }),
+                   [{ result: "realization", step: "run", output: "realization", schema: SCHEMA }]);
+});
+
+test("each fan-out copy is saved from its own step", () => {
+  const branches = { "run-1": { step: "run" }, "run-2": { step: "run" } };
+  const results = { run_1: {}, run_2: {}, realization_1: {}, realization_2: {} };
+  assert.deepEqual(configResults(SIMULATION, RUN_TOOLS, DATATYPES, branches, results).map((r) => [r.result, r.step]),
+                   [["realization_1", "run-1"], ["realization_2", "run-2"]]);
+});
+
+test("nothing is offered when the newest datatype names no schema, or the tool or result isn't there", () => {
+  const older = DATATYPES.filter((d) => d.version !== "1.1.0");
+  assert.deepEqual(configResults(SIMULATION, RUN_TOOLS, older, {}, { realization: {} }), []);
+  assert.deepEqual(configResults(SIMULATION, {}, DATATYPES, {}, { realization: {} }), []);
+  assert.deepEqual(configResults(SIMULATION, RUN_TOOLS, DATATYPES, {}, {}), []);
+  assert.deepEqual(configResults(null, RUN_TOOLS, DATATYPES, {}, { realization: {} }), []);
+});
+
+test("a step's chosen format is the datatype checked, and an inherited name is no result", () => {
+  const tools = { "hydrowf/ngiab-run@2.5.0": { outputs: [{ name: "realization", type: "file", data: "hydrowf/ngen-run",
+                                                            formats: ["hydrowf/ngen-run", "hydrowf/ngen-realization-file"] }] } };
+  const chosen = { ...SIMULATION, steps: [{ ...SIMULATION.steps[0], formats: { realization: "hydrowf/ngen-realization-file" } }] };
+  assert.equal(configResults(chosen, tools, DATATYPES, {}, { realization: {} })[0]?.schema, SCHEMA);
+  assert.deepEqual(configResults(SIMULATION, tools, DATATYPES, {}, { realization: {} }), []);    // first format: none
+  const odd = { ...SIMULATION, outputs: { constructor: { step: "run", output: "realization" } } };
+  assert.deepEqual(configResults(odd, RUN_TOOLS, DATATYPES, {}, {}), []);
+});
+
+test("the save body names the schema, and the form's problems say config", () => {
+  assert.deepEqual(configBody({ ...OK, id: " alice/lstm ", description: " " }, SCHEMA),
+                   { id: "alice/lstm", version: "1.0.0", title: "My run", visibility: "owner", schema: SCHEMA });
+  assert.equal(publishProblem({ ...OK, title: "" }, "config"), "the config needs a title");
 });

@@ -144,6 +144,19 @@
 					<menu><button type="button" id="publish-cancel">Cancel</button><button type="submit" id="publish-start" class="primary">Publish</button></menu>
 				</form>
 			</dialog>
+			<dialog id="config-dialog">
+				<form id="config-form" method="dialog">
+					<h3 id="config-title">Save as config</h3>
+					<p class="muted small">Its value is the file's contents, checked against <code id="config-schema"></code>: the schema the file's datatype names.</p>
+					<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-config" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
+					<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="0.1.0"></label>
+					<label class="field"><span class="field-title">title *</span><input name="title"></label>
+					<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
+					<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public</option></select></label>
+					<p id="config-error" class="field-problem" role="alert"></p>
+					<menu><button type="button" id="config-cancel">Cancel</button><button type="submit" id="config-start" class="primary">Save</button></menu>
+				</form>
+			</dialog>
 		</div>
 		<script src="{% static tethys_app|public:'frontend/studio.js' %}"></script>
 	</body>

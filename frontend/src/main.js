@@ -7,7 +7,7 @@ import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { dataFits, groups, matches, stepsUsing, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
-import { MAX_KEEP, keepChoices, publishBody, publishProblem } from "./outputs.js";
+import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
@@ -1106,7 +1106,7 @@ function jobPanel() {
   if (focused) box.querySelector(`[data-step="${CSS.escape(focused)}"]`)?.focus();
   if (logFocused) box.querySelector(".step-log pre")?.focus({ preventScroll: true });
   if (job.paused) box.append(pausedNotice(job));
-  if (job.results) box.append(resultList(job.results));
+  if (job.results) box.append(resultList(job));
   if (job.kept.length) box.append(keptList(job));
   if (job.pipeline && runDraft(job)) {
     const again = document.createElement("button");
@@ -1306,7 +1306,43 @@ function openPublish(job, ref) {
   $("publish-dialog").showModal();
 }
 
-function resultList(results) {
+/** A result saved as a config of the user's (configResults: a file whose datatype names its schema). */
+function openSaveConfig(job, { result, step, output, schema }) {
+  const form = $("config-form");
+  form.reset();                                             // nothing carried over from another result's save
+  namespaced(form.elements.id, "", "my-config");
+  const error = $("config-error");
+  error.textContent = "";
+  $("config-title").textContent = `Save ${result} of job ${job.id} as a config`;
+  $("config-schema").textContent = schema;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const fields = idFields(form);
+    const problem = publishProblem(fields, "config");
+    if (problem) { error.textContent = problem; return; }
+    const start = $("config-start");
+    start.disabled = true;                                    // one save per click
+    try {
+      const stored = await api.saveOutputAsConfig(job.id, step, output, configBody(fields, schema));
+      answered();
+      $("config-dialog").close();
+      say(`saved ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
+          "runs can use it within a minute");
+      refreshCatalogue();                                     // the configs a run can pick
+    } catch (err) {
+      failed(err, (text) => { error.textContent = text; }, "saving again answers that it exists if it went through");
+    } finally {
+      start.disabled = false;
+    }
+  };
+  $("config-dialog").showModal();
+}
+
+function resultList(job) {
+  const results = job.results;
+  const ran = (state.pipelineVersions ?? []).find((p) => p.id === job.pipeline?.id && p.version === job.pipeline?.version);
+  const saveable = Object.fromEntries(configResults(ran, state.tools, state.dataSources, job.branches, results)
+    .map((r) => [r.result, r]));
   const list = document.createElement("ul");
   list.className = "results";
   for (const [name, link] of Object.entries(results)) {
@@ -1325,6 +1361,14 @@ function resultList(results) {
     address.textContent = link?.s3 ?? link?.href ?? "";
     item.append(address);
     if (Array.isArray(link?.files) && link.files.length) item.append(` (${link.files.length} files${link.truncated ? "+" : ""})`);
+    if (Object.hasOwn(saveable, name)) {
+      const save = document.createElement("button");
+      save.className = "small";
+      save.textContent = "Save as config…";
+      save.title = `Save this file as a config of ${saveable[name].schema}: runs can choose it`;
+      save.addEventListener("click", () => openSaveConfig(job, saveable[name]));
+      item.append(" ", save);
+    }
     list.append(item);
   }
   return list;
@@ -1578,6 +1622,7 @@ async function refreshCatalogue() {
     state.pipelineVersions = pipelines;                     // every version: a run's canvas draws the one it ran
     state.pipelines = newest(pipelines);
     show();
+    if (state.job?.results && $("studio").dataset.view === "runs") jobPanel();   // its results' Save as config buttons
   } catch (err) { failed(err); }
 }
 
@@ -1640,6 +1685,7 @@ function wire() {
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
+  $("config-cancel").addEventListener("click", () => $("config-dialog").close());
   menu("delete-draft", () => deleteDraft(state.current));
   document.addEventListener("keydown", (e) => {
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
