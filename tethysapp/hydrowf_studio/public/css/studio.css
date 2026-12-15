@@ -115,6 +115,8 @@ button.entry.entry-main { width: 100%; }
 .tool, .job { text-align: left; display: flex; flex-direction: column; gap: 2px; }
 .tool small, .job small { color: var(--muted); }
 .template-list { max-height: 50vh; overflow: auto; }
+.template-row { display: flex; gap: 6px; align-items: stretch; }
+.template-row .tool { flex: 1; min-width: 0; }
 #template-filter, #tool-filter { width: 100%; }
 .canvas-box { position: relative; min-width: 0; background-color: #eef2ef;
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
