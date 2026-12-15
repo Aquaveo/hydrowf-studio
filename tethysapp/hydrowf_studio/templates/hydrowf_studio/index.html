@@ -22,7 +22,7 @@
 					<div id="drafts" class="menu-drafts"></div>
 					<hr>
 					<button id="new">New blank pipeline</button>
-					<button id="from-template">New from a published pipeline…</button>
+					<button id="from-template">Open a published pipeline…</button>
 					<button id="import-button">Import a draft or pipeline…</button>
 					<button id="export">Export this draft</button>
 					<hr>
@@ -39,6 +39,7 @@
 					<span class="quota-bar" aria-hidden="true"><i id="quota-fill"></i></span>
 					<span id="quota-text" class="num"></span>
 				</span>
+				<button id="copy-to-edit" hidden>Copy to edit</button>
 				<button id="publish">Publish</button>
 				<button id="run" class="primary">Run…</button>
 			</header>
@@ -88,8 +89,8 @@
 			</main>
 			<dialog id="template-dialog">
 				<form id="template-form" method="dialog">
-					<h3>New from a published pipeline</h3>
-					<p class="muted small">You get a copy to change and publish under your own name.</p>
+					<h3>Open a published pipeline</h3>
+					<p class="muted small">It opens as published: run it as it is, or copy it to change and publish under your own name.</p>
 					<input id="template-filter" type="search" placeholder="Search by name or id" aria-label="Search published pipelines">
 					<div id="template-list" class="template-list"></div>
 					<menu><button type="button" id="template-cancel">Cancel</button></menu>

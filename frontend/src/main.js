@@ -100,11 +100,23 @@ const editor = new Editor($("canvas"), {
   onProblem: (text) => say(text, "error"),
 });
 
+/** Make `next` the open draft; false (said, nothing changed) when the open one is a published pipeline opened as
+ *  it is, so a caller stops before saying it changed. */
 function update(next) {
+  if (refusedReadOnly()) { show(); return false; }          // a form that changed shows the published value again
   state.drafts[state.current] = next;
   store();
   draftList();
   show();
+  return true;
+}
+
+/** Whether the open draft is a published pipeline opened as it is: said, for a caller to stop. */
+function refusedReadOnly() {
+  const d = draft();
+  if (!d?.readOnly) return false;
+  say(`${d.id}@${d.version} is published: Copy to edit to change it`, "error");
+  return true;
 }
 
 /** The pipeline a job ran, laid out: the registry's version its steps answer names ({id, version}), once per
@@ -139,8 +151,11 @@ function canvas() {
     const { statuses, copies } = ran ? P.foldStatuses(state.job.steps, state.job.branches) : { statuses: {}, copies: {} };
     editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true, statuses, copies });
   } else {
-    editor.show(d, state.tools, { dataSources: state.dataSources, problems: P.problems(d, state.tools, state.dataSources) });
+    editor.show(d, state.tools, { dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
+                                  problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
+  $("publish").hidden = $("arrange").hidden = Boolean(d.readOnly);
+  $("copy-to-edit").hidden = !d.readOnly;
   $("draft-name").textContent = d.title || d.id || "untitled";
   $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
 }
@@ -170,8 +185,8 @@ function panel() {
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
   if (step && state.tools[P.key(step.tool)]) {
     renderStep(box, {
-      step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: false,
-      problems: P.problems(d, state.tools, state.dataSources),
+      step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
+      problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources),
       linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
@@ -187,8 +202,7 @@ function panel() {
       onRemove: () => { state.selected = null; update(P.removeStep(d, step.name)); },
       onRename: (to) => {
         try {
-          update(P.renameStep(d, step.name, to));                // the old name is gone: the editor drops its selection
-          editor.select({ kind: "step", id: to });
+          if (update(P.renameStep(d, step.name, to))) editor.select({ kind: "step", id: to });   // the old name is gone
         } catch (err) { say(err.message, "error"); panel(); }   // the field shows the name it still has
         $("panel").querySelector(".step-name")?.focus();       // not the page: Backspace there removes the step
       },
@@ -201,7 +215,22 @@ function panel() {
   if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) return box.replaceChildren(blockPanel(d, state.selected.id));
   const slot = state.selected?.kind === "slot" && P.slots(d, state.tools).find((s) => s.id === state.selected.id);
   if (slot) return box.replaceChildren(slotPanel(d, slot));
-  box.replaceChildren(settingsForm(d));
+  box.replaceChildren(d.readOnly ? publishedPanel(d) : settingsForm(d));
+}
+
+/** What the open published pipeline is, and the two things to do with it. */
+function publishedPanel(d) {
+  const form = document.createElement("div");
+  form.innerHTML = `<h3></h3><p class="muted num"></p><p class="description"></p>
+    <p class="muted small">Published, so it can't be changed here. Run it as it is, or copy it to change it and publish
+    it under your own name.</p><menu class="actions"><button type="button" class="copy">Copy to edit</button>
+    <button type="button" class="primary run">Run…</button></menu>`;
+  form.querySelector("h3").textContent = d.title || d.id;
+  form.querySelector(".num").textContent = `${d.id}@${d.version}${d.owner ? ` · published by ${d.owner}` : ""}`;
+  form.querySelector(".description").textContent = d.description ?? "";
+  form.querySelector(".copy").addEventListener("click", copyToEdit);
+  form.querySelector(".run").addEventListener("click", openRun);
+  return form;
 }
 
 /** A data slot: the datatype its step's output fills it with, what reads it, and whether the run keeps it. */
@@ -292,7 +321,7 @@ function presetSection(d, step, tool) {
   box.querySelector(".preset-apply button").addEventListener("click", () => {
     const preset = choices.find((c) => P.key(c) === pick.value);
     if (!preset) return;
-    update(applyPreset(draft(), step.name, tool, preset.value));
+    if (!update(applyPreset(draft(), step.name, tool, preset.value))) return;
     say(`${step.name}: ${presetNames(tool, preset.value).join(", ")} set from ${pick.value}`);
   });
   const id = box.querySelector("[name=id]");
@@ -412,6 +441,7 @@ function configPanel(d, k, config) {
   remove.className = "danger";
   remove.textContent = fed.length ? "Remove, and unset what it feeds" : "Remove";
   remove.addEventListener("click", () => {
+    if (refusedReadOnly()) return;                          // its unsaved text stays: nothing is removed
     configEdits.delete(k);                                   // a block added back later starts from the stored config
     state.selected = null; editor.select(null); update(P.removeData(draft(), k));
   });
@@ -493,6 +523,7 @@ async function readText(work) {
 }
 
 async function saveConfig(k, config, id, version) {
+  if (refusedReadOnly()) return;                            // before publishing: a refused block swap would orphan it
   const work = configEdit(k, config);
   if (!(await readText(work))) return;
   const problem = Object.entries(work.problems)[0];
@@ -579,6 +610,22 @@ function settingsForm(d) {
 
 // ---- drafts
 
+/** A published pipeline as it is, read-only: Run takes it as published (its shape is the published one), Copy to
+ *  edit makes a draft of the user's from it. Opened again, the same one comes back. */
+function openPublished(p) {
+  const again = Object.entries(state.drafts).find(([, d]) => d.readOnly && d.id === p.id && d.version === p.version);
+  if (again) return open(again[0]);
+  const d = { ...P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools)), readOnly: true, owner: p.owner };
+  newDraft(d);
+}
+
+/** The open read-only pipeline as a draft of the user's: no id yet (its id is its owner's), to change and publish. */
+function copyToEdit() {
+  const { readOnly: _r, owner: _o, published: _p, ...d } = draft();
+  newDraft({ ...d, id: "", version: "0.1.0", title: `Copy of ${d.title || d.id}` });
+  $("pipeline-menu-button").focus();                         // the button pressed is gone: focus the copy's name
+}
+
 function newDraft(d = P.emptyDraft()) {
   const key = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   state.drafts[key] = d;
@@ -602,7 +649,7 @@ function draftList() {
     const item = document.createElement("button");
     item.innerHTML = "<span></span><small class='num'></small>";
     item.querySelector("span").textContent = name;
-    item.querySelector("small").textContent = d.id ? `${d.id}@${d.version}` : "";
+    item.querySelector("small").textContent = d.id ? `${d.id}@${d.version}${d.readOnly ? " (published)" : ""}` : "";
     if (key === state.current) item.setAttribute("aria-current", "true");
     item.addEventListener("click", () => { $("pipeline-menu").hidePopover(); open(key); });
     const remove = document.createElement("button");
@@ -639,20 +686,9 @@ function templateList() {
     item.querySelector("small").textContent = `${p.id}@${p.version}`;
     item.addEventListener("click", () => {
       $("template-dialog").close();
-      const d = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
-      newDraft({ ...d, id: "", version: "0.1.0", title: `Copy of ${p.title || p.id}` });   // its id is its owner's
+      openPublished(p);
     });
-    const run = document.createElement("button");             // the published version as it is: no copy to publish
-    Object.assign(run, { type: "button", textContent: "Run…" });
-    run.setAttribute("aria-label", `Run ${p.id}@${p.version}`);
-    run.addEventListener("click", () => {
-      $("template-dialog").close();
-      runDialog(`${P.ogcId(p.id)}@${p.version}`, {}, P.fromPipeline(p), "its");
-    });
-    const row = document.createElement("div");
-    row.className = "template-row";
-    row.append(item, run);
-    return row;
+    return item;
   }));
   if (!shown.length) $("template-list").textContent = state.pipelines.length ? "Nothing matches." : "No published pipelines yet.";
 }
@@ -725,8 +761,7 @@ function toolEntry(d, tool) {
   add.querySelector("small").textContent = `${tool.id}@${tool.version}`;
   add.addEventListener("click", () => {
     const added = P.addStep(draft(), tool, editor.centre());
-    update(added.draft);
-    editor.select({ kind: "step", id: added.name });
+    if (update(added.draft)) editor.select({ kind: "step", id: added.name });
   });
   row.append(add);
   const using = stepsUsing(d, tool.id);
@@ -759,12 +794,13 @@ function dataEntry(d, data, step, fitData) {
   item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
   item.addEventListener("click", () => {
     if (port) {
-      update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources));
+      if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
     const centre = editor.centre();
-    update(P.addData(draft(), data, { x: centre.x - 260, y: centre.y }));   // left of where a new step goes
-    editor.select({ kind: "data", id: P.key(data) });
+    if (update(P.addData(draft(), data, { x: centre.x - 260, y: centre.y }))) {   // left of where a new step goes
+      editor.select({ kind: "data", id: P.key(data) });
+    }
   });
   return item;
 }
@@ -773,6 +809,7 @@ function dataEntry(d, data, step, fitData) {
 
 async function publish() {
   const d = draft();
+  if (d.readOnly) return say(`${d.id}@${d.version} is published: Copy to edit to publish your own`, "error");
   const problems = P.problems(d, state.tools, state.dataSources);
   if (problems.length) return say(`not yet: ${problems[0]}`, "error");
   const key = state.current;
@@ -794,11 +831,12 @@ async function openRun() {
   if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
   if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
   const shape = P.pipelineShape(d, state.tools, state.dataSources);
-  if (d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
+  if (!d.readOnly && d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
     return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
                "(changed values alone run as they are)", "error");
   }
-  return runDialog(`${P.ogcId(d.id)}@${d.version}`, P.runValues(d, state.tools), d, "the draft's");
+  // a published pipeline opened as it is: its step values are fixed in it, /ogc asks only its inputs
+  return runDialog(`${P.ogcId(d.id)}@${d.version}`, d.readOnly ? {} : P.runValues(d, state.tools), d, "the draft's");
 }
 
 /** The Run dialog for one published version: its fields prefilled with `values` (whose, for a value that doesn't
@@ -1628,7 +1666,8 @@ async function importDraft(file) {
   let d;
   try {
     const parsed = JSON.parse(await file.text());
-    d = P.normalizeDraft(parsed?.kind === "pipeline" ? P.fromPipeline(parsed) : parsed);   // checked before it's kept
+    const { readOnly: _r, owner: _o, ...read } = P.normalizeDraft(parsed?.kind === "pipeline" ? P.fromPipeline(parsed) : parsed);
+    d = read;                                                // checked before it's kept; a file is the user's draft, never "published"
   } catch {
     return say(`${file.name} isn't a draft or a pipeline`, "error");
   }
@@ -1680,6 +1719,7 @@ function wire() {
   });
   $("arrange").addEventListener("click", () => { update(P.arrange(draft(), (s) => heightOf(s, state.tools), editor.room())); editor.fitView(); });
   $("publish").addEventListener("click", publish);
+  $("copy-to-edit").addEventListener("click", copyToEdit);
   $("run").addEventListener("click", openRun);
   $("import").addEventListener("change", (e) => {
     if (e.target.files[0]) importDraft(e.target.files[0]);
