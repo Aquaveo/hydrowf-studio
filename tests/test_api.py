@@ -62,6 +62,8 @@ def test_an_execute_body_gives_its_inputs_and_keep():
 def test_an_output_to_publish_is_an_object(raw):
     with pytest.raises(api.BadRequest):
         api.publish_output(api.Clients(None, None), "j", "run", "out", raw)
+    with pytest.raises(api.BadRequest):
+        api.save_output_as_config(api.Clients(None, None), "j", "run", "out", raw)
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b"3", b"{"])
@@ -108,6 +110,7 @@ def test_the_calls_reach_the_right_service():
     assert api.run(clients, "my-flow@0.1.0", b'{"inputs": {"a": 1}}') == {"jobID": "j"}
     api.run(clients, "my-flow@0.1.0", b'{"inputs": {}, "keep": ["to-cng/cng"]}')
     api.publish_output(clients, "j", "to-cng", "cng", b'{"id": "alice/my-run"}')
+    api.save_output_as_config(clients, "j", "run-1", "realization", b'{"id": "alice/lstm"}')
     api.delete_output(clients, "j", "to-cng", "cng")
     api.data(clients, "me")
     api.data(clients, None)
@@ -125,6 +128,7 @@ def test_the_calls_reach_the_right_service():
     api.entries(clients, "")
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
+                         ("save_output_as_config", "j", "run-1", "realization", {"id": "alice/lstm"}),
                          ("delete_output", "j", "to-cng", "cng"), ("data", True), ("data", False),
                          ("datum", "alice", "my-run", "1.0.0"), ("usage",),
                          ("file_location", "alice", "my-run", "1.0.0", "a.tif"), ("start_upload",),

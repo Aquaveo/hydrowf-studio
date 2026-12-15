@@ -109,3 +109,12 @@ test("a step's log is read at its escaped address with a tail", async () => {
   await api.stepLog("j", "a b", 50);
   assert.deepEqual(calls.map((c) => c.url), ["/api/jobs/j%201/steps/to-cng/log/?tail=200", "/api/jobs/j/steps/a%20b/log/?tail=50"]);
 });
+
+test("an output is saved as a config at its own escaped address", async () => {
+  const { get, calls } = fakeFetch(201, { id: "alice/lstm" });
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  await api.saveOutputAsConfig("j 1", "run-1", "realization", { id: "alice/lstm" });
+  assert.equal(calls[0].url, "/api/jobs/j%201/outputs/run-1/realization/config/");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].body, JSON.stringify({ id: "alice/lstm" }));
+});

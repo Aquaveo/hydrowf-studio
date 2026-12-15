@@ -65,6 +65,9 @@ export class Api {
   }
   usage() { return this.call("GET", "data/usage/"); }
   startUpload() { return this.call("POST", "uploads/"); }
+  saveOutputAsConfig(job, step, output, body) {
+    return this.call("POST", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/config/`, body);
+  }
   publishUpload(id, body) { return this.call("POST", `uploads/${part(id)}/publish/`, body); }
   /** A link the page opens (not a fetch): the studio redirects to the file's presigned address, as the user. */
   fileHref([namespace, name], version, path) {

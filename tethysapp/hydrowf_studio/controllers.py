@@ -146,6 +146,12 @@ def job_output_publish(request, job_id, step, output):
     return respond(request, {"POST": lambda c: api.publish_output(c, job_id, step, output, request.body)}, ok=201)
 
 
+@controller(url="api/jobs/{job_id}/outputs/{step}/{output}/config", login_required=False)
+def job_output_config(request, job_id, step, output):
+    return respond(request, {"POST": lambda c: api.save_output_as_config(c, job_id, step, output, request.body)},
+                   ok=201)
+
+
 @controller(url="api/jobs/{job_id}/outputs/{step}/{output}", login_required=False)
 def job_output(request, job_id, step, output):
     return respond(request, {"DELETE": lambda c: api.delete_output(c, job_id, step, output)})
