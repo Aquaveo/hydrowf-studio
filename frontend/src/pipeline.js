@@ -497,20 +497,27 @@ export function shapeChange(before, after) {
 export function runStepInputs(draft, step, recorded, branch = null) {
   const shown = (v) => (v == null ? "not set" : Array.isArray(v) ? v.join(" ") : String(v));
   const s = draft.steps.find((x) => x.name === (branch?.step ?? step));     // a copy runs its step's inputs
+  // `config`: the config (id@version) that fed the input, when one did, so its value can be shown
+  const fed = (name, v) => (draft.inputs?.[name]?.type === "config" && typeof v === "string" ? { config: v } : {});
   return Object.entries(s?.inputs ?? {}).map(([port, src]) => {
     if (isRunInput(src)) {
       const name = src.input;                                               // published: always a name
-      if (branch && Array.isArray(recorded?.[name])) return { port, text: branch.config, note: `run input ${name}: this branch's` };
+      if (branch && Array.isArray(recorded?.[name])) {
+        return { port, text: branch.config, note: `run input ${name}: this branch's`, config: branch.config };
+      }
       if (branch && recorded?.[name] == null && draft.inputs?.[name]?.default_from) {
         return { port, text: configLabel(branch.config), note: `run input ${name}: named after this branch's config` };
       }
-      if (recorded && Object.hasOwn(recorded, name)) return { port, text: shown(recorded[name]), note: `run input ${name}` };
-      return { port, text: shown(draft.inputs?.[name]?.default), note: `run input ${name}: published default, not recorded` };
+      if (recorded && Object.hasOwn(recorded, name)) {
+        return { port, text: shown(recorded[name]), note: `run input ${name}`, ...fed(name, recorded[name]) };
+      }
+      const given = draft.inputs?.[name]?.default;
+      return { port, text: shown(given), note: `run input ${name}: published default, not recorded`, ...fed(name, given) };
     }
     if ("value" in src) return { port, text: shown(src.value), note: "fixed in the pipeline" };
     if ("step" in src) return { port, text: `${src.step}.${src.output}`, note: "linked" };
     const k = blockKey(src);
-    return { port, text: draft.labels?.[k] || k, note: blockKind(src) };
+    return { port, text: draft.labels?.[k] || k, note: blockKind(src), ...(blockKind(src) === "config" ? { config: k } : {}) };
   });
 }
 

@@ -735,8 +735,21 @@ test("runStepInputs shows a copy its own config and the name /ogc gave it", () =
                 inputs: { realization: { type: "config", many: true }, configuration_name: { type: "string", default_from: "realization" } } };
   const recorded = { realization: [LSTM, CFE], configuration_name: null };
   assert.deepEqual(P.runStepInputs(ran, "run-2", recorded, BRANCHES["run-2"]),
-                   [{ port: "realization", text: CFE, note: "run input realization: this branch's" }]);
+                   [{ port: "realization", text: CFE, note: "run input realization: this branch's", config: CFE }]);
   assert.deepEqual(P.runStepInputs(ran, "to-cng-1", recorded, BRANCHES["to-cng-1"])[1],
                    { port: "configuration_name", text: "lstm-realization_0-1-0",
                      note: "run input configuration_name: named after this branch's config" });
+});
+
+test("runStepInputs names the config that fed an input, so the run can show its settings", () => {
+  const CHAIN = "hydrowf/mixed-chain@0.1.0";
+  const CATALOG = "hydrowf/catalog@1.0.0";
+  const ran = { steps: [{ name: "build", inputs: { chain: { input: "chain" }, catalog: { config: { id: "hydrowf/catalog", version: "1.0.0" } },
+                                                 name: { input: "name" }, start: { value: "2017-10-01" } } }],
+                inputs: { chain: { type: "config" }, name: { type: "string" } } };
+  const inputs = Object.fromEntries(P.runStepInputs(ran, "build", { chain: CHAIN, name: "a" }).map((i) => [i.port, i.config]));
+  assert.deepEqual(inputs, { chain: CHAIN, catalog: CATALOG, name: undefined, start: undefined });
+  ran.inputs.chain.default = CHAIN;                                     // not recorded: the published default fed it
+  assert.equal(P.runStepInputs(ran, "build", {})[0].config, CHAIN);
+  assert.equal("config" in P.runStepInputs(ran, "build", { chain: null })[0], false);
 });
