@@ -1212,7 +1212,7 @@ function inputsView(job) {
   const title = document.createElement("h4");
   title.textContent = `Inputs · ${job.logStep}`;
   const list = document.createElement("dl");
-  for (const { port, text, note } of P.runStepInputs(runDraft(job), job.logStep, job.inputs, job.branches?.[job.logStep])) {
+  for (const { port, text, note, config } of P.runStepInputs(runDraft(job), job.logStep, job.inputs, job.branches?.[job.logStep])) {
     const name = document.createElement("dt");
     name.textContent = port;
     const value = document.createElement("dd");
@@ -1221,10 +1221,37 @@ function inputsView(job) {
     more.className = "muted";
     more.textContent = ` · ${note}`;
     value.append(more);
+    if (config) value.append(" ", ...configValue(job, `${job.logStep}/${port}`, config));
     list.append(name, value);
   }
   box.append(title, list);
   return box;
+}
+
+/** A Show button for the config that fed an input, and its value (read-only) while shown; the run view redraws
+ *  while it follows the job, so what is open is kept on the job. */
+function configValue(job, where, key) {
+  const open = (job.openConfigs ??= new Set());
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "small";
+  toggle.textContent = open.has(where) ? "Hide" : "Show";
+  toggle.setAttribute("aria-expanded", String(open.has(where)));
+  toggle.title = `The settings of ${key}`;
+  toggle.dataset.configToggle = where;
+  toggle.addEventListener("click", () => {
+    if (open.has(where)) open.delete(where); else open.add(where);
+    jobPanel();                                                // redrawn: the new button takes the focus back
+    [...document.querySelectorAll("[data-config-toggle]")].find((b) => b.dataset.configToggle === where)?.focus();
+  });
+  if (!open.has(where)) return [toggle];
+  const config = state.dataSources.find((e) => e.kind === "config" && P.key(e) === key);
+  const shown = document.createElement("pre");
+  shown.className = "config-value num";
+  shown.tabIndex = 0;                                        // scrollable by keyboard
+  shown.textContent = config ? JSON.stringify(config.value, null, 2)
+    : "Not in the registry, or not yours to read: its settings can't be shown.";
+  return [toggle, shown];
 }
 
 /** The open step's log: its last lines, following new ones while the reader is at the bottom. */
