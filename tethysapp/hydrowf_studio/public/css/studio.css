@@ -140,6 +140,16 @@ button.entry.entry-main { width: 100%; }
 .field-problem { color: var(--danger); }
 .config-panel .actions { display: flex; gap: 8px; margin: 10px 0 14px; }
 .config-panel .field input[type="checkbox"] { align-self: flex-start; }
+/* a list of flat objects: a numbered block per row, its cells as label and control */
+.table-field .add-row { align-self: flex-start; }
+.table-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 4px 8px;
+  margin: 0 0 6px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+.table-row legend { padding: 0 4px; font-size: 12px; color: var(--muted); }
+.table-row label { display: contents; }
+.table-row label span { font-size: 12px; color: var(--muted); }
+.table-row input:not([type="checkbox"]), .table-row select { min-width: 0; width: 100%; box-sizing: border-box; }
+.table-row input[type="checkbox"] { justify-self: start; }
+.table-row button { grid-column: 2; justify-self: end; }
 .config-text { width: 100%; box-sizing: border-box; resize: vertical; }
 .preset-apply { display: flex; gap: 8px; }
 .preset-apply[hidden] { display: none; }

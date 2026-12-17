@@ -13,7 +13,7 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { fieldText, fieldValue, nextVersion, schemaFields, withField } from "./configs.js";
+import { fieldText, fieldValue, newRow, nextVersion, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
 const root = document.getElementById("root");
@@ -451,27 +451,13 @@ function configPanel(d, k, config) {
 
 /** One schema field: its control, what it holds now, and the problem with what was typed. */
 function configField(work, field) {
+  if (field.type === "table") return tableField(work, field);
   const row = document.createElement("label");
   row.className = "field";
   row.innerHTML = "<span class='field-title'></span><small class='muted'></small>";
   row.querySelector(".field-title").textContent = field.required ? `${field.name} (required)` : field.name;
   row.querySelector("small").textContent = [field.title, field.description, field.many ? "one per line" : ""].filter(Boolean).join(" · ");
-  const current = work.value[field.name];
-  let control;
-  if (field.type === "boolean") {
-    control = Object.assign(document.createElement("input"), { type: "checkbox", checked: current === true });
-  } else if (field.type === "enum" && !field.many) {
-    control = document.createElement("select");
-    control.append(...(field.required ? [] : [new Option("(left out)", "")]), ...field.symbols.map((s) => new Option(s, s)));
-    control.value = current ?? "";
-  } else {
-    control = document.createElement(field.many ? "textarea" : "input");
-    if (field.many) control.rows = 3;
-    control.spellcheck = false;
-    if (field.type === "int" || field.type === "float") control.inputMode = "decimal";
-    control.value = fieldText(field, current);
-  }
-  control.name = field.name;
+  const control = fieldControl(field, work.value[field.name]);
   const problem = Object.assign(document.createElement("small"), { className: "field-problem" });
   problem.textContent = work.problems[field.name] ?? "";
   control.addEventListener("change", () => {
@@ -483,6 +469,97 @@ function configField(work, field) {
   });
   row.append(control, problem);
   return row;
+}
+
+/** A plain field's control, showing `current`. A required choice not yet made shows "(choose)", not its first symbol. */
+function fieldControl(field, current) {
+  let control;
+  if (field.type === "boolean") {
+    control = Object.assign(document.createElement("input"), { type: "checkbox", checked: current === true });
+  } else if (field.type === "enum" && !field.many) {
+    control = document.createElement("select");
+    const none = field.required ? (current === undefined || current === "" ? [new Option("(choose)", "")] : []) : [new Option("(left out)", "")];
+    const unknown = current !== undefined && current !== "" && !field.symbols.includes(current) ? [new Option(String(current), current)] : [];
+    control.append(...none, ...unknown, ...field.symbols.map((s) => new Option(s, s)));   // shown as held, until changed
+    control.value = current ?? "";
+  } else {
+    control = document.createElement(field.many ? "textarea" : "input");
+    if (field.many) control.rows = 3;
+    control.spellcheck = false;
+    if (field.type === "int" || field.type === "float") control.inputMode = "decimal";
+    control.value = fieldText(field, current);
+  }
+  control.name = field.name;
+  return control;
+}
+
+let tableIds = 0;
+
+/** A list of flat objects: one numbered block per row with a control per column; rows added and removed. A value
+ *  that isn't a list of objects (typed as text) is left to the JSON / YAML editor. */
+function tableField(work, field) {
+  const box = document.createElement("div");
+  box.className = "field table-field";
+  box.setAttribute("role", "group");
+  box.innerHTML = `<span class="field-title"></span><small class="muted"></small><div class="table-rows"></div>
+    <small class="field-problem" aria-live="polite"></small><button type="button" class="small add-row">Add row</button>`;
+  const title = box.querySelector(".field-title");
+  title.id = `config-table-${++tableIds}`;                  // not the name: a name may hold spaces
+  box.setAttribute("aria-labelledby", title.id);
+  box.querySelector(".field-title").textContent = field.required ? `${field.name} (required)` : field.name;
+  box.querySelector("small").textContent = [field.title, field.description].filter(Boolean).join(" · ");
+  if (!tableHolds(field, work.value[field.name])) {
+    box.querySelector(".table-rows").replaceWith(Object.assign(document.createElement("p"), {
+      className: "muted small", textContent: "This value isn't a list of rows: edit it in JSON / YAML." }));
+    box.querySelector(".add-row").remove();
+    return box;
+  }
+  const list = box.querySelector(".table-rows");
+  const problem = box.querySelector(".field-problem");
+  problem.textContent = work.problems[field.name] ?? "";
+  const rows = () => work.value[field.name] ?? [];
+  const set = (next) => {
+    const parsed = tableValue(field, next);
+    work.value = withField(work.value, field.name, parsed);
+    if (parsed.problem) work.problems[field.name] = parsed.problem; else delete work.problems[field.name];
+    problem.textContent = parsed.problem ?? "";
+    box.closest(".config-panel").querySelector(".discard").disabled = false;
+  };
+  const draw = () => {
+    list.replaceChildren(...rows().map((row, i) => {
+      const block = document.createElement("fieldset");
+      block.className = "table-row";
+      block.append(Object.assign(document.createElement("legend"), { textContent: `Row ${i + 1}` }));
+      for (const column of field.columns) {
+        const cell = document.createElement("label");
+        const control = fieldControl(column, row[column.name]);
+        const about = [column.title, column.description].filter(Boolean).join(" · ");
+        if (about) { control.title = about; control.setAttribute("aria-description", about); }
+        cell.append(Object.assign(document.createElement("span"), { textContent: column.name }), control);
+        control.addEventListener("change", () => {
+          set(withCell(rows(), i, column, control.type === "checkbox" ? control.checked : control.value));
+        });
+        block.append(cell);
+      }
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "small danger",
+                                                                     textContent: "Remove" });
+      remove.setAttribute("aria-label", `Remove row ${i + 1}`);
+      remove.addEventListener("click", () => {
+        set(rows().filter((_, j) => j !== i));
+        draw();
+        (list.querySelectorAll(".table-row button")[Math.min(i, rows().length - 1)] ?? box.querySelector(".add-row")).focus();
+      });
+      block.append(remove);
+      return block;
+    }));
+  };
+  box.querySelector(".add-row").addEventListener("click", () => {
+    set([...rows(), newRow(field)]);
+    draw();
+    list.lastElementChild?.querySelector("select, input")?.focus();
+  });
+  draw();
+  return box;
 }
 
 function restNote(rest) {

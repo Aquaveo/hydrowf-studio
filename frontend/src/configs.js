@@ -15,8 +15,17 @@ function scalarOf(prop) {
   return SCALAR[prop.type] ? { type: SCALAR[prop.type] } : null;
 }
 
+/** A list item's properties as a table's columns: each one plain value (no lists, nothing nested), else null. */
+function columnsOf(items) {
+  if (typeof items !== "object" || items === null || COMPOSED.some((k) => k in items)) return null;
+  if (items.type !== "object" && !items.properties) return null;
+  const { fields, rest } = schemaFields(items);
+  return fields.length && !rest.length && fields.every((f) => !f.many) ? fields : null;
+}
+
 /** The schema's top-level properties as form fields, in the schema's order: {fields: [{name, title, description,
- *  type: string|int|float|boolean|enum, symbols?, many, required}], rest: [names edited as JSON/YAML only]}. */
+ *  type: string|int|float|boolean|enum|table, symbols?, columns?, many, required}], rest: [names edited as
+ *  JSON/YAML only]}. A list of flat objects is a table: one row per item, a column per property. */
 export function schemaFields(schema) {
   const props = schema?.type === "object" || schema?.properties ? schema.properties ?? {} : {};
   const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
@@ -24,7 +33,8 @@ export function schemaFields(schema) {
   const rest = [];
   for (const [name, prop] of Object.entries(props)) {
     const many = prop?.type === "array" && !COMPOSED.some((k) => k in prop);
-    const kind = many ? scalarOf(prop.items) : scalarOf(prop);
+    const columns = many ? columnsOf(prop.items) : null;
+    const kind = columns ? { type: "table", columns } : many ? scalarOf(prop.items) : scalarOf(prop);
     if (!kind || (many && kind.type === "boolean")) { rest.push(name); continue; }   // a list of booleans: as JSON
     fields.push({ name, title: prop.title ?? "", description: prop.description ?? "", ...kind, many, required: required.has(name) });
   }
@@ -63,6 +73,42 @@ export function fieldValue(field, raw) {
   const problem = parsed.find((p) => p.problem)?.problem;
   const value = field.many ? parsed.map((p) => p.value) : parsed[0].value;
   return problem ? { value, problem: field.many ? `each line is ${problem}` : problem } : { value };
+}
+
+const PLAIN = new Set(["string", "number", "boolean"]);
+
+/** Whether a table can show `value`: absent, or a list of objects whose column cells are each absent or one plain
+ *  value. Anything else (a nested cell, null, a row that isn't an object) is left to the JSON / YAML editor. */
+export function tableHolds(field, value) {
+  return value === undefined || (Array.isArray(value) && value.every((row) => row && typeof row === "object" && !Array.isArray(row)
+    && field.columns.every((c) => row[c.name] === undefined || PLAIN.has(typeof row[c.name]))));
+}
+
+/** A row added to a table: its required checkboxes start unchecked, as they are shown; the rest is left out. */
+export function newRow(field) {
+  return Object.fromEntries(field.columns.filter((c) => c.type === "boolean" && c.required).map((c) => [c.name, false]));
+}
+
+/** `rows` with row `i`'s `column` set to what was typed there (a new list; the other cells stay as they are). */
+export function withCell(rows, i, column, raw) {
+  return rows.map((row, j) => (j === i ? withField(row, column.name, fieldValue(column, raw)) : row));
+}
+
+/** A table's rows as the field's value, checked but not rewritten: {value}, {value, problem} naming the first bad
+ *  or missing cell, or {} for an empty optional table. */
+export function tableValue(field, rows) {
+  if (!rows.length) return field.required ? { value: [], problem: "required" } : {};
+  for (const [i, row] of rows.entries()) {
+    for (const column of field.columns) {
+      const cell = row[column.name];
+      if (cell === undefined && !column.required) continue;
+      const { problem } = column.type === "boolean"
+        ? (typeof cell === "boolean" ? {} : { problem: cell === undefined ? "required" : "true or false" })
+        : fieldValue(column, fieldText(column, cell));
+      if (problem) return { value: rows, problem: `row ${i + 1}: ${column.name} is ${problem}` };
+    }
+  }
+  return { value: rows };
 }
 
 /** `value` with `name` set to what fieldValue gave (a new object): {} removes the key. */
