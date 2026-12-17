@@ -13,7 +13,8 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { fieldText, fieldValue, newRow, nextVersion, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
+import { fieldText, fieldValue, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
+import { CardView } from "./configview.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
 const root = document.getElementById("root");
@@ -164,11 +165,13 @@ function show() {
   canvas();
   panel();
   palette();
+  if (viewing) configView();
 }
 
 /** The page shows one view: "build" (library, canvas, inspector), "runs" (runs, canvas, a run) or "data". Only the
  *  user switches it: the page never moves them away from what they are doing. */
 function view(name) {
+  closeConfigView();
   $("studio").dataset.view = name;
   for (const v of ["build", "runs", "data"]) {
     if (v === name) $(`view-${v}`).setAttribute("aria-current", "page");
@@ -394,6 +397,7 @@ function configPanel(d, k, config) {
   panel.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
     <h4>Settings</h4><div class="seg" role="group" aria-label="Edit as">
       <button type="button" data-tab="form">Form</button><button type="button" data-tab="text">JSON / YAML</button></div>
+    <button type="button" class="small open-view">Open view</button>
     <div class="config-edit"></div>
     <h4>Save as a new version</h4>
     <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false"></label>
@@ -420,6 +424,7 @@ function configPanel(d, k, config) {
       show();
     });
   }
+  panel.querySelector(".open-view").addEventListener("click", () => openConfigView(k));
   const box = panel.querySelector(".config-edit");
   if (tab === "form") box.append(...fields.map((field) => configField(work, field)), restNote(rest));
   else box.append(textEditor(work, schema));
@@ -576,7 +581,7 @@ function textEditor(work, schema) {
     <p class="muted small"></p><button type="button">Read</button>`;
   const text = box.querySelector("textarea");
   text.value = work.text ?? JSON.stringify(work.value, null, 2);
-  text.addEventListener("input", () => { work.text = text.value; text.closest(".config-panel").querySelector(".discard").disabled = false; });
+  text.addEventListener("input", () => { work.text = text.value; text.closest(".config-panel")?.querySelector(".discard").removeAttribute("disabled"); });
   box.querySelector("p").textContent = schema ? "JSON or YAML; dates and yes/no stay text."
     : "The schema isn't in the registry (or not yours to read): edit the settings as text.";
   box.querySelector("button").addEventListener("click", async () => {
@@ -585,6 +590,69 @@ function textEditor(work, schema) {
     show();
   });
   return box;
+}
+
+// ---- the config view (docs/design/config-view.md): a config's text beside its structure, in the canvas's place
+
+let viewing = null;                                       // the config block the view shows, while it is open
+const cardOpen = new Map();                               // block key -> the cards shown (cardTree's open set)
+let cards = null;                                         // the CardView, made on first open
+
+function openConfigView(k) {
+  viewing = k;
+  $("studio").dataset.config = "";
+  configView();
+  $("config-back").focus();
+}
+
+/** Back to the pipeline, the block still selected. */
+function closeConfigView() {
+  if (!viewing) return;
+  if (configEdits.get(viewing)?.text != null) configEdits.get(viewing).tab = "text";   // unread text stays in sight
+  viewing = null;
+  delete $("studio").dataset.config;
+  show();
+  editor.fitView();
+  $("panel").querySelector(".open-view")?.focus();
+}
+
+/** Draws the open view from the block's edit (the panel's: unsaved text included); closes it once the block is gone. */
+function configView() {
+  const k = viewing;
+  const d = draft();
+  const config = P.dataBlocks(d).includes(k) && state.dataSources.find((e) => e.kind === "config" && P.key(e) === k);
+  if (!config) return closeConfigView();
+  const schema = state.dataSources.find((e) => e.kind === "schema" && P.key(e) === P.key(config.type));
+  const work = configEdit(k, config);
+  if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, 1));
+  $("config-view-title").textContent = d.labels?.[k] || config.title || k;
+  $("config-view-id").textContent = `${k} · follows ${P.key(config.type)}`;
+  const pane = $("config-view-text");                    // rebuilt only when its text changes: typing keeps the caret
+  if (pane.dataset.key !== k || pane.querySelector("textarea")?.value !== (work.text ?? JSON.stringify(work.value, null, 2))) {
+    const inside = pane.contains(document.activeElement);
+    pane.replaceChildren(textEditor(work, schema));
+    pane.dataset.key = k;
+    for (const path of openTo(work.value, 1)) cardOpen.get(k).add(path);   // a new value's top level shows, as at first
+    if (inside) pane.querySelector("button").focus();     // Read was pressed: focus stays on it
+  }
+  cards ??= new CardView($("config-cards"), (key) => {
+    const open = cardOpen.get(viewing);
+    if (!open.delete(key)) open.add(key);
+    drawCards();
+  });
+  drawCards();
+  viewFooter();
+}
+
+function drawCards() {
+  cards.show(configEdits.get(viewing).value, cardOpen.get(viewing), $("config-view-title").textContent);
+}
+
+/** Whether the text reads as what the cards show, its lines and its format. */
+function viewFooter() {
+  const text = $("config-view-text").querySelector("textarea")?.value ?? "";
+  $("config-view-state").textContent = [configEdits.get(viewing).text === null ? "reads as settings" : "changed: Read to see it in the cards",
+    `${text.split("\n").length} lines`, /^\s*[[{]/.test(text) ? "JSON" : "YAML"].join(" · ");
 }
 
 /** The typed text as the edit's value; false (and why, said) when it isn't one. */
@@ -710,6 +778,7 @@ function newDraft(d = P.emptyDraft()) {
 }
 
 function open(key) {
+  closeConfigView();                                      // the view shows a block of the draft being left
   state.current = key;
   state.selected = null;
   editor.select(null);
@@ -1796,7 +1865,7 @@ async function refreshCatalogue() {
 /** Whether Delete is meant for the canvas: it is shown, and nothing else (a field, a dialog) has the focus. */
 function deleting() {
   const active = document.activeElement;
-  if ($("studio").dataset.view === "data") return false;
+  if ($("studio").dataset.view === "data" || viewing) return false;   // the config view: its block isn't on show
   return !active || active === document.body || $("canvas").contains(active);
 }
 
@@ -1855,7 +1924,12 @@ function wire() {
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
   $("config-cancel").addEventListener("click", () => $("config-dialog").close());
   menu("delete-draft", () => deleteDraft(state.current));
+  $("config-back").addEventListener("click", closeConfigView);
+  $("config-view-text").addEventListener("input", viewFooter);
+  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); });
+  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); });
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();
       const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and unset what it feeds)` }[state.selected.kind]

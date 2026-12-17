@@ -76,6 +76,37 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .studio[data-view="build"] :is(.runs-only, .data-only),
 .studio[data-view="runs"] :is(.build-only, .data-only),
 .studio[data-view="data"] :is(.left, .canvas-box, .right) { display: none; }
+/* the config view (docs/design/config-view.md): in the canvas's and inspector's place while open */
+.config-view { display: none; }
+.studio[data-view="build"][data-config] :is(.canvas-box, .right) { display: none; }
+.studio[data-view="build"][data-config] .config-view { display: grid; grid-column: 2 / 4; min-height: 0;
+  grid-template-columns: minmax(320px, 2fr) 3fr; grid-template-rows: auto 1fr auto; }
+.config-view-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; padding: 10px 16px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+.config-view-text { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0; overflow: auto;
+  background: var(--panel); border-right: 1px solid var(--line); }
+.config-view-text textarea { flex: 1; min-height: 240px; resize: none; }
+.config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.config-view-text button { align-self: flex-start; }
+.config-cards { width: 100%; height: 100%; min-height: 0; background-color: #eef2ef; cursor: grab; touch-action: none; }
+.config-cards:active { cursor: grabbing; }
+.config-view-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 16px 60px;
+  border-top: 1px solid var(--line); background: var(--panel); }
+.config-view-foot .muted.small { margin-left: auto; }
+.card-box { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
+.card-head { fill: var(--node-head); }
+.card.depth-1 .card-head { fill: #d7e6e1; } .card.depth-2 .card-head { fill: #e4e0ee; } .card.depth-3 .card-head { fill: #e8e2d2; }
+.card-title { font-weight: 600; font-size: 13px; }
+.card-row { font-size: 12px; font-family: var(--mono, ui-monospace, monospace); }
+.card-key { fill: var(--muted, #5b6b70); }
+.card-rule { stroke: var(--line); }
+.card-link { fill: none; stroke: var(--slate-line); stroke-width: 1.5; }
+.card-toggle { cursor: pointer; }
+.card-toggle rect { fill: #fff; stroke: var(--rule); }
+.card-toggle text { font-size: 11px; }
+.card-toggle:hover rect { stroke: var(--accent); }
+.card-toggle:focus { outline: none; }
+.card-toggle:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
 .left, .right { background: var(--panel); overflow: auto; padding: 14px 16px 72px; min-height: 0; }   /* room under the message bar */
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); }

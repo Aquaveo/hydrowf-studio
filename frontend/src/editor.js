@@ -15,7 +15,7 @@ export const refit = () => fitted.clear();
 /** Shortens an SVG text to `room` pixels with an ellipsis (its node's <title> keeps the whole name), remembered per
  *  `key` so drags and zooms don't measure again. Measures the rendered text, so it trims nothing (and remembers
  *  nothing) while the canvas is hidden; the page redraws when it is shown again. */
-function fit(text, room, key) {
+export function fit(text, room, key) {
   if (fitted.has(key)) { text.textContent = fitted.get(key); return; }
   if (!text.getComputedTextLength()) return;
   let shown = text.textContent;
@@ -58,7 +58,7 @@ const focusKey = (node) => (node.dataset.block ? `block:${node.dataset.block}`
 const selectionOf = (node) => (node.dataset.block ? { kind: "data", id: node.dataset.block }
   : node.dataset.slot ? { kind: "slot", id: node.dataset.slot } : { kind: "step", id: node.dataset.step });
 
-function el(name, attrs = {}, parent = null) {
+export function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(NS, name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   if (parent) parent.append(node);
@@ -82,7 +82,7 @@ function route(x1, y1, x2, y2, sourceBottom, targetTop) {
   return curve(x1, y1, x2, y2);
 }
 
-function curve(x1, y1, x2, y2) {
+export function curve(x1, y1, x2, y2) {
   const dx = Math.max(40, Math.abs(x2 - x1) / 2);
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
 }
@@ -484,12 +484,16 @@ export class Editor {
 
   zoom(e) {
     e.preventDefault();
-    const r = this.svg.getBoundingClientRect();
-    const k = Math.min(2.5, Math.max(0.3, this.view.k * Math.exp(-e.deltaY * 0.0015)));
-    const px = e.clientX - r.left;
-    const py = e.clientY - r.top;
-    this.view = { k, x: px - ((px - this.view.x) * k) / this.view.k, y: py - ((py - this.view.y) * k) / this.view.k };
+    this.view = zoomed(this.view, e, this.svg.getBoundingClientRect());
     this.moved = true;
     this.render();
   }
+}
+
+/** `view` ({x, y, k}) zoomed by a wheel event over a canvas at `rect`, keeping the point under the pointer still. */
+export function zoomed(view, e, rect) {
+  const k = Math.min(2.5, Math.max(0.3, view.k * Math.exp(-e.deltaY * 0.0015)));
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  return { k, x: px - ((px - view.x) * k) / view.k, y: py - ((py - view.y) * k) / view.k };
 }
