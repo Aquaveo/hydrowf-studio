@@ -66,7 +66,7 @@ A card is one object or list:
 
 The existing `textEditor(work, schema)`: the text box and **Read**. Read sends the text to `api.configText` (as now);
 on success the cards redraw from the new value; on failure the message bar says why, the footer says the text has changed, and the cards keep
-the last value read. Closing the view with unread text leaves the panel on its JSON / YAML tab. The footer shows the state (`reads as settings` / the error), the line count and the format
+the last value read. Closing the view with unread text leaves the panel on its JSON / YAML tab. The footer shows the state (`reads as settings`, or that the text has changed since the last Read), the line count and the format
 (JSON when the text starts with `{` or `[`, else YAML).
 
 ### 3.3 The cards
@@ -90,7 +90,7 @@ Links go from the row's right edge to the child card's header. No graph library.
 ### 3.5 Accessibility
 
 The text pane is the full, accessible form of the settings; the cards are a picture of it. The SVG is
-`role="img"` with a label naming the config, and each ▸/▾ is a button in the tab order (Enter or Space toggles,
+`role="group"` (not `img`, which would hide its buttons) with a label naming the config, and each ▸/▾ is a button in the tab order (Enter or Space toggles,
 with `aria-expanded`), so the cards can be opened by keyboard. Trimmed values have their whole text in a `<title>`.
 
 ## 4. Edge cases

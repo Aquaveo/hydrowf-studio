@@ -627,7 +627,14 @@ function configView() {
   if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, 1));
   $("config-view-title").textContent = d.labels?.[k] || config.title || k;
   $("config-view-id").textContent = `${k} · follows ${P.key(config.type)}`;
-  $("config-view-text").replaceChildren(textEditor(work, schema));
+  const pane = $("config-view-text");                    // rebuilt only when its text changes: typing keeps the caret
+  if (pane.dataset.key !== k || pane.querySelector("textarea")?.value !== (work.text ?? JSON.stringify(work.value, null, 2))) {
+    const inside = pane.contains(document.activeElement);
+    pane.replaceChildren(textEditor(work, schema));
+    pane.dataset.key = k;
+    for (const path of openTo(work.value, 1)) cardOpen.get(k).add(path);   // a new value's top level shows, as at first
+    if (inside) pane.querySelector("button").focus();     // Read was pressed: focus stays on it
+  }
   cards ??= new CardView($("config-cards"), (key) => {
     const open = cardOpen.get(viewing);
     if (!open.delete(key)) open.add(key);
@@ -638,8 +645,7 @@ function configView() {
 }
 
 function drawCards() {
-  const config = state.dataSources.find((e) => e.kind === "config" && P.key(e) === viewing);
-  cards.show(configEdits.get(viewing).value, cardOpen.get(viewing), config?.title || viewing);
+  cards.show(configEdits.get(viewing).value, cardOpen.get(viewing), $("config-view-title").textContent);
 }
 
 /** Whether the text reads as what the cards show, its lines and its format. */
@@ -772,6 +778,7 @@ function newDraft(d = P.emptyDraft()) {
 }
 
 function open(key) {
+  closeConfigView();                                      // the view shows a block of the draft being left
   state.current = key;
   state.selected = null;
   editor.select(null);
@@ -1922,7 +1929,7 @@ function wire() {
   $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); });
   $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && viewing && !document.querySelector("dialog[open]")) { e.preventDefault(); return closeConfigView(); }
+    if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();
       const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and unset what it feeds)` }[state.selected.kind]
