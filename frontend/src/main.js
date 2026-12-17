@@ -605,7 +605,7 @@ function openConfigView(k) {
   shownAs = "graph";                                      // a config with a graph opens on it (graph-tab.md)
   $("studio").dataset.config = "";
   configView();
-  if (graphHint) cards.fitWidth();
+  if (graphHint) cards.fitWidth(); else cards.resetView();
   $("config-back").focus();
 }
 
@@ -632,7 +632,8 @@ function configView() {
   graphHint = schema?.json_schema?.["x-hydrowf-graph"] ?? null;
   $("config-tabs").hidden = !graphHint;
   if (graphHint) {                                        // named by the edges property's title (graph-tab.md §2)
-    const edges = graphHint.edges.split("/").slice(1).reduce((p, name) => p?.properties?.[name], schema.json_schema);
+    const deref = (p) => (p?.$ref?.startsWith("#/$defs/") ? schema.json_schema.$defs?.[p.$ref.slice(8)] : p);
+    const edges = graphHint.edges.split("/").slice(1).reduce((p, name) => deref(deref(p)?.properties?.[name]), schema.json_schema);
     $("config-graph-name").textContent = edges?.title || "Graph";
     $("config-tabs").querySelector(`input[value="${shownAs}"]`).checked = true;
   }
@@ -1948,7 +1949,7 @@ function wire() {
   $("config-view-text").addEventListener("input", viewFooter);
   $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); });
   $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); });
-  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); if (shownAs === "graph") cards.fitWidth(); });
+  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); if (shownAs === "graph") cards.fitWidth(); else cards.resetView(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {

@@ -205,7 +205,8 @@ function edgesAt(holder, hint) {
 }
 
 function rowOf(holder, hint, defaults, label) {
-  const nodes = (at(holder, hint.nodes) || []).filter((n) => typeof n === "string");
+  const listed = at(holder, hint.nodes);                // read, not schema-checked: any shape may come here
+  const nodes = [...new Set(Array.isArray(listed) ? listed.filter((n) => typeof n === "string") : [])];
   const sources = hint.sources || [];
   const kept = new Map();                              // by target and input: a later edge replaces an earlier one
   for (const e of defaults ? edgesAt(defaults, hint) : []) {
@@ -221,17 +222,22 @@ function rowOf(holder, hint, defaults, label) {
            others: [...named].filter((n) => !nodes.includes(n) && !sources.includes(n)) };
 }
 
-/** The graph's rows (the value, then each group) and its arrows: one per row, source, target and kind (set in the
- * config, or a default), with every [output, input] it carries. `defaults` is the defaults config's value, or null. */
+/** The graph's rows (the value, then each group) and its arrows: one per row, source and target, with every
+ * [output, input, set] it carries (set: in the config, not a default); `set` when any is. `defaults` is the defaults
+ * config's value, or null. */
 export function graphOf(value, hint, defaults) {
-  const groups = hint.groups ? (at(value, hint.groups) || []).filter(nested) : [];
+  const listed = hint.groups ? at(value, hint.groups) : null;
+  const groups = Array.isArray(listed) ? listed.filter(nested) : [];
   const rows = [rowOf(value, hint, defaults, null),
-    ...groups.map((g) => rowOf(g, hint, defaults, hint.group_label ? [g[hint.group_label]].flat().join(", ") : ""))];
+    ...groups.map((g, i) => rowOf(g, hint, defaults,
+      hint.group_label && g[hint.group_label] != null ? [g[hint.group_label]].flat().join(", ") : `group ${i + 1}`))];
   const arrows = new Map();
   rows.forEach((r, row) => r.edges.forEach((e) => {
-    const key = JSON.stringify([row, e.from, e.to, e.set]);
-    if (!arrows.has(key)) arrows.set(key, { row, from: e.from, to: e.to, set: e.set, ports: [] });
-    arrows.get(key).ports.push([e.out, e.in]);
+    const key = JSON.stringify([row, e.from, e.to]);          // one arrow between two boxes: one path, one label
+    if (!arrows.has(key)) arrows.set(key, { row, from: e.from, to: e.to, set: false, ports: [] });
+    const arrow = arrows.get(key);
+    arrow.set ||= e.set;
+    arrow.ports.push([e.out, e.in, e.set]);
   }));
   return { rows: rows.map(({ edges, ...r }) => r), edges: [...arrows.values()] };
 }

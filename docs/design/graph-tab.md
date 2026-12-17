@@ -31,9 +31,11 @@ The right pane gets a switch when the hint is there, the graph first:
 - Boxes: the sources used (left column), then the nodes in order, left to right.
 - Arrows: source to target, labelled `from_port → to_port` when the hint names ports. Several between the same two
   boxes are one arrow labelled with the first and `(+n)`; its tooltip lists them all.
-- Edges set in the config are solid, defaults dashed; a replaced default isn't drawn. An edge to or from a name
+- Edges set in the config are solid, defaults dashed; a replaced default isn't drawn. An arrow carrying both is
+  solid, its tooltip marking the defaults. An edge to or from a name
   that's neither a node nor a source goes to a box marked "not in the graph".
-- Groups are a row each, below the main one, titled with their `group_label` field (shortened, whole in a tooltip).
+- Groups are a row each, below the main one (titled "top level"), titled with their `group_label` field
+  (shortened, whole in a tooltip; "group n" without one).
 - It opens scaled to the pane's width (no smaller than half), as does switching to it; pan and zoom as the cards.
   Labels are trimmed to a column's width, so arcs of one span don't run into each other.
 - Read redraws it, as it does the cards. The footer shows the key (solid / dashed; "defaults not shown" when the
@@ -50,7 +52,7 @@ The right pane gets a switch when the hint is there, the graph first:
 | `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
 | `studio.css` | Boxes, solid and dashed arrows |
 
-`graphOf` returns `{rows: [{label, sources, nodes}], edges: [{row, from, to, ports: [[out, in]], set}]}`; the layout is
+`graphOf` returns `{rows: [{label, sources, nodes, others}], edges: [{row, from, to, ports: [[out, in, set]], set}]}`; the layout is
 columns by order and a row per group, no graph library.
 
 ## 4. Edge cases
