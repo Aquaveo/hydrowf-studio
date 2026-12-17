@@ -77,7 +77,8 @@ the last value read. Closing the view with unread text leaves the panel on its J
   object (`{n keys}`) or a list (`[n items]`), with its link when its card is shown and ▸ when hidden.
 - A list's items are keyed `[0]`, `[1]`, …; a list of plain values is one card of rows.
 - Opening state: the root and its children start shown (depth ≤ 1); deeper cards start hidden. **Expand all** /
-  **Collapse all** in the footer. The set is kept per block while the page is open.
+  **Collapse all** in the footer. The set is kept per block while the page is open. The cards open, and Expand all
+  leaves them, scaled to the pane's width (no smaller than half); Collapse all returns them to full size.
 - A card shows at most 50 rows, then `… 120 more (in the text)`: per-catchment maps can hold hundreds of keys.
 - Pan by dragging the background, zoom with the wheel, as on the pipeline canvas (the same zoom code, §5).
 
