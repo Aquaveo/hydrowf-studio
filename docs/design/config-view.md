@@ -65,8 +65,8 @@ A card is one object or list:
 ### 3.2 The text pane
 
 The existing `textEditor(work, schema)`: the text box and **Read**. Read sends the text to `api.configText` (as now);
-on success the cards redraw from the new value; on failure the message shows in the footer and the cards keep the
-last value read. The footer shows the state (`reads as settings` / the error), the line count and the format
+on success the cards redraw from the new value; on failure the message bar says why, the footer says the text has changed, and the cards keep
+the last value read. Closing the view with unread text leaves the panel on its JSON / YAML tab. The footer shows the state (`reads as settings` / the error), the line count and the format
 (JSON when the text starts with `{` or `[`, else YAML).
 
 ### 3.3 The cards
