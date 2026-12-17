@@ -241,3 +241,50 @@ export function graphOf(value, hint, defaults) {
   }));
   return { rows: rows.map(({ edges, ...r }) => r), edges: [...arrows.values()] };
 }
+
+// The graph's layout (graph-tab.md §2), pure: each row a line of boxes (sources used, nodes in order, names not in the
+// graph); arrows arc above when forward and below when backward, 18px higher per column spanned. Labels sit at their
+// arc's peak, trimmed to a column's width, so two never overlap: arcs of one span peak at one height a column apart,
+// and of another span at least a line higher. `fit(text, room)` trims a label: {text, width} in pixels.
+export const BOX = { w: 150, h: 36, gap: 110, title: 22, arc: 26, step: 18, line: 13, rowGap: 40 };
+const lift = (steps) => BOX.arc + BOX.step * Math.abs(steps);
+
+export function graphLayout(graph, fit) {
+  let top = 0;
+  const rows = graph.rows.map((row, r) => {
+    const names = [...new Set([...row.sources, ...row.nodes, ...row.others])];
+    const col = new Map(names.map((n, i) => [n, i]));
+    const x = (n) => col.get(n) * (BOX.w + BOX.gap);
+    const title = row.label ?? (graph.rows.length > 1 ? "top level" : null);
+    const placed = [];
+    const arrows = graph.edges.filter((e) => e.row === r).map((e) => {   // y relative to the boxes' top edge
+      const steps = col.get(e.to) - col.get(e.from), forward = steps > 0;
+      const x1 = x(e.from) + BOX.w * (forward ? 0.6 : 0.4), x2 = x(e.to) + BOX.w * (forward ? 0.4 : 0.6);
+      const y0 = forward ? 0 : BOX.h, cy = y0 + (forward ? -2 : 2) * lift(steps);   // a quadratic peaks at half
+      const cx = (x1 + x2) / 2 + (steps ? 0 : BOX.w / 3);
+      const ports = e.ports.map(([out, put, set]) => [out, put].filter((p) => p !== null && p !== undefined).join(" → ")
+        + (e.set && !set ? " (default)" : ""));
+      const whole = (ports[0] || "") + (ports.length > 1 ? ` (+${ports.length - 1})` : "");
+      let label = null;
+      if (whole) {
+        const { text, width } = fit(whole, BOX.w + BOX.gap - 30);
+        const box = { x: (x1 + x2) / 2 + (steps ? 0 : BOX.w / 4) - width / 2, y: (y0 + cy) / 2 - (forward ? 4 + BOX.line : -2),
+                      w: width, h: BOX.line };
+        placed.push(box);
+        label = { text, x: box.x + width / 2, y: box.y + BOX.line - 3 };
+      }
+      return { from: e.from, to: e.to, set: e.set, x1, x2, y0, cx, cy, label,
+               tip: Math.atan2(y0 - cy, x2 - cx), title: `${e.from} → ${e.to}${e.set ? "" : " (default)"}\n${ports.join("\n")}` };
+    });
+    const reach = [0, ...arrows.map((a) => (a.y0 + a.cy) / 2), ...placed.map((p) => p.y)];   // the drawing's extent
+    const up = -Math.min(...reach), down = Math.max(BOX.h, ...arrows.map((a) => (a.y0 + a.cy) / 2), ...placed.map((p) => p.y + p.h));
+    const boxY = top + (title === null ? 0 : BOX.title) + up + 4;
+    const out = { title, top, y: boxY, arrows: arrows.map((a) => ({ ...a, y0: a.y0 + boxY, cy: a.cy + boxY,
+                                                                    label: a.label && { ...a.label, y: a.label.y + boxY } })),
+                  boxes: names.map((n) => ({ name: n, x: x(n), y: boxY,
+                    kind: row.sources.includes(n) ? "source" : row.nodes.includes(n) ? "node" : "outside" })) };
+    top = boxY + down + BOX.rowGap;
+    return out;
+  });
+  return { rows, width: Math.max(0, ...rows.map((r) => r.boxes.length)) * (BOX.w + BOX.gap) - BOX.gap, height: top };
+}
