@@ -1,0 +1,78 @@
+# The Graph tab: a config's wiring as boxes and arrows
+
+Status: approved 2026-12-17.
+
+## 1. Summary
+
+When a config's schema carries `x-hydrowf-graph` (hydrowf-core `docs/design/graph-hint.md`), the config view
+(config-view.md) shows its wiring: a box per node, an arrow per edge, labelled with what leaves the source and what
+it feeds. The studio reads only the hint and the value, so any schema that writes the hint gets the tab; the studio
+holds no model knowledge.
+
+## 2. What it looks like
+
+The right pane gets a switch when the hint is there, the graph first:
+
+```
+│ {                             │  [ Connections | Cards ]                                    │
+│   "models": [                 │                                                             │
+│     "sloth", "nom", "cfe"     │  ┌─────────┐  precip_rate → PRCPNONC (+7)  ┌─────┐          │
+│   ],                          │  │ forcing │ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▶│ nom │          │
+│   "connections": [            │  │         │  APCP_surface → atmos…        └──┬──┘          │
+│     { "model": "cfe",         │  │         │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓   ┆ EVAPOTRANS   │
+│       "input": "atmos…",      │  └─────────┘                              ▼   ▼ → water_p…   │
+│       "from": "forcing",      │  ┌───────┐  sloth_ice_fraction… (+2)    ┌─────┐            │
+│       "output": "APCP_…" }    │  │ sloth │ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌▶│ cfe │            │
+│   ]                           │  └───────┘                              └─────┘            │
+│ }                             │  ━━ set in this config   ╌╌ default                         │
+```
+
+- The tab's name is the edges property's `title` in the schema ("Connections" for a model chain), else "Graph".
+- Boxes: the sources used (left column), then the nodes in order, left to right.
+- Arrows: source to target, labelled `from_port → to_port` when the hint names ports. Several between the same two
+  boxes are one arrow labelled with the first and `(+n)`; its tooltip lists them all.
+- Edges set in the config are solid, defaults dashed; a replaced default isn't drawn. An edge to or from a name
+  that's neither a node nor a source goes to a box marked "not in the graph".
+- Groups are a row each, below the main one, titled with their `group_label` field (shortened, whole in a tooltip).
+- Read redraws it, as it does the cards. The footer shows the key (solid / dashed; "defaults not shown" when the
+  defaults config can't be read) instead of Expand / Collapse all.
+- Accessibility as the cards (config-view.md §3.5): the SVG is a labelled group; each arrow's labels are in its
+  `<title>`; the text pane stays the full, accessible form.
+
+## 3. Code
+
+| Where | Change |
+|---|---|
+| `frontend/src/configs.js` | `graphOf(value, hint, defaults)`: the rule of graph-hint.md §3, both edge shapes, groups (pure, tested) |
+| `frontend/src/configview.js` | Draws the rows, boxes and arrows; trims text on a canvas, as the cards |
+| `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
+| `studio.css` | Boxes, solid and dashed arrows |
+
+`graphOf` returns `{rows: [{label, sources, nodes}], edges: [{row, from, to, ports: [[out, in]], set}]}`; the layout is
+columns by order and a row per group, no graph library.
+
+## 4. Edge cases
+
+| Case | What happens |
+|---|---|
+| No hint | No switch: the cards, as now |
+| A pointer the value lacks (no `connections`) | No set edges: defaults only |
+| The defaults config isn't loaded or readable | Set edges only; the key says defaults aren't shown |
+| An edge naming an unknown node | Drawn to "not in the graph" |
+| Text that doesn't read | The graph stays as last read |
+| Many edges between two boxes | One arrow, `(+n)`, all in the tooltip |
+
+## 5. Tests
+
+- `graphOf`: list and map shapes; defaults only; a set edge replacing a default; `ordered` dropping a default whose
+  source comes later; sources only when used; groups; unknown nodes; a missing pointer. The NextGen fixture from
+  hydrowf-tools (default-connections.md §6) as one case: the studio's rule against the builder's answers.
+- Browser: a chain config opens on its graph, titled "Connections"; Read redraws; a config without the hint has no
+  switch.
+
+## 6. Phases
+
+| # | Phase |
+|---|---|
+| 1 | `graphOf`, with tests |
+| 2 | The tab: switch, drawing, footer key; browser check |
