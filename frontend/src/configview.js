@@ -2,7 +2,29 @@
 // an object or list has a toggle (a button in the tab order) that shows or hides its card; drag the background to
 // pan, wheel to zoom. Pure drawing: main.js owns the value, the open set and the text pane.
 import { CARD, cardTree } from "./configs.js";
-import { curve, el, fit, zoomed } from "./editor.js";
+import { curve, el, zoomed } from "./editor.js";
+
+// Text is trimmed by measuring on a canvas, not in the page: editor.js's fit() forces a page layout per measure,
+// which took minutes for the hundreds of cards a large config expands to.
+const measure = document.createElement("canvas").getContext("2d");
+
+/** `text` cut to `room` pixels in `font`, with an ellipsis when cut. */
+function trimmed(text, room, font) {
+  measure.font = font;
+  if (measure.measureText(text).width <= room) return text;
+  let lo = 0, hi = text.length;                           // the longest prefix that fits with its ellipsis
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measure.measureText(`${text.slice(0, mid).trimEnd()}…`).width <= room) lo = mid; else hi = mid - 1;
+  }
+  return `${text.slice(0, lo).trimEnd()}…`;
+}
+const fontOf = (name) => {                                // one style read per draw, from a probe of that class
+  const probe = el("text", { class: name }, document.querySelector("#config-cards") ?? document.body);
+  const font = getComputedStyle(probe).font || `${getComputedStyle(probe).fontSize} ${getComputedStyle(probe).fontFamily}`;
+  probe.remove();
+  return font;
+};
 
 export class CardView {
   /** `onToggle(cardKey)`: a toggle was pressed; the caller changes its open set and calls show() again. */
@@ -45,6 +67,7 @@ export class CardView {
     const at = Object.fromEntries(cards.map((c) => [c.key, c]));
     this.svg.setAttribute("aria-label", `The structure of ${label}: ${cards.length} card${cards.length === 1 ? "" : "s"} shown`);
     this.layer.replaceChildren();
+    const fonts = { title: fontOf("card-title"), row: fontOf("card-row") };
     const lines = el("g", { class: "card-links" }, this.layer);
     for (const link of links) {
       const from = at[link.from], to = at[link.to];
@@ -56,20 +79,18 @@ export class CardView {
       el("rect", { class: "card-box", width: CARD.w, height: card.h, rx: 4 }, g);
       el("rect", { class: "card-head", width: CARD.w, height: CARD.head, rx: 4 }, g);
       const title = el("text", { class: "card-title", x: 10, y: CARD.head / 2 + 4 }, g);
-      title.textContent = card.title;
+      title.textContent = trimmed(card.title, CARD.w - 20, fonts.title);
       el("title", {}, g).textContent = card.path.length ? card.path.map(String).join(" › ") : "settings";
-      fit(title, CARD.w - 20, `card:${card.key}`);
       card.rows.forEach((row, i) => {
         const y = CARD.head + i * CARD.row;
         if (i) el("line", { class: "card-rule", x1: 0, x2: CARD.w, y1: y, y2: y }, g);
         const text = el("text", { class: "card-row", x: 10, y: y + CARD.row / 2 + 4 }, g);
         const key = el("tspan", { class: "card-key" }, text);
-        key.textContent = `${row.key}: `;
-        const shown = el("tspan", {}, text);
-        shown.textContent = row.text;
+        const room = CARD.w - (row.child ? 40 : 20);       // the key stays whole; the value gets what's left
+        key.textContent = trimmed(`${row.key}: `, room, fonts.row);
+        measure.font = fonts.row;
+        el("tspan", {}, text).textContent = trimmed(row.text, room - measure.measureText(key.textContent).width, fonts.row);
         el("title", {}, text).textContent = `${row.key}: ${row.text}`;
-        // the key stays whole; the value is trimmed to what's left (keyed by its text: Read may change it)
-        fit(shown, CARD.w - (row.child ? 40 : 20) - key.getComputedTextLength(), `row:${card.key}:${row.key}:${row.text}`);
         if (!row.child) return;
         const toggle = el("g", { class: "card-toggle", "data-card": row.child.key, tabindex: 0, role: "button",
                                  "aria-expanded": String(row.child.shown), "aria-label": `${row.child.shown ? "Hide" : "Show"} ${row.key}`,

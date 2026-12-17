@@ -103,7 +103,7 @@ with `aria-expanded`), so the cards can be opened by keyboard. Trimmed values ha
 | Long strings | Trimmed with an ellipsis to the card width; whole in a tooltip |
 | Text that doesn't read | The footer says why; the cards stay as last read |
 | A config the user can't edit (Runs, a read-only pipeline) | Out of scope for now (§6) |
-| Very large values (a realization with catchment overrides) | Hidden below depth 1 and capped at 50 rows per card; checked on the largest config in the dev registry |
+| Very large values (a realization with catchment overrides) | Hidden below depth 1 and capped at 50 rows per card. A config's text is at most 256 KB (hydrowf-core); at that size (400 catchments, 10,017 lines) Expand all draws 457 cards in about 0.1 s, plus about 0.5 s for the first layout. Card text is trimmed by measuring on a canvas: measuring in the page (editor.js `fit()`) took over 150 s for the same click |
 
 ## 5. Code
 
