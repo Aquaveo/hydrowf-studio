@@ -506,7 +506,7 @@ function tableField(work, field) {
   const title = box.querySelector(".field-title");
   title.id = `config-table-${++tableIds}`;                  // not the name: a name may hold spaces
   box.setAttribute("aria-labelledby", title.id);
-  box.querySelector(".field-title").textContent = field.required ? `${field.name} (required)` : field.name;
+  title.textContent = field.required ? `${field.name} (required)` : field.name;
   box.querySelector("small").textContent = [field.title, field.description].filter(Boolean).join(" · ");
   if (!tableHolds(field, work.value[field.name])) {
     box.querySelector(".table-rows").replaceWith(Object.assign(document.createElement("p"), {
