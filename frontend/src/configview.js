@@ -1,7 +1,7 @@
 // The config view's cards (docs/design/config-view.md): cardTree's layout drawn in an SVG, read-only. A row holding
 // an object or list has a toggle (a button in the tab order) that shows or hides its card; drag the background to
 // pan, wheel to zoom. Pure drawing: main.js owns the value, the open set and the text pane.
-import { CARD, cardTree } from "./configs.js";
+import { BOX, CARD, cardTree, graphLayout } from "./configs.js";
 import { curve, el, zoomed } from "./editor.js";
 
 // Text is trimmed by measuring on a canvas, not in the page: editor.js's fit() forces a page layout per measure,
@@ -25,11 +25,6 @@ const fontOf = (name) => {                                // one style read per 
   probe.remove();
   return font;
 };
-
-// The graph tab (docs/design/graph-tab.md): graphOf's rows drawn as a line of boxes each (the sources used, the nodes
-// in order, then names not in the graph), with arrows arcing above (forward) or below (backward), higher the farther.
-const BOX = { w: 150, h: 36, gap: 110, title: 22, arc: 26, step: 18 };
-const lift = (steps) => BOX.arc + BOX.step * Math.abs(steps);
 
 export class CardView {
   /** `onToggle(cardKey)`: a toggle was pressed; the caller changes its open set and calls show() again. */
@@ -108,57 +103,41 @@ export class CardView {
     if (focused) this.svg.querySelector(`.card-toggle[data-card="${CSS.escape(focused)}"]`)?.focus();
   }
 
-  /** graphOf's graph, in place of the cards. */
+  /** graphOf's graph, in place of the cards, laid out by graphLayout. */
   showGraph(graph, label) {
     this.layer.replaceChildren();
     const fonts = { label: fontOf("graph-label"), title: fontOf("graph-row-title"), box: fontOf("graph-box-text") };
-    let top = 0;
-    graph.rows.forEach((row, r) => {
-      const names = [...new Set([...row.sources, ...row.nodes, ...row.others])];
-      const col = new Map(names.map((n, i) => [n, i]));
-      const arrows = graph.edges.filter((e) => e.row === r);
-      const up = Math.max(0, ...arrows.filter((e) => col.get(e.to) > col.get(e.from)).map((e) => lift(col.get(e.to) - col.get(e.from))));
-      const down = Math.max(0, ...arrows.filter((e) => col.get(e.to) <= col.get(e.from)).map((e) => lift(col.get(e.to) - col.get(e.from))));
-      const g = el("g", { class: "graph-row", transform: `translate(0,${top})` }, this.layer);
-      const heading = row.label ?? (graph.rows.length > 1 ? "top level" : null);
-      if (heading !== null) {
-        const t = el("text", { class: "graph-row-title", x: 0, y: 14 }, g);
-        t.textContent = trimmed(heading, names.length * (BOX.w + BOX.gap), fonts.title);
-        el("title", {}, t).textContent = heading;
+    const fit = (text, room) => {
+      const cut = trimmed(text, room, fonts.label);
+      measure.font = fonts.label;
+      return { text: cut, width: measure.measureText(cut).width };
+    };
+    const layout = graphLayout(graph, fit);
+    for (const row of layout.rows) {
+      const g = el("g", { class: "graph-row" }, this.layer);
+      if (row.title !== null) {
+        const t = el("text", { class: "graph-row-title", x: 0, y: row.top + 14 }, g);
+        t.textContent = trimmed(row.title, Math.max(BOX.w, layout.width), fonts.title);
+        el("title", {}, t).textContent = row.title;
       }
-      const y = (heading === null ? 0 : BOX.title) + up + 18;  // room for the arcs and their labels above
-      const x = (n) => col.get(n) * (BOX.w + BOX.gap);
-      for (const e of arrows) {
-        const forward = col.get(e.to) > col.get(e.from), steps = col.get(e.to) - col.get(e.from);
-        const x1 = x(e.from) + BOX.w * (forward ? 0.6 : 0.4), x2 = x(e.to) + BOX.w * (forward ? 0.4 : 0.6);
-        const y0 = forward ? y : y + BOX.h, h = (forward ? -1 : 1) * lift(steps) * 2;   // a quadratic peaks at half
-        const cx = (x1 + x2) / 2 + (steps ? 0 : BOX.w / 3), cy = y0 + h;
-        const a = el("g", { class: `graph-arrow ${e.set ? "set" : "default"}` }, g);
-        el("path", { d: `M${x1},${y0} Q${cx},${cy} ${x2},${y0}` }, a);
-        const angle = Math.atan2(y0 - cy, x2 - cx);              // the arc's direction where it meets the box
-        const tip = (d, turn) => `${x2 - d * Math.cos(angle + turn)},${y0 - d * Math.sin(angle + turn)}`;
-        el("polygon", { points: `${x2},${y0} ${tip(9, 0.4)} ${tip(9, -0.4)}` }, a);
-        const ports = e.ports.map(([out, put, set]) => [out, put].filter((p) => p !== null && p !== undefined).join(" → ")
-          + (e.set && !set ? " (default)" : ""));
-        const text = (ports[0] || "") + (ports.length > 1 ? ` (+${ports.length - 1})` : "");
-        if (text) {
-          const t = el("text", { class: "graph-label", x: (x1 + x2) / 2 + (steps ? 0 : BOX.w / 4),
-                                 y: (y0 + cy) / 2 + (forward ? -4 : 12), "text-anchor": "middle" }, a);
-          t.textContent = trimmed(text, BOX.w + BOX.gap - 30, fonts.label);   // a column wide: arcs of one span don't meet
+      for (const a of row.arrows) {
+        const arrow = el("g", { class: `graph-arrow ${a.set ? "set" : "default"}` }, g);
+        el("path", { d: `M${a.x1},${a.y0} Q${a.cx},${a.cy} ${a.x2},${a.y0}` }, arrow);
+        const tip = (d, turn) => `${a.x2 - d * Math.cos(a.tip + turn)},${a.y0 - d * Math.sin(a.tip + turn)}`;
+        el("polygon", { points: `${a.x2},${a.y0} ${tip(9, 0.4)} ${tip(9, -0.4)}` }, arrow);
+        if (a.label) {
+          el("text", { class: "graph-label", x: a.label.x, y: a.label.y, "text-anchor": "middle" }, arrow).textContent = a.label.text;
         }
-        el("title", {}, a).textContent = `${e.from} → ${e.to}${e.set ? "" : " (default)"}\n${ports.join("\n")}`;
+        el("title", {}, arrow).textContent = a.title;
       }
-      for (const n of names) {
-        const outside = !row.nodes.includes(n) && !row.sources.includes(n);
-        const b = el("g", { class: `graph-box${row.sources.includes(n) ? " source" : ""}${outside ? " outside" : ""}`,
-                            transform: `translate(${x(n)},${y})` }, g);
-        el("rect", { width: BOX.w, height: BOX.h, rx: 4 }, b);
-        const t = el("text", { class: "graph-box-text", x: BOX.w / 2, y: BOX.h / 2 + 4, "text-anchor": "middle" }, b);
-        t.textContent = trimmed(outside ? `${n} (not in the graph)` : n, BOX.w - 12, fonts.box);
-        el("title", {}, b).textContent = outside ? `${n}: not in the graph` : n;
+      for (const b of row.boxes) {
+        const box = el("g", { class: `graph-box ${b.kind}`, transform: `translate(${b.x},${b.y})` }, g);
+        el("rect", { width: BOX.w, height: BOX.h, rx: 4 }, box);
+        const t = el("text", { class: "graph-box-text", x: BOX.w / 2, y: BOX.h / 2 + 4, "text-anchor": "middle" }, box);
+        t.textContent = trimmed(b.kind === "outside" ? `${b.name} (not in the graph)` : b.name, BOX.w - 12, fonts.box);
+        el("title", {}, box).textContent = b.kind === "outside" ? `${b.name}: not in the graph` : b.name;
       }
-      top += y + BOX.h + down + 40;
-    });
+    }
     const count = graph.edges.reduce((sum, e) => sum + e.ports.length, 0);
     this.svg.setAttribute("aria-label", `The connections of ${label}: ${count} connection${count === 1 ? "" : "s"} in ${graph.rows.length} row${graph.rows.length === 1 ? "" : "s"}`);
     this.place();

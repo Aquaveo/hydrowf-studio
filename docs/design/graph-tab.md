@@ -48,7 +48,8 @@ The right pane gets a switch when the hint is there, the graph first:
 | Where | Change |
 |---|---|
 | `frontend/src/configs.js` | `graphOf(value, hint, defaults)`: the rule of graph-hint.md §3, both edge shapes, groups (pure, tested) |
-| `frontend/src/configview.js` | Draws the rows, boxes and arrows; trims text on a canvas, as the cards |
+| `frontend/src/configs.js` | `graphLayout(graph, fit)`: rows, boxes, arcs and label places (pure, tested: no two labels overlap) |
+| `frontend/src/configview.js` | Draws graphLayout's rows, boxes and arrows; trims text on a canvas, as the cards |
 | `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
 | `studio.css` | Boxes, solid and dashed arrows |
 
