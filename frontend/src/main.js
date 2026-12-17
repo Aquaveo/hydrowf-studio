@@ -13,7 +13,7 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { fieldText, fieldValue, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
+import { fieldText, fieldValue, graphOf, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
 import { CardView } from "./configview.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
@@ -597,11 +597,15 @@ function textEditor(work, schema) {
 let viewing = null;                                       // the config block the view shows, while it is open
 const cardOpen = new Map();                               // block key -> the cards shown (cardTree's open set)
 let cards = null;                                         // the CardView, made on first open
+let graphHint = null;                                     // the viewed config's x-hydrowf-graph, when its schema has one
+let shownAs = "graph";                                    // the right pane, when there is a graph: "graph" or "cards"
 
 function openConfigView(k) {
   viewing = k;
+  shownAs = "graph";                                      // a config with a graph opens on it (graph-tab.md)
   $("studio").dataset.config = "";
   configView();
+  if (graphHint) cards.fitWidth(); else cards.resetView();
   $("config-back").focus();
 }
 
@@ -625,6 +629,14 @@ function configView() {
   const schema = state.dataSources.find((e) => e.kind === "schema" && P.key(e) === P.key(config.type));
   const work = configEdit(k, config);
   if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, 1));
+  graphHint = schema?.json_schema?.["x-hydrowf-graph"] ?? null;
+  $("config-tabs").hidden = !graphHint;
+  if (graphHint) {                                        // named by the edges property's title (graph-tab.md §2)
+    const deref = (p) => (p?.$ref?.startsWith("#/$defs/") ? schema.json_schema.$defs?.[p.$ref.slice(8)] : p);
+    const edges = graphHint.edges.split("/").slice(1).reduce((p, name) => deref(deref(p)?.properties?.[name]), schema.json_schema);
+    $("config-graph-name").textContent = edges?.title || "Graph";
+    $("config-tabs").querySelector(`input[value="${shownAs}"]`).checked = true;
+  }
   $("config-view-title").textContent = d.labels?.[k] || config.title || k;
   $("config-view-id").textContent = `${k} · follows ${P.key(config.type)}`;
   const pane = $("config-view-text");                    // rebuilt only when its text changes: typing keeps the caret
@@ -645,7 +657,16 @@ function configView() {
 }
 
 function drawCards() {
-  cards.show(configEdits.get(viewing).value, cardOpen.get(viewing), $("config-view-title").textContent);
+  const value = configEdits.get(viewing).value, label = $("config-view-title").textContent;
+  const graph = graphHint && shownAs === "graph";
+  for (const id of ["config-expand", "config-collapse"]) $(id).hidden = graph;
+  $("config-key").hidden = !graph;
+  if (!graph) return cards.show(value, cardOpen.get(viewing), label);
+  // the defaults: the newest version of the config the hint names, when it is loaded (graph-hint.md §2)
+  const defaults = graphHint.defaults && state.dataSources.filter((e) => e.kind === "config" && e.id === graphHint.defaults)
+    .sort(P.byVersion).at(-1)?.value;
+  cards.showGraph(graphOf(value, graphHint, defaults ?? null), label);
+  $("config-key").textContent = `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
 }
 
 /** Whether the text reads as what the cards show, its lines and its format. */
@@ -1928,6 +1949,7 @@ function wire() {
   $("config-view-text").addEventListener("input", viewFooter);
   $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); });
   $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); });
+  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); if (shownAs === "graph") cards.fitWidth(); else cards.resetView(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {

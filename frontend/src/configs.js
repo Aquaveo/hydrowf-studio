@@ -183,3 +183,61 @@ export function cardTree(value, open) {
   place(value, [], 0);
   return { cards, links };
 }
+
+// The graph of a config whose schema carries x-hydrowf-graph (hydrowf-core graph-hint.md §3; graph-tab.md)
+const at = (root, pointer) => pointer.split("/").slice(1).reduce((v, key) => (nested(v) ? v[key] : undefined), root);
+
+function edgesAt(holder, hint) {
+  const found = at(holder, hint.edges);
+  if (Array.isArray(found)) {
+    return found.filter(nested).map((e) => ({ from: e[hint.from], to: e[hint.to],
+      out: hint.from_port ? e[hint.from_port] : null, in: hint.to_port ? e[hint.to_port] : null }));
+  }
+  if (!nested(found) || !hint.separator) return [];
+  const split = (address) => {
+    const text = String(address), i = text.indexOf(hint.separator);
+    return i < 0 ? [text, null] : [text.slice(0, i), text.slice(i + hint.separator.length)];
+  };
+  return Object.entries(found).map(([target, source]) => {
+    const [to, input] = split(target), [from, out] = split(source);
+    return { from, to, out, in: input };
+  });
+}
+
+function rowOf(holder, hint, defaults, label) {
+  const listed = at(holder, hint.nodes);                // read, not schema-checked: any shape may come here
+  const nodes = [...new Set(Array.isArray(listed) ? listed.filter((n) => typeof n === "string") : [])];
+  const sources = hint.sources || [];
+  const kept = new Map();                              // by target and input: a later edge replaces an earlier one
+  for (const e of defaults ? edgesAt(defaults, hint) : []) {
+    const before = hint.ordered ? nodes.slice(0, nodes.indexOf(e.to)) : nodes;
+    if (nodes.includes(e.to) && (sources.includes(e.from) || before.includes(e.from))) {
+      kept.set(JSON.stringify([e.to, e.in]), { ...e, set: false });
+    }
+  }
+  for (const e of edgesAt(holder, hint)) kept.set(JSON.stringify([e.to, e.in]), { ...e, set: true });
+  const edges = [...kept.values()];
+  const named = new Set(edges.flatMap((e) => [e.from, e.to]));
+  return { label, nodes, edges, sources: sources.filter((s) => named.has(s)),
+           others: [...named].filter((n) => !nodes.includes(n) && !sources.includes(n)) };
+}
+
+/** The graph's rows (the value, then each group) and its arrows: one per row, source and target, with every
+ * [output, input, set] it carries (set: in the config, not a default); `set` when any is. `defaults` is the defaults
+ * config's value, or null. */
+export function graphOf(value, hint, defaults) {
+  const listed = hint.groups ? at(value, hint.groups) : null;
+  const groups = Array.isArray(listed) ? listed.filter(nested) : [];
+  const rows = [rowOf(value, hint, defaults, null),
+    ...groups.map((g, i) => rowOf(g, hint, defaults,
+      hint.group_label && g[hint.group_label] != null ? [g[hint.group_label]].flat().join(", ") : `group ${i + 1}`))];
+  const arrows = new Map();
+  rows.forEach((r, row) => r.edges.forEach((e) => {
+    const key = JSON.stringify([row, e.from, e.to]);          // one arrow between two boxes: one path, one label
+    if (!arrows.has(key)) arrows.set(key, { row, from: e.from, to: e.to, set: false, ports: [] });
+    const arrow = arrows.get(key);
+    arrow.set ||= e.set;
+    arrow.ports.push([e.out, e.in, e.set]);
+  }));
+  return { rows: rows.map(({ edges, ...r }) => r), edges: [...arrows.values()] };
+}
