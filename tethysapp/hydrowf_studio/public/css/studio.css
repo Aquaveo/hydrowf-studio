@@ -107,6 +107,22 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .card-toggle:hover rect { stroke: var(--accent); }
 .card-toggle:focus { outline: none; }
 .card-toggle:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
+/* the graph tab (docs/design/graph-tab.md): solid arrows are set in the config, dashed ones are defaults */
+#config-tabs { margin-left: auto; flex: none; flex-wrap: nowrap; }
+#config-back { flex: none; white-space: nowrap; }
+.graph-row-title { font-size: 12px; font-weight: 600; fill: var(--muted, #5b6b70); }
+.graph-box rect { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
+.graph-box.source rect { fill: #e8e2d2; }
+.graph-box.outside rect { fill: #fff; stroke: var(--danger); stroke-dasharray: 4 3; }
+.graph-box-text { font-size: 13px; font-weight: 600; }
+.graph-arrow path { fill: none; stroke: var(--slate-line); stroke-width: 1.5; }
+.graph-arrow polygon { fill: var(--slate-line); }
+.graph-arrow.set path { stroke: var(--slate); stroke-width: 2.2; }
+.graph-arrow.set polygon { fill: var(--slate); }
+.graph-arrow.default path { stroke-dasharray: 5 4; }
+.graph-label { font-size: 11px; font-family: var(--mono, ui-monospace, monospace); fill: var(--ink, #1f2a2e);
+  paint-order: stroke; stroke: #eef2ef; stroke-width: 3px; }
+.graph-arrow:hover path { stroke: var(--accent); }
 .left, .right { background: var(--panel); overflow: auto; padding: 14px 16px 72px; min-height: 0; }   /* room under the message bar */
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); }

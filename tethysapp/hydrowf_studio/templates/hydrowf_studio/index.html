@@ -69,11 +69,15 @@
 				</section>
 				<section class="config-view" aria-label="Config view">
 					<div class="config-view-head"><button id="config-back" class="small">← Back to the pipeline</button>
-						<b id="config-view-title"></b><span id="config-view-id" class="muted num"></span></div>
+						<b id="config-view-title"></b><span id="config-view-id" class="muted num"></span>
+						<div id="config-tabs" class="mode" role="radiogroup" aria-label="Show the config as" hidden>
+							<label class="chip"><input type="radio" name="config-tab" value="graph" checked><span id="config-graph-name">Graph</span></label>
+							<label class="chip"><input type="radio" name="config-tab" value="cards">Cards</label></div></div>
 					<div id="config-view-text" class="config-view-text"></div>
 					<svg id="config-cards" class="config-cards" role="group"></svg>
 					<div class="config-view-foot"><span id="config-view-state" class="muted num" aria-live="polite"></span>
 						<span class="muted small">Drag to pan · wheel to zoom</span>
+						<span id="config-key" class="muted small graph-key" hidden></span>
 						<button id="config-expand" class="small">Expand all</button><button id="config-collapse" class="small">Collapse all</button></div>
 				</section>
 				<aside class="right">

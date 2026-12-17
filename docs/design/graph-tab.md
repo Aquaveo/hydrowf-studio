@@ -34,6 +34,8 @@ The right pane gets a switch when the hint is there, the graph first:
 - Edges set in the config are solid, defaults dashed; a replaced default isn't drawn. An edge to or from a name
   that's neither a node nor a source goes to a box marked "not in the graph".
 - Groups are a row each, below the main one, titled with their `group_label` field (shortened, whole in a tooltip).
+- It opens scaled to the pane's width (no smaller than half), as does switching to it; pan and zoom as the cards.
+  Labels are trimmed to a column's width, so arcs of one span don't run into each other.
 - Read redraws it, as it does the cards. The footer shows the key (solid / dashed; "defaults not shown" when the
   defaults config can't be read) instead of Expand / Collapse all.
 - Accessibility as the cards (config-view.md §3.5): the SVG is a labelled group; each arrow's labels are in its
