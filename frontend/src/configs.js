@@ -18,7 +18,6 @@ function scalarOf(prop) {
 /** A list item's properties as a table's columns: each one plain value (no lists, nothing nested), else null. */
 function columnsOf(items) {
   if (typeof items !== "object" || items === null || COMPOSED.some((k) => k in items)) return null;
-  if (items.type !== "object" && !items.properties) return null;
   const { fields, rest } = schemaFields(items);
   return fields.length && !rest.length && fields.every((f) => !f.many) ? fields : null;
 }
