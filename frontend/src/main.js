@@ -605,7 +605,7 @@ function openConfigView(k) {
   shownAs = "graph";                                      // a config with a graph opens on it (graph-tab.md)
   $("studio").dataset.config = "";
   configView();
-  if (graphHint) cards.fitWidth(); else cards.resetView();
+  cards.fitWidth();                                       // the graph or the cards, whole across the pane
   $("config-back").focus();
 }
 
@@ -1947,9 +1947,9 @@ function wire() {
   menu("delete-draft", () => deleteDraft(state.current));
   $("config-back").addEventListener("click", closeConfigView);
   $("config-view-text").addEventListener("input", viewFooter);
-  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); });
-  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); });
-  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); if (shownAs === "graph") cards.fitWidth(); else cards.resetView(); });
+  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); cards.fitWidth(); });
+  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); cards.resetView(); });
+  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); cards.fitWidth(); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {

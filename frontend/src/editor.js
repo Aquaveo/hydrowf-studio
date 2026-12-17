@@ -7,23 +7,27 @@ import * as P from "./pipeline.js";
 const NS = "http://www.w3.org/2000/svg";
 export const WIDTH = 240;
 
-const fitted = new Map();                                     // "name|corner" -> the title as shown
+const fitted = new Map();                                     // the caller's key and the whole text -> as shown
+const FITTED_MAX = 1000;                                      // then forgotten: a title is only measured again
 
 /** Forgets the trimmed titles, once the measuring font has changed. */
 export const refit = () => fitted.clear();
 
-/** Shortens an SVG text to `room` pixels with an ellipsis (its node's <title> keeps the whole name), remembered per
- *  `key` so drags and zooms don't measure again. Measures the rendered text, so it trims nothing (and remembers
- *  nothing) while the canvas is hidden; the page redraws when it is shown again. */
+/** Shortens an SVG text to `room` pixels (or `room()`, asked only when measuring) with an ellipsis (its node's <title>
+ *  keeps the whole name), remembered per `key` and text so drags and zooms don't measure again. Measures the rendered
+ *  text, so it trims nothing (and remembers nothing) while the canvas is hidden; the page redraws when it is shown. */
 export function fit(text, room, key) {
-  if (fitted.has(key)) { text.textContent = fitted.get(key); return; }
+  const whole = `${key}\u0000${text.textContent}`;          // a changed text is measured again, whatever the key
+  if (fitted.has(whole)) { text.textContent = fitted.get(whole); return; }
   if (!text.getComputedTextLength()) return;
+  const width = typeof room === "function" ? room() : room;
   let shown = text.textContent;
-  while (shown.length > 1 && text.getComputedTextLength() > room) {
+  while (shown.length > 1 && text.getComputedTextLength() > width) {
     shown = shown.slice(0, -1);
     text.textContent = `${shown.trimEnd()}…`;
   }
-  fitted.set(key, text.textContent);
+  if (fitted.size >= FITTED_MAX) fitted.clear();
+  fitted.set(whole, text.textContent);
 }
 const HEAD = 34;
 const ROW = 22;
@@ -284,7 +288,7 @@ export class Editor {
     el("title", {}, g).textContent = [label, data?.title, k].filter(Boolean).join("\n");
     const title = el("text", { class: "data-title", x: 18, y: 19 }, g);
     title.textContent = label || data?.title || k.split("@")[0];
-    fit(title, DATA_W - 40, `block|${title.textContent}`);   // keyed by the text: the title arrives later
+    fit(title, DATA_W - 40, "block");                         // the text is part of the key: the title arrives later
     const id = el("text", { class: "data-id", x: 18, y: 34 }, g);
     id.textContent = k;
     fit(id, DATA_W - 40, `block-id|${k}`);
@@ -349,7 +353,7 @@ export class Editor {
       corner.textContent = flag;
     }
     const key = `${step.name}|${corner?.textContent ?? ""}`;
-    fit(title, fitted.has(key) ? 0 : WIDTH - 20 - (corner ? corner.getComputedTextLength() + 8 : 0), key);
+    fit(title, () => WIDTH - 20 - (corner ? corner.getComputedTextLength() + 8 : 0), key);   // the corner measured once
     inputs.forEach((name, i) => this.drawPort(g, step, name, "in", i));
     outputs.forEach((name, i) => this.drawPort(g, step, name, "out", i));
   }
