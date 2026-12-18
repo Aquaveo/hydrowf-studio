@@ -91,27 +91,37 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view-text textarea { flex: 1; min-height: 240px; resize: none; }
 .config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .config-view-text button { align-self: flex-start; }
-.config-cards { width: 100%; height: 100%; min-height: 0; background-color: #eef2ef; cursor: grab; touch-action: none; }
-.config-cards:active { cursor: grabbing; }
+.config-graph { width: 100%; height: 100%; min-height: 0; background-color: #eef2ef; cursor: grab; touch-action: none; }
+.config-graph:active { cursor: grabbing; }
+#config-layout { margin-left: auto; flex: none; }
+.studio[data-view="build"][data-config] .config-view:is([data-layout="text"], [data-layout="view"]) { grid-template-columns: 1fr; }
+/* the pane's own switch, in its top right corner: what the pane beside the text shows */
+.config-tabs { grid-column: 2; grid-row: 2; align-self: start; justify-self: end; z-index: 2; margin: 10px 14px; padding: 4px;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 2px 6px rgb(30 45 52 / .12); }
+.config-view[data-layout="text"] :is(.config-outline, .config-graph, .graph-detail, .config-tabs) { display: none; }
+.config-view[data-layout="view"] .config-view-text { display: none; }
+.config-view[data-layout="view"] :is(.config-outline, .config-graph, .graph-detail, .config-tabs) { grid-column: 1; }
+/* the outline: a row per key, objects and lists opening in place; keys in the sans, values in the mono */
+.config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet); }
+.outline-list { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
+.outline-root { padding-left: 0; border-left: 0; }
+.outline-list li { margin: 0; }
+.outline-list summary { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px; border-radius: 4px; }
+.outline-list li:not(:has(details)) { display: flex; gap: 8px; align-items: baseline; padding: 3px 6px 3px 22px; }
+.outline-list summary { list-style: none; cursor: pointer; }
+.outline-list summary::-webkit-details-marker { display: none; }
+.outline-list summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 2px; align-self: center; border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease-out; color: var(--muted); }
+.outline-list details[open] > summary::before { transform: rotate(45deg); }
+.outline-list summary:hover { background: var(--field); }
+.o-key { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.o-value { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; color: #1f3d4a; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.o-size { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--muted); }
 .config-view-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 16px 60px;
   border-top: 1px solid var(--line); background: var(--panel); }
 .config-view-foot .muted.small { margin-left: auto; }
-.card-box { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
-.card-head { fill: var(--node-head); }
-.card.depth-1 .card-head { fill: #d7e6e1; } .card.depth-2 .card-head { fill: #e4e0ee; } .card.depth-3 .card-head { fill: #e8e2d2; }
-.card-title { font-weight: 600; font-size: 13px; }
-.card-row { font-size: 12px; font-family: var(--mono, ui-monospace, monospace); }
-.card-key { fill: var(--muted, #5b6b70); }
-.card-rule { stroke: var(--line); }
-.card-link { fill: none; stroke: var(--slate-line); stroke-width: 1.5; }
-.card-toggle { cursor: pointer; }
-.card-toggle rect { fill: #fff; stroke: var(--rule); }
-.card-toggle text { font-size: 11px; }
-.card-toggle:hover rect { stroke: var(--accent); }
-.card-toggle:focus { outline: none; }
-.card-toggle:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
 /* the graph tab (docs/design/graph-tab.md): solid arrows are set in the config, dashed ones are defaults */
-#config-tabs { margin-left: auto; flex: none; flex-wrap: nowrap; }
+#config-tabs { flex-wrap: nowrap; }
 #config-back { flex: none; white-space: nowrap; }
 .graph-row-title { font-size: 12px; font-weight: 600; fill: var(--muted, #5b6b70); }
 .graph-box rect { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
@@ -134,7 +144,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .picking .graph-arrow:not(.on), .picking .graph-box:not(.on) { opacity: 0.25; }
 /* fixed cells: the pairs panel shares the drawing's, which auto-placement would otherwise skip */
 .config-view-head { grid-row: 1; } .config-view-text { grid-column: 1; grid-row: 2; }
-.config-cards { grid-column: 2; grid-row: 2; } .config-view-foot { grid-row: 3; }
+.config-graph { grid-column: 2; grid-row: 2; } .config-view-foot { grid-row: 3; }
 /* the picked arrows' pairs, over the drawing's lower right */
 .graph-detail { grid-column: 2; grid-row: 2; align-self: end; justify-self: end; margin: 12px; max-height: 45%;
   max-width: min(520px, 90%); overflow: auto; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line);
@@ -152,6 +162,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .seg button { border: 0; border-radius: 0; padding: 6px 4px; font-weight: 600; color: var(--muted); background: var(--sheet); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--slate); color: #fff; }
 .seg .num { font-weight: 400; opacity: .8; }
+.library { container-type: inline-size; }
+@container (max-width: 300px) { .library > .seg { grid-auto-columns: auto; } .library > .seg .num { display: none; }
+  .library > .seg button { font-size: 12.5px; padding: 6px 5px; } }
 .seg.inline { display: inline-grid; margin: 0 4px 0 8px; vertical-align: middle; font-size: 12px; }
 .seg.inline button { padding: 2px 10px; }
 .fits { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }

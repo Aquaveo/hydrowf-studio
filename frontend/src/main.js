@@ -14,7 +14,7 @@ import * as P from "./pipeline.js";
 import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { fieldText, fieldValue, graphOf, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
-import { CardView } from "./configview.js";
+import { drawOutline, GraphView } from "./configview.js";
 import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
@@ -644,17 +644,19 @@ function textEditor(work, schema) {
 // ---- the config view (docs/design/config-view.md): a config's text beside its structure, in the canvas's place
 
 let viewing = null;                                       // the config block the view shows, while it is open
-const cardOpen = new Map();                               // block key -> the cards shown (cardTree's open set)
-let cards = null;                                         // the CardView, made on first open
+const cardOpen = new Map();                               // block key -> the outline's open paths (as JSON)
+const OUTLINE_DEPTH = 3;                                  // a config opens this deep: enough to see its shape
+let graphView = null;                                     // the GraphView, made on first open
 let graphHint = null;                                     // the viewed config's x-hydrowf-graph, when its schema has one
-let shownAs = "graph";                                    // the right pane, when there is a graph: "graph" or "cards"
+let shownAs = "graph";                                    // the right pane, when there is a graph: "graph" or "outline"
+let layout = "both";                                      // what the view shows: "text", "both" or "view" (kept while open)
 
 function openConfigView(k) {
   viewing = k;
   shownAs = "graph";                                      // a config with a graph opens on it (graph-tab.md)
   $("studio").dataset.config = "";
   configView();
-  cards.fitWidth();                                       // the graph or the cards, whole across the pane
+  fitGraph();                                             // the graph, whole across the pane
   $("config-back").focus();
 }
 
@@ -677,9 +679,8 @@ function configView() {
   if (!config) return closeConfigView();
   const schema = state.dataSources.find((e) => e.kind === "schema" && P.key(e) === P.key(config.type));
   const work = configEdit(k, config);
-  if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, 1));
+  if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, OUTLINE_DEPTH));
   graphHint = schema?.json_schema?.["x-hydrowf-graph"] ?? null;
-  $("config-tabs").hidden = !graphHint;
   if (graphHint) {                                        // named by the edges property's title (graph-tab.md §2)
     const deref = (p) => (p?.$ref?.startsWith("#/$defs/") ? schema.json_schema.$defs?.[p.$ref.slice(8)] : p);
     const edges = graphHint.edges.split("/").slice(1).reduce((p, name) => deref(deref(p)?.properties?.[name]), schema.json_schema);
@@ -693,36 +694,52 @@ function configView() {
     const inside = pane.contains(document.activeElement);
     pane.replaceChildren(textEditor(work, schema));
     pane.dataset.key = k;
-    for (const path of openTo(work.value, 1)) cardOpen.get(k).add(path);   // a new value's top level shows, as at first
+    for (const path of openTo(work.value, OUTLINE_DEPTH)) cardOpen.get(k).add(path);   // a new value opens as at first
     if (inside) pane.querySelector("button").focus();     // Read was pressed: focus stays on it
   }
-  cards ??= new CardView($("config-cards"), (key) => {
-    const open = cardOpen.get(viewing);
-    if (!open.delete(key)) open.add(key);
-    drawCards();
-  });
-  drawCards();
+  graphView ??= new GraphView($("config-graph"));
+  drawView();
   viewFooter();
 }
 
-function drawCards() {
+/** The graph, scaled to its pane, when it shows (an undrawn svg has no width to fit). */
+function fitGraph() {
+  if (graphHint && shownAs === "graph" && layout !== "text") graphView.fitWidth();
+}
+
+const EXPAND_DEPTH = 12;                                  // Expand all: deep enough for any config, bounded for a huge one
+
+/** The right pane (the outline, or the graph when the schema has one and it is picked), and what shows beside it. */
+function drawView() {
   const value = configEdits.get(viewing).value, label = $("config-view-title").textContent;
-  const graph = graphHint && shownAs === "graph";
-  for (const id of ["config-expand", "config-collapse"]) $(id).hidden = graph;
-  $("config-key").hidden = !graph;
+  const graph = Boolean(graphHint) && shownAs === "graph", pane = layout !== "text";
+  $("config-view").dataset.layout = layout;
+  for (const b of $("config-layout").children) b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
+  $("config-layout-view").textContent = graph ? $("config-graph-name").textContent : "Outline";
+  $("config-tabs").hidden = !graphHint || !pane;
+  for (const id of ["config-expand", "config-collapse"]) $(id).hidden = graph || !pane;
+  for (const id of ["config-key", "config-pan-hint"]) $(id).hidden = !graph || !pane;
+  $("config-graph").toggleAttribute("hidden", !graph || !pane);   // an <svg> has no .hidden property: the attribute
+  $("config-outline").hidden = graph;
   $("config-graph-detail").hidden = true;
-  if (!graph) return cards.show(value, cardOpen.get(viewing), label);
+  if (!pane) return;                                       // text alone: nothing to draw
+  if (!graph) {                                            // a redraw keeps the keyboard on the row it was on
+    const focused = document.activeElement?.closest?.("#config-outline details")?.dataset.path;
+    drawOutline($("config-outline"), value, cardOpen.get(viewing));
+    if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
+    return;
+  }
   // the defaults: the newest version of the config the hint names, when it is loaded (graph-hint.md §2)
   const defaults = graphHint.defaults && state.dataSources.filter((e) => e.kind === "config" && e.id === graphHint.defaults)
     .sort(P.byVersion).at(-1)?.value;
-  cards.showGraph(graphOf(value, graphHint, defaults ?? null), label, $("config-graph-detail"));
+  graphView.showGraph(graphOf(value, graphHint, defaults ?? null), label, $("config-graph-detail"));
   $("config-key").textContent = `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
 }
 
-/** Whether the text reads as what the cards show, its lines and its format. */
+/** Whether the text reads as what the outline shows, its lines and its format. */
 function viewFooter() {
   const text = $("config-view-text").querySelector("textarea")?.value ?? "";
-  $("config-view-state").textContent = [configEdits.get(viewing).text === null ? "reads as settings" : "changed: Read to see it in the cards",
+  $("config-view-state").textContent = [configEdits.get(viewing).text === null ? "reads as settings" : "changed: Read to see it in the outline",
     `${text.split("\n").length} lines`, /^\s*[[{]/.test(text) ? "JSON" : "YAML"].join(" · ");
 }
 
@@ -2209,9 +2226,16 @@ function wire() {
   menu("delete-draft", () => deleteDraft(state.current));
   $("config-back").addEventListener("click", closeConfigView);
   $("config-view-text").addEventListener("input", viewFooter);
-  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawCards(); cards.fitWidth(); });
-  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawCards(); cards.resetView(); });
-  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawCards(); cards.fitWidth(); });
+  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, EXPAND_DEPTH)); drawView(); });
+  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawView(); });
+  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawView(); fitGraph(); });
+  $("config-layout").addEventListener("click", (e) => {
+    const picked = e.target.closest("[data-layout]");
+    if (!picked) return;
+    layout = picked.dataset.layout;
+    drawView();
+    fitGraph();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {

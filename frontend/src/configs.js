@@ -122,19 +122,12 @@ export function nextVersion(version) {
   return parts ? `${parts[1]}.${parts[2]}.${Number(parts[3]) + 1}` : "0.1.0";
 }
 
-// ---- the config view's cards (docs/design/config-view.md): a value as a tree of cards, one per object or list
+// ---- the config view's outline (docs/design/config-view.md): a value as rows, each object or list opening in place
 
-export const CARD = { w: 260, gap: 60, head: 28, row: 22, space: 16, rows: 50 };
+export const OUTLINE_ROWS = 200;                           // rows under one key in the outline: the rest are in the text
 
 const nested = (v) => typeof v === "object" && v !== null;
 const entriesOf = (v) => (Array.isArray(v) ? v.map((item, i) => [i, item]) : Object.entries(v));
-
-/** A card's title: its key, a list item's as `list[i]`; the root is "settings". */
-function titleOf(path) {
-  if (!path.length) return "settings";
-  const last = path.at(-1);
-  return typeof last === "number" ? `${titleOf(path.slice(0, -1))}[${last}]` : last;
-}
 
 /** What a row shows for a value: a plain one as it is, an object or list by its size. */
 function rowText(v) {
@@ -148,40 +141,22 @@ function rowText(v) {
 export function openTo(value, depth, path = [], open = new Set()) {
   if (!nested(value) || path.length > depth) return open;
   open.add(JSON.stringify(path));
-  for (const [k, v] of entriesOf(value)) openTo(v, depth, [...path, k], open);
+  for (const [k, v] of entriesOf(value).slice(0, OUTLINE_ROWS)) openTo(v, depth, [...path, k], open);   // what is drawn
   return open;
 }
 
-/** `value` laid out as cards, left to right: {cards: [{path, key, title, depth, x, y, h, rows: [{key, text,
- *  child?: {key, shown}}]}], links: [{from: card key, row: index, to: card key}]}. A card's key is its path as JSON
- *  (paths stay arrays: a key holding a dot or a bracket is never split). The root always shows; another object or
- *  list shows when its key is in `open`. A card holds at most CARD.rows rows, then one saying how many more. Each
- *  shown subtree takes its own band of y, so no two cards overlap. */
-export function cardTree(value, open) {
-  const cards = [];
-  const links = [];
-  function place(v, path, top) {
-    const key = JSON.stringify(path);
-    const items = nested(v) ? entriesOf(v) : [["value", v]];       // a plain root: one row
-    const rows = items.slice(0, CARD.rows).map(([k, item]) => {
-      const text = rowText(item);
-      const child = JSON.stringify([...path, k]);
-      return { key: typeof k === "number" ? `[${k}]` : k, text,
-               ...(nested(item) && text !== "[]" && text !== "{}" ? { child: { key: child, shown: open.has(child) } } : {}) };
-    });
-    if (items.length > CARD.rows) rows.push({ key: "…", text: `${items.length - CARD.rows} more (in the text)` });
-    const h = CARD.head + rows.length * CARD.row;
-    cards.push({ path, key, title: titleOf(path), depth: path.length, x: path.length * (CARD.w + CARD.gap), y: top, h, rows });
-    let below = top;
-    rows.forEach((row, i) => {
-      if (!row.child?.shown) return;
-      links.push({ from: key, row: i, to: row.child.key });
-      below += place(items[i][1], [...path, items[i][0]], below) + CARD.space;
-    });
-    return Math.max(h, below - top - (below > top ? CARD.space : 0));
-  }
-  place(value, [], 0);
-  return { cards, links };
+/** The outline's rows for `node` (at `path` in the config): [{key, text, value, path}], a plain value as it is and an
+ *  object or list by its size. `path` (an array: a key holding a dot or bracket is never split) is null when there is
+ *  nothing to open. A plain root is one row; at most OUTLINE_ROWS rows, then one saying how many more. */
+export function outlineRows(node, path = []) {
+  const items = nested(node) ? entriesOf(node) : [["value", node]];
+  const rows = items.slice(0, OUTLINE_ROWS).map(([k, item]) => {
+    const text = rowText(item);
+    return { key: typeof k === "number" ? `[${k}]` : k, text, value: item,
+             path: nested(item) && text !== "[]" && text !== "{}" ? [...path, k] : null };
+  });
+  if (items.length > OUTLINE_ROWS) rows.push({ key: "…", text: `${items.length - OUTLINE_ROWS} more (in the text)`, value: null, path: null });
+  return rows;
 }
 
 // The graph of a config whose schema carries x-hydrowf-graph (hydrowf-core graph-hint.md §3; graph-tab.md)

@@ -72,17 +72,20 @@
 					<svg id="canvas" class="canvas" role="application" aria-label="Pipeline editor"></svg>
 					<div class="canvas-tools"><span class="muted small">Drag to pan · wheel to zoom</span><span id="undo-tools" class="arrange" role="group" aria-label="Undo and redo"><button id="undo" class="small" title="Undo the last change (Ctrl+Z)">Undo</button><button id="redo" class="small" title="Redo what was undone (Ctrl+Shift+Z)">Redo</button></span><button id="fit" class="small" title="Show the whole pipeline">Fit</button><span class="arrange" role="group" aria-label="Arrange the steps"><button id="arrange" class="small" title="Arrange the steps in columns, inputs on the left">Left to right</button><button id="arrange-down" class="small" title="Arrange the steps in rows, inputs at the top">Top to bottom</button></span></div>
 				</section>
-				<section class="config-view" aria-label="Config view">
+				<section id="config-view" class="config-view" aria-label="Config view" data-layout="both">
 					<div class="config-view-head"><button id="config-back" class="small">← Back to the pipeline</button>
 						<b id="config-view-title"></b><span id="config-view-id" class="muted num"></span>
-						<div id="config-tabs" class="mode" role="radiogroup" aria-label="Show the config as" hidden>
-							<label class="chip"><input type="radio" name="config-tab" value="graph" checked><span id="config-graph-name">Graph</span></label>
-							<label class="chip"><input type="radio" name="config-tab" value="cards">Cards</label></div></div>
+						<span id="config-layout" class="seg inline config-layout" role="group" aria-label="Show">
+							<button type="button" data-layout="text" aria-pressed="false">Text</button><button type="button" data-layout="both" aria-pressed="true">Both</button><button type="button" data-layout="view" aria-pressed="false" id="config-layout-view">Outline</button></span></div>
+					<div id="config-tabs" class="mode config-tabs" role="radiogroup" aria-label="Show the settings as" hidden>
+						<label class="chip"><input type="radio" name="config-tab" value="graph" checked><span id="config-graph-name">Graph</span></label>
+						<label class="chip"><input type="radio" name="config-tab" value="outline">Outline</label></div>
 					<div id="config-view-text" class="config-view-text"></div>
-					<svg id="config-cards" class="config-cards" role="group"></svg>
+					<div id="config-outline" class="config-outline" role="region" aria-label="The settings as an outline"></div>
+					<svg id="config-graph" class="config-graph" role="group"></svg>
 					<div id="config-graph-detail" class="graph-detail" aria-live="polite" hidden></div>
 					<div class="config-view-foot"><span id="config-view-state" class="muted num" aria-live="polite"></span>
-						<span class="muted small">Drag to pan · wheel to zoom</span>
+						<span id="config-pan-hint" class="muted small">Drag to pan · wheel to zoom</span>
 						<span id="config-key" class="muted small graph-key" hidden></span>
 						<button id="config-expand" class="small">Expand all</button><button id="config-collapse" class="small">Collapse all</button></div>
 				</section>
