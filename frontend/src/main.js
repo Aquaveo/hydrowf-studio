@@ -15,6 +15,7 @@ import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { fieldText, fieldValue, graphOf, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
 import { CardView } from "./configview.js";
+import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
 const root = document.getElementById("root");
@@ -102,13 +103,46 @@ const editor = new Editor($("canvas"), {
 
 /** Make `next` the open draft; false (said, nothing changed) when the open one is a published pipeline opened as
  *  it is, so a caller stops before saying it changed. */
+const histories = new Map();                                 // draft key -> its undo history, while the page is open
+
 function update(next) {
   if (refusedReadOnly()) { show(); return false; }          // a form that changed shows the published value again
+  const before = draft();
+  if (next !== before) histories.set(state.current, H.record(histories.get(state.current) ?? H.empty(), before));
   state.drafts[state.current] = next;
   store();
   draftList();
   show();
   return true;
+}
+
+/** Undo or redo (`direction`) the open draft's last edit. What the registry said (`published`) is kept: it is a
+ *  fact, not an edit. The selection goes: what it named may not be there any more. */
+function step(direction) {
+  const d = draft();
+  if (!d || d.readOnly) return;
+  const moved = H[direction](histories.get(state.current) ?? H.empty(), d);
+  if (!moved) return say(`nothing to ${direction}`);
+  histories.set(state.current, moved.history);
+  const { published: _old, ...restored } = moved.draft;
+  state.drafts[state.current] = { ...restored, ...(d.published ? { published: d.published } : {}) };
+  state.selected = null;
+  editor.select(null);
+  store();
+  draftList();
+  show();
+  say(direction === "undo" ? "undone (Ctrl+Shift+Z redoes it)" : "redone");
+}
+
+/** Say `text` with an Undo button after it, which runs `act`. */
+function sayUndo(text, act = () => step("undo")) {
+  say(text);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "small message-action";
+  button.textContent = "Undo";
+  button.addEventListener("click", (e) => { e.stopPropagation(); say(""); act(); });   // not the bar's dismiss too
+  $("messages").append(" ", button);
 }
 
 /** Whether the open draft is a published pipeline opened as it is: said, for a caller to stop. */
@@ -150,6 +184,10 @@ function canvas() {
   }
   $("publish").hidden = Boolean(d.readOnly);
   $("copy-to-edit").hidden = !d.readOnly;
+  const history = histories.get(state.current) ?? H.empty();
+  $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
+  $("undo").disabled = !history.past.length;
+  $("redo").disabled = !history.future.length;
   $("draft-name").textContent = d.title || d.id || "untitled";
   $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
 }
@@ -838,11 +876,26 @@ function draftList() {
 
 function deleteDraft(key) {
   const d = state.drafts[key];
-  if (!d || !confirm(`Delete the draft ${d.title || d.id || "untitled"} from this browser?`)) return;
+  if (!d) return;
+  const history = histories.get(key);
   delete state.drafts[key];
-  if (key !== state.current) { store(); draftList(); document.querySelector("#drafts .menu-draft-delete")?.focus(); return; }
+  histories.delete(key);
+  const restore = () => {                                   // the draft back, with its history, and open
+    state.drafts[key] = d;
+    if (history) histories.set(key, history);
+    open(key);
+  };
+  const said = `deleted the draft ${d.title || d.id || "untitled"}`;
+  if (key !== state.current) {
+    store();
+    draftList();
+    sayUndo(said, restore);
+    document.querySelector("#drafts .menu-draft-delete")?.focus();
+    return;
+  }
   const keys = Object.keys(state.drafts);
   if (keys.length) open(keys[0]); else newDraft();
+  sayUndo(said, restore);
 }
 
 /** A published pipeline: picked, it opens as published, to run as it is or copy to change. */
@@ -1993,6 +2046,8 @@ function wire() {
     Object.assign($("pipeline-menu").style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 328))}px` });
   });
   $("fit").addEventListener("click", () => editor.fitView());
+  $("undo").addEventListener("click", () => step("undo"));
+  $("redo").addEventListener("click", () => step("redo"));
   // a draft is laid out and saved; a run or a published version only in this view, as a drag is
   const arrangeBy = (down) => {
     const laid = (d) => P.arrange(d, (s) => heightOf(s, state.tools), { ...editor.room(), down });
@@ -2044,9 +2099,21 @@ function wire() {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
     if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
       e.preventDefault();
-      const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and unset what it feeds)` }[state.selected.kind]
-        ?? "this link";
-      if (confirm(`Remove ${what}?`)) editor.deleteSelected();
+      const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and what it fed)` }[state.selected.kind]
+        ?? "a link";
+      const before = draft();
+      editor.deleteSelected();
+      if (draft() !== before) sayUndo(`removed ${what}`);   // nothing removed: no Undo that would undo something else
+      return;
+    }
+    // Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (⌘ on a Mac): on the Build view, not while typing in a field,
+    // which has its own undo, nor under a dialog
+    const key = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y") && $("studio").dataset.view === "build"
+        && !viewing && !e.target.closest?.("input, textarea, select, [contenteditable]")
+        && !document.querySelector("dialog[open], :popover-open")) {
+      e.preventDefault();
+      step(key === "y" || e.shiftKey ? "redo" : "undo");
     }
   });
 }

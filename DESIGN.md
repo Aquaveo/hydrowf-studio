@@ -316,16 +316,17 @@ Dialogs: Sheet, 1px Rule border, 8px radius, at least 380px, actions right-align
 
 ### Do:
 - **Do** keep Hydrography Blue for water (data pills, links, ports) and the single primary action per surface.
-- **Do** print the namespace name on its basin tint, and assign tints by the namespace's place in the catalogue so neighbours differ.
+- **Do** let ownership read from the basin an entry sits in (Mine or Public) and its id, never from a colour.
 - **Do** show run status by line form as well as colour: solid done, dashed waiting, doubled running.
 - **Do** set every id@version, count, size and log line in IBM Plex Mono with tabular figures.
 - **Do** draw data links dashed and step links solid, in the same blue.
 - **Do** use Slate as the "on" state for segments and source chips, keeping blue for actions.
 - **Do** say what is wrong at the place it is wrong: the problem count on the block, the problem text under the field.
+- **Do** act at once on a canvas edit or a draft delete and offer Undo in the message bar (Ctrl+Z on the Build view, Undo / Redo beside Fit); keep confirm() for deletes the server can't take back (jobs, outputs, data).
 
 ### Don't:
 - **Don't** cast shadows from panels, basins, blocks or buttons; only floating surfaces get one.
-- **Don't** let a basin tint stand alone as the only label for a namespace.
+- **Don't** colour entries or steps by namespace.
 - **Don't** add a second filled blue button to a surface.
 - **Don't** signal status by colour alone on the canvas.
 - **Don't** set prose, headings or labels in the monospace face.
