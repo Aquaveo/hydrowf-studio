@@ -122,7 +122,7 @@ export function nextVersion(version) {
   return parts ? `${parts[1]}.${parts[2]}.${Number(parts[3]) + 1}` : "0.1.0";
 }
 
-// ---- the config view's cards (docs/design/config-view.md): a value as a tree of cards, one per object or list
+// ---- the config view's outline (docs/design/config-view.md): a value as rows, each object or list opening in place
 
 export const OUTLINE_ROWS = 200;                           // rows under one key in the outline: the rest are in the text
 
@@ -141,7 +141,7 @@ function rowText(v) {
 export function openTo(value, depth, path = [], open = new Set()) {
   if (!nested(value) || path.length > depth) return open;
   open.add(JSON.stringify(path));
-  for (const [k, v] of entriesOf(value)) openTo(v, depth, [...path, k], open);
+  for (const [k, v] of entriesOf(value).slice(0, OUTLINE_ROWS)) openTo(v, depth, [...path, k], open);   // what is drawn
   return open;
 }
 

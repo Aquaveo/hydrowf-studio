@@ -93,7 +93,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view-text button { align-self: flex-start; }
 .config-graph { width: 100%; height: 100%; min-height: 0; background-color: #eef2ef; cursor: grab; touch-action: none; }
 .config-graph:active { cursor: grabbing; }
-.config-layout { margin-left: auto; flex: none; }
+#config-layout { margin-left: auto; flex: none; }
 .studio[data-view="build"][data-config] .config-view:is([data-layout="text"], [data-layout="view"]) { grid-template-columns: 1fr; }
 /* the pane's own switch, in its top right corner: what the pane beside the text shows */
 .config-tabs { grid-column: 2; grid-row: 2; align-self: start; justify-self: end; z-index: 2; margin: 10px 14px; padding: 4px;

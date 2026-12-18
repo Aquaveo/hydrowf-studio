@@ -656,7 +656,7 @@ function openConfigView(k) {
   shownAs = "graph";                                      // a config with a graph opens on it (graph-tab.md)
   $("studio").dataset.config = "";
   configView();
-  if (graphHint) graphView.fitWidth();                    // the graph, whole across the pane
+  fitGraph();                                             // the graph, whole across the pane
   $("config-back").focus();
 }
 
@@ -702,6 +702,13 @@ function configView() {
   viewFooter();
 }
 
+/** The graph, scaled to its pane, when it shows (an undrawn svg has no width to fit). */
+function fitGraph() {
+  if (graphHint && shownAs === "graph" && layout !== "text") graphView.fitWidth();
+}
+
+const EXPAND_DEPTH = 12;                                  // Expand all: deep enough for any config, bounded for a huge one
+
 /** The right pane (the outline, or the graph when the schema has one and it is picked), and what shows beside it. */
 function drawView() {
   const value = configEdits.get(viewing).value, label = $("config-view-title").textContent;
@@ -715,7 +722,13 @@ function drawView() {
   $("config-graph").toggleAttribute("hidden", !graph || !pane);   // an <svg> has no .hidden property: the attribute
   $("config-outline").hidden = graph;
   $("config-graph-detail").hidden = true;
-  if (!graph) return drawOutline($("config-outline"), value, cardOpen.get(viewing));
+  if (!pane) return;                                       // text alone: nothing to draw
+  if (!graph) {                                            // a redraw keeps the keyboard on the row it was on
+    const focused = document.activeElement?.closest?.("#config-outline details")?.dataset.path;
+    drawOutline($("config-outline"), value, cardOpen.get(viewing));
+    if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
+    return;
+  }
   // the defaults: the newest version of the config the hint names, when it is loaded (graph-hint.md §2)
   const defaults = graphHint.defaults && state.dataSources.filter((e) => e.kind === "config" && e.id === graphHint.defaults)
     .sort(P.byVersion).at(-1)?.value;
@@ -723,10 +736,10 @@ function drawView() {
   $("config-key").textContent = `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
 }
 
-/** Whether the text reads as what the cards show, its lines and its format. */
+/** Whether the text reads as what the outline shows, its lines and its format. */
 function viewFooter() {
   const text = $("config-view-text").querySelector("textarea")?.value ?? "";
-  $("config-view-state").textContent = [configEdits.get(viewing).text === null ? "reads as settings" : "changed: Read to see it in the cards",
+  $("config-view-state").textContent = [configEdits.get(viewing).text === null ? "reads as settings" : "changed: Read to see it in the outline",
     `${text.split("\n").length} lines`, /^\s*[[{]/.test(text) ? "JSON" : "YAML"].join(" · ");
 }
 
@@ -2213,16 +2226,15 @@ function wire() {
   menu("delete-draft", () => deleteDraft(state.current));
   $("config-back").addEventListener("click", closeConfigView);
   $("config-view-text").addEventListener("input", viewFooter);
-  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, Infinity)); drawView(); });
+  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, EXPAND_DEPTH)); drawView(); });
   $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawView(); });
-  const refit = () => { if (graphHint && shownAs === "graph" && layout !== "text") graphView.fitWidth(); };
-  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawView(); refit(); });
+  $("config-tabs").addEventListener("change", (e) => { shownAs = e.target.value; drawView(); fitGraph(); });
   $("config-layout").addEventListener("click", (e) => {
     const picked = e.target.closest("[data-layout]");
     if (!picked) return;
     layout = picked.dataset.layout;
     drawView();
-    refit();
+    fitGraph();
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }

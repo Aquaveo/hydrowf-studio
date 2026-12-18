@@ -4,8 +4,8 @@
 import { BOX, graphLayout, outlineRows, picked } from "./configs.js";
 import { curve, el, zoomed } from "./editor.js";
 
-// Text is trimmed by measuring on a canvas, not in the page: editor.js's fit() forces a page layout per measure,
-// which took minutes for the hundreds of cards a large config expands to.
+// The graph's text is trimmed by measuring on a canvas, not in the page: editor.js's fit() forces a page layout per
+// measure, which took minutes for the hundreds of boxes a large config draws.
 const measure = document.createElement("canvas").getContext("2d");
 
 /** `text` cut to `room` pixels in `font`, with an ellipsis when cut. */
@@ -43,6 +43,7 @@ export function drawOutline(box, value, open) {
       details.append(summary);
       li.append(details);
       const id = JSON.stringify(row.path);
+      details.dataset.path = id;
       const fill = () => { if (details.childElementCount === 1) details.append(list(row.value, row.path)); };
       if (open.has(id)) { details.open = true; fill(); }
       details.addEventListener("toggle", () => {
@@ -79,7 +80,10 @@ export class GraphView {
     svg.addEventListener("keydown", (e) => {
       const pick = e.target.closest?.(".graph-pick");
       if (pick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.pickOf(pick); }
-      if (e.key === "Escape" && this.graph) this.select(null);
+      if (e.key === "Escape" && this.graph && this.pick) {   // clears the pick; the view stays open
+        e.stopPropagation();
+        this.select(null);
+      }
     });
     svg.addEventListener("click", (e) => {
       if (this.moved) return;
