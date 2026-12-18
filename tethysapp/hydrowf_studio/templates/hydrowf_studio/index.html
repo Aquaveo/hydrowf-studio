@@ -10,10 +10,10 @@
 	</head>
 	<body>
 		<noscript>The studio needs JavaScript.</noscript>
-		<div id="root" data-api="{% url 'hydrowf_studio:home' %}api/" data-poll-seconds="{{ poll_seconds }}" data-stac-browser="{{ stac_browser_url }}" data-namespaces="{{ namespaces }}">
+		<div id="root" data-view="build" data-api="{% url 'hydrowf_studio:home' %}api/" data-poll-seconds="{{ poll_seconds }}" data-stac-browser="{{ stac_browser_url }}" data-namespaces="{{ namespaces }}">
 			<header class="bar">
 				<a class="brand" href="{% url 'app_library' %}">hydrowf studio</a>
-				<button id="pipeline-menu-button" class="pipeline-menu-button" popovertarget="pipeline-menu">
+				<button id="pipeline-menu-button" class="pipeline-menu-button build-only" popovertarget="pipeline-menu">
 					<strong id="draft-name"></strong><span id="draft-id" class="num"></span>
 					<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
 				</button>
@@ -38,9 +38,9 @@
 					<span class="quota-bar" aria-hidden="true"><i id="quota-fill"></i></span>
 					<span id="quota-text" class="num"></span>
 				</span>
-				<button id="copy-to-edit" hidden>Copy to edit</button>
-				<button id="publish">Publish</button>
-				<button id="run" class="primary">Run…</button>
+				<button id="copy-to-edit" class="build-only" hidden>Copy to edit</button>
+				<button id="publish" class="build-only">Publish</button>
+				<button id="run" class="primary build-only">Run…</button>
 			</header>
 			<input id="import" type="file" accept="application/json" hidden>
 			<div id="messages" class="messages" role="status" title="Click to dismiss"></div>

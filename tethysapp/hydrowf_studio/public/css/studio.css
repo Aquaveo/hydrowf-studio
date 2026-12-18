@@ -76,6 +76,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .studio[data-view="build"] :is(.runs-only, .data-only),
 .studio[data-view="runs"] :is(.build-only, .data-only),
 .studio[data-view="data"] :is(.left, .canvas-box, .right) { display: none; }
+/* the header's draft menu and its actions are the Build view's: Runs and Data show another pipeline, or none */
+#root:not([data-view="build"]) .bar .build-only { display: none; }
 /* the config view (docs/design/config-view.md): in the canvas's and inspector's place while open */
 .config-view { display: none; }
 .studio[data-view="build"][data-config] :is(.canvas-box, .right) { display: none; }

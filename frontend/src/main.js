@@ -204,6 +204,7 @@ function show() {
 function view(name) {
   closeConfigView();
   $("studio").dataset.view = name;
+  $("root").dataset.view = name;                            // the header's Build-only actions
   for (const v of ["build", "runs", "data"]) {
     if (v === name) $(`view-${v}`).setAttribute("aria-current", "page");
     else $(`view-${v}`).removeAttribute("aria-current");
