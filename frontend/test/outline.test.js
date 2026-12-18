@@ -31,4 +31,6 @@ test("a plain root is one row; a long one stops at OUTLINE_ROWS and says how man
   const rows = outlineRows(many);
   assert.equal(rows.length, OUTLINE_ROWS + 1);
   assert.deepEqual(shown([rows.at(-1)]), [["…", "20 more (in the text)", null]]);
+  const opened = openTo(many, Infinity);                                       // only what is drawn is opened
+  assert.ok(opened.has(JSON.stringify([`cat-${OUTLINE_ROWS - 1}`])) && !opened.has(JSON.stringify([`cat-${OUTLINE_ROWS}`])));
 });
