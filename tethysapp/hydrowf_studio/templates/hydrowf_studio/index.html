@@ -46,6 +46,8 @@
 			<div id="messages" class="messages" role="status" title="Click to dismiss"></div>
 			<div id="login" class="login" hidden>Your login has expired. <a id="login-link" href="#">Log in again</a>; your drafts stay in this browser.</div>
 			<main id="studio" class="studio" data-view="build">
+				<div id="lib-resize" class="lib-resize" role="separator" aria-orientation="vertical" aria-label="Library width" tabindex="0"
+					aria-valuemin="240" aria-valuemax="560" title="Drag, or use the arrow keys, to resize the library"></div>
 				<aside class="left">
 					<section class="library build-only" aria-label="Library">
 						<div class="seg" role="group" aria-label="Show">
@@ -54,8 +56,10 @@
 							<button id="lib-configs" aria-pressed="false">Configs <span id="configs-count" class="num"></span></button>
 							<button id="lib-pipelines" aria-pressed="false">Pipelines <span id="pipelines-count" class="num"></span></button>
 						</div>
-						<input id="tool-filter" type="search" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library">
-						<div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged" hidden></div>
+						<div class="lib-search"><input id="tool-filter" type="search" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library">
+							<details id="tag-menu" class="tag-menu" hidden><summary>Tags <span id="tags-picked" class="num"></span></summary>
+								<div><div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged"></div>
+								<button id="tags-clear" type="button" class="small">Clear tags</button></div></details></div>
 						<label id="fits-box" class="fits" hidden><input id="fits" type="checkbox"> Only what fits <b id="fits-step"></b></label>
 						<div id="tools" class="library-list"></div>
 					</section>

@@ -91,6 +91,11 @@ function failed(err, where = say, unknown = "look in Runs before trying again") 
 
 const editor = new Editor($("canvas"), {
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
+  onOpen: (k) => {                                           // a config block double-clicked: its full view
+    if ($("studio").dataset.view !== "build" || !state.dataSources.some((e) => e.kind === "config" && P.key(e) === k)) return false;
+    openConfigView(k);
+    return true;
+  },
   onSelect: (selection) => {
     if ($("studio").dataset.view === "runs") return;       // a run's step: the inspector edits the draft's
     const before = state.selected?.id;
@@ -433,7 +438,8 @@ function configPanel(d, k, config) {
   panel.innerHTML = `<h3></h3><p class="muted num"></p><p class="muted small"></p><h4>Feeds</h4><ul class="problems"></ul>
     <h4>Settings</h4><div class="seg" role="group" aria-label="Edit as">
       <button type="button" data-tab="form">Form</button><button type="button" data-tab="text">JSON / YAML</button></div>
-    <button type="button" class="small open-view">Open view</button>
+    <button type="button" class="open-view">Open full view</button>
+    <p class="muted small hint">The settings as text and as a view of them, side by side with room for both. Double-clicking the block opens it too.</p>
     <div class="config-edit"></div>
     <h4>Save as a new version</h4>
     <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false"></label>
@@ -951,13 +957,24 @@ function tagHelp(input) {
   }));
 }
 
-/** An entry's tags, under its id: muted, the official ones too (the chips above say which those are). */
+const LIBRARY_WIDTH = "hydrowf-studio.library-width", LIBRARY_DEFAULT = 340;
+
+/** The library column `px` wide, kept within 240-560; `keep` remembers it (blocked storage only forgets it). */
+function libraryWidth(px, keep = false) {
+  const width = Math.round(Math.min(560, Math.max(240, px)));
+  $("studio").style.setProperty("--lib-w", `${width}px`);
+  $("lib-resize").setAttribute("aria-valuenow", String(width));
+  if (keep) try { localStorage.setItem(LIBRARY_WIDTH, String(width)); } catch { /* not remembered */ }
+}
+
+/** An entry's tags at the end of its id line (after idLine), cut to what room is left: the whole list on hover. */
 function tagLine(item, entry) {
   if (!entry.tags?.length) return;
-  const line = document.createElement("small");
+  const line = document.createElement("span");
   line.className = "entry-tags";
   line.textContent = entry.tags.join(" · ");
-  item.append(line);
+  line.title = `tags: ${entry.tags.join(", ")}`;
+  item.querySelector(".id-line").append(line);
 }
 
 // ---- the library: tools, data, configs and pipelines, the user's own and the public, narrowed by a search, by
@@ -983,6 +1000,7 @@ function palette() {
   // the chips offer the tags of this kind's entries; a picked tag no entry of this kind carries is let go
   const choices = tagChoices(all[libraryKind]);
   for (const tag of pickedTags) if (!choices.some((c) => c.tag === tag)) pickedTags.delete(tag);
+  const focused = document.activeElement?.closest?.("#tools [data-focus], #tag-chips [data-focus]")?.dataset.focus;   // before the redraw
   tagChips(choices);
   const picked = [...pickedTags];
   const tools = allTools
@@ -1000,7 +1018,6 @@ function palette() {
   const shown = shownOf[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
-  const focused = document.activeElement?.closest?.("#tools [data-focus], #tag-chips [data-focus]")?.dataset.focus;
   const searching = query.trim() !== "" || picked.length > 0;
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
   if (focused) [...document.querySelectorAll("#tools [data-focus], #tag-chips [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
@@ -1012,7 +1029,12 @@ function palette() {
 
 /** The tag chips: official tags first, marked; pressing one narrows to the entries that carry it. */
 function tagChips(choices) {
-  $("tag-chips").hidden = !choices.length;
+  $("tag-menu").hidden = !choices.length;
+  if (!choices.length) $("tag-menu").open = false;
+  const picked = choices.filter(({ tag }) => pickedTags.has(tag)).length;
+  $("tags-picked").textContent = picked ? `· ${picked}` : "";
+  $("tag-menu").classList.toggle("picked", picked > 0);
+  $("tags-clear").hidden = !picked;
   $("tag-chips").replaceChildren(...choices.map(({ tag, official, count }) => {
     const chip = document.createElement("button");
     chip.type = "button";
@@ -1050,7 +1072,9 @@ function idLine(entry) {
   const line = document.createElement("small");
   line.className = "id-line num";
   const id = document.createElement("span"), version = document.createElement("span");
-  id.append(...entry.id.split(/(?<=[/-])/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part])));
+  id.className = "id";
+  version.className = "version";
+  id.textContent = entry.id;
   version.textContent = `@${entry.version}`;
   line.title = `${entry.id}@${entry.version}`;
   line.append(id, version);
@@ -1106,8 +1130,8 @@ function dataEntry(d, data, step, fitData) {
     type.textContent = data.type.id;
     item.append(type);
   }
-  tagLine(item, data);
   item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
+  tagLine(item, data);
   item.addEventListener("click", () => {
     if (port) {
       if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
@@ -2127,6 +2151,37 @@ function wire() {
     e.target.value = "";
   });
   $("tool-filter").addEventListener("input", palette);
+  $("tags-clear").addEventListener("click", () => { pickedTags.clear(); palette(); });
+  document.addEventListener("pointerdown", (e) => {        // the tags menu closes like a menu: a press anywhere else
+    if (!$("tag-menu").contains(e.target)) $("tag-menu").open = false;
+  });
+  $("tag-menu").addEventListener("keydown", (e) => {     // Escape closes the menu, not the config view behind it
+    if (e.key !== "Escape" || !$("tag-menu").open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    $("tag-menu").open = false;
+    $("tag-menu").querySelector("summary").focus();
+  });
+  let storedWidth = null;
+  try { storedWidth = localStorage.getItem(LIBRARY_WIDTH); } catch { /* blocked storage: the default */ }
+  libraryWidth(Number(storedWidth) || LIBRARY_DEFAULT);
+  const handle = $("lib-resize");
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();                                     // no text selected while dragging
+    handle.setPointerCapture(e.pointerId);
+    const left = $("studio").getBoundingClientRect().left;
+    const move = (m) => libraryWidth(m.clientX - left);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", () => {   // up or cancelled: the canvas refits itself (its ResizeObserver)
+      handle.removeEventListener("pointermove", move);
+      libraryWidth(Number(handle.getAttribute("aria-valuenow")), true);
+    }, { once: true });
+  });
+  handle.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+    if (step) { e.preventDefault(); libraryWidth(Number(handle.getAttribute("aria-valuenow")) + step, true); }
+  });
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);

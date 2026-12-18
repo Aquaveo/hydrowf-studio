@@ -7,6 +7,7 @@ import { cutMiddle } from "./ids.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const WIDTH = 240;
+const DOUBLE_MS = 400;                                      // two presses on a block this close are a double-click
 
 const fitted = new Map();                                     // the caller's key and the whole text -> as shown
 const FITTED_MAX = 1000;                                      // then forgotten: a title is only measured again
@@ -95,8 +96,8 @@ export function curve(x1, y1, x2, y2) {
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {} } = {}) {
-    Object.assign(this, { svg, onChange, onSelect, onProblem });
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => false } = {}) {
+    Object.assign(this, { svg, onChange, onSelect, onProblem, onOpen });
     this.draft = P.emptyDraft();
     this.tools = {};
     this.dataSources = [];
@@ -442,6 +443,15 @@ export class Editor {
     const port = e.target.closest?.("[data-side]");
     const linkHit = e.target.closest?.("[data-link]");
     const stepHit = e.target.closest?.(".node");
+    const pressed = stepHit?.dataset.block && !port && !linkHit ? stepHit.dataset.block : null;
+    const again = pressed && this.lastPress?.block === pressed && e.timeStamp - this.lastPress.at < DOUBLE_MS;
+    this.lastPress = pressed && !again ? { block: pressed, at: e.timeStamp } : null;   // any other press starts over
+    // a second press on a block opens it (a config's settings): pressing captures the pointer and redraws the block, so
+    // the browser's dblclick never reaches it. A block with nothing to open is dragged as usual.
+    if (again && this.onOpen(pressed)) {
+      e.preventDefault();
+      return;
+    }
     if (port && port.dataset.side === "out" && !this.readOnly) {
       const from = port.dataset.block ? { data: port.dataset.block } : { step: port.dataset.step, output: port.dataset.port };
       const slot = port.dataset.slot && this.slotAt(from);
@@ -504,6 +514,7 @@ export class Editor {
     this.drag = null;                                           // first: releasing capture fires lostpointercapture
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!drag) return;
+    if (drag.moved) this.lastPress = null;                      // a drag, not the first half of a double-click
     if (drag.kind === "move" && drag.moved && this.readOnly) {
       this.viewLayout[drag.name] = this.at(drag.name);           // for this view only: nothing changed, nothing saved
       return;
