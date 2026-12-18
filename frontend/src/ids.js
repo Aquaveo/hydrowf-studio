@@ -18,3 +18,12 @@ export function composeId(ns, name) {
   if (!typed) return "";
   return typed.includes("/") || !ns ? typed : `${ns}/${typed}`;
 }
+
+/** `id@version` with `n` characters taken out of the middle of the id, an ellipsis in their place: the start (the
+ *  namespace) and the `@version` always show. Without an @, the middle of the whole text. */
+export function cutMiddle(text, n) {
+  const at = text.lastIndexOf("@"), head = at > 0 ? text.slice(0, at) : text, tail = at > 0 ? text.slice(at) : "";
+  if (n <= 0) return text;
+  const keep = Math.max(0, head.length - n), left = Math.ceil(keep / 2);
+  return `${head.slice(0, left)}…${head.slice(head.length - (keep - left))}${tail}`;
+}

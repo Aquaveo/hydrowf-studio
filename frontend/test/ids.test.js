@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composeId, splitId } from "../src/ids.js";
+import { composeId, cutMiddle, splitId } from "../src/ids.js";
 
 const MINE = ["alice", "studio-a"];
 
@@ -21,4 +21,13 @@ test("the stored id joins namespace and name; a typed namespace wins; no namespa
   assert.equal(composeId("", "studio-a/sixmile"), "studio-a/sixmile");
   assert.equal(composeId("", "sixmile"), "sixmile");                                     // the registry refuses it
   assert.equal(composeId("alice", "  "), "");
+});
+
+test("an id is cut in its middle: the namespace's start and the @version always show", () => {
+  const id = "hydrowf/gage-01031510-mixed-chain@0.4.0";
+  assert.equal(cutMiddle(id, 0), id);
+  assert.equal(cutMiddle(id, 10), "hydrowf/gage…mixed-chain@0.4.0");
+  assert.ok(cutMiddle(id, 10).endsWith("@0.4.0") && cutMiddle(id, 10).startsWith("hydrowf/"));
+  assert.equal(cutMiddle(id, 999), "…@0.4.0");               // all of the id cut, the version still there
+  assert.equal(cutMiddle("no-version-here", 4), "no-ver…-here");
 });

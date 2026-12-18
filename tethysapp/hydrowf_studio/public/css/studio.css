@@ -170,8 +170,14 @@ button.entry.entry-main { width: 100%; }
 .entry-main:hover { background: var(--field); }
 .entry-main > * { max-width: 100%; }
 .fits[hidden] { display: none; }
-.entry-main span { font-weight: 500; }
-.entry-main small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-main > span { font-weight: 500; }
+.id-line { display: flex; min-width: 0; white-space: nowrap; }
+.id-line > :first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.id-line > :last-child { flex: none; }
+.entry-main small { color: var(--muted); }
+/* two lines, then an ellipsis: a long title neither runs on nor loses its end in one line (the inspector has it whole) */
+.entry-main > span, .entry-main > small:not(.id-line) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; }
 .used { flex: none; margin: 7px 8px 0 0; padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 11px; font-weight: 600; }
 .used:hover { text-decoration: underline; }
 .tool-list, .job-list, .template-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
@@ -284,6 +290,7 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .config-node .data-title { fill: var(--ink); }
 .config-node .data-id { fill: var(--muted); }
 .config-node.unknown .data-box { fill: var(--field); }
+.data-fold { fill: var(--field); stroke: var(--rule); stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }
 .data-port { fill: #fff; stroke: #174f80; }
 .edge.data-edge { stroke-dasharray: 7 5; }
 @media (max-width: 900px) { .studio, .studio.step-open[data-view="build"] { grid-template-columns: 1fr; grid-auto-rows: minmax(300px, auto); }

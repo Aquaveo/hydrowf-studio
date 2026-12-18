@@ -136,15 +136,15 @@ components:
   data-pill:
     backgroundColor: "{colors.hydrography-blue}"
     textColor: "{colors.sheet}"
-    rounded: "{rounded.pill}"
-    width: "200px"
-    height: "44px"
-  config-pill:
+    rounded: "22px"
+    width: "240px"
+    height: "58px"
+  config-sheet:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
-    width: "200px"
-    height: "44px"
+    rounded: "{rounded.sm}"
+    width: "240px"
+    height: "58px"
   run-log:
     backgroundColor: "{colors.slate}"
     textColor: "{colors.slate-ink}"
@@ -211,7 +211,7 @@ Tints are assigned by a namespace's place among all namespaces (index mod 3), st
 - **Skipped** (skip): skipped and pending text in the Runs list.
 
 ### Named Rules
-**The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button. A config is settings, not water: its pill has the data pill's shape in survey ink (Sheet fill, Rule stroke, Ink title), and the dashed link it feeds an input along stays blue like every link.
+**The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button. A config is settings, not water: it is a sheet with its top-right corner folded, in survey ink (Sheet fill, Rule stroke, Ink title), so its shape alone tells it from a data pill; the dashed link it feeds an input along stays blue like every link. Each kind of block has its own outline: a tool is a squared box, data a round pill, a config a folded sheet, a slot a dashed box.
 
 **The Name Leads Rule.** A basin tint is a cue, never the only signal. The namespace name is always printed on the tint (library summary, step strip via its id).
 
@@ -255,7 +255,7 @@ Flat at rest. Structure comes from 1px dividers and 1.5px slate boundary ink, no
 
 ## Shapes
 
-Gently squared map geometry. Buttons and tool blocks take a 6px radius, inputs 5px, basins, menu items and the message bar 4px, dialogs 8px. Two things are fully round: data pills (water) and source chips. Boundaries are drawn, not filled: basins and tool blocks carry 1.5px slate ink; entries inside a basin are divided by a faint dashed rule. The basin disclosure marker is a drawn chevron (a rotated 1.5px corner), and the header chevron is an inline SVG stroke.
+Gently squared map geometry. Buttons and tool blocks take a 6px radius, inputs 5px, basins, menu items and the message bar 4px, dialogs 8px. Source chips are fully round; data pills (water) are round-ended at a 22px radius, the softest corner on the canvas. Boundaries are drawn, not filled: basins and tool blocks carry 1.5px slate ink; entries inside a basin are divided by a faint dashed rule. The basin disclosure marker is a drawn chevron (a rotated 1.5px corner), and the header chevron is an inline SVG stroke.
 
 ## Components
 
@@ -297,7 +297,7 @@ White 240px boxes with 1.5px Rule ink and a 6px radius. A 28px title strip wears
 - **Failed:** solid red, 2.5px. **Skipped:** dashed grey (4 3).
 
 ### Canvas: Data Pills and Links
-Data blocks are 200×44px Hydrography Blue pills with a Deep Channel stroke: the title in white 12px 600, the id@version beneath in 10px pale-blue mono, an output port in white. Selected or focused: a 3px Slate stroke (dashed for focus). Missing data greys the pill with a dashed red stroke.
+Data blocks are 240×58px Hydrography Blue pills (22px radius) with a Deep Channel stroke: the title in white 12px 600 on up to two lines, the id@version beneath in 10px pale-blue mono, an output port in white. Selected or focused: a 3px Slate stroke (dashed for focus). Missing data greys the pill with a dashed red stroke. A config block is the same 240×58px as a Sheet-filled sheet with a 4px corner radius and its top-right 12px folded (the fold filled Field, stroked Rule).
 - **Step links:** solid blue 2px curves, output right to input left.
 - **Data links:** the same curve dashed (7 5): water flowing in.
 - **Return paths:** a link whose target starts below its source's bottom and isn't to its right (a band wrapped by Arrange) is drawn orthogonal instead. It leaves the output 28px to the right (RETURN), drops to the middle of the band gap (30px above the target's top, and at least 12px below the source), runs left along the gap, then drops 28px left of the input and enters it, with 12px rounded corners. Data links follow the same rule, still dashed; every other link is an S-curve. The canvas fit includes RETURN on both sides, so the loops stay on the canvas.
