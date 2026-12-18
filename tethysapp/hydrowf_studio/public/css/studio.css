@@ -152,6 +152,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .seg button { border: 0; border-radius: 0; padding: 6px 2px; font-weight: 600; color: var(--muted); background: var(--sheet); white-space: nowrap; }
 .seg button[aria-pressed="true"] { background: var(--slate); color: #fff; }
 .seg .num { font-weight: 400; opacity: .8; }
+.seg.inline { display: inline-grid; margin: 0 4px 0 8px; vertical-align: middle; font-size: 12px; }
+.seg.inline button { padding: 2px 10px; }
 .fits { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
 .fits b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-list { margin-top: 10px; color: var(--muted); }
@@ -191,6 +193,7 @@ button.entry.entry-main { width: 100%; }
 .used:hover { text-decoration: underline; }
 .tool-list, .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .tool, .job { text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.job[aria-pressed="true"] { background: var(--node-head); border-color: var(--rule); }   /* the open run, the picked data */
 .tool small, .job small { color: var(--muted); }
 #template-filter, #tool-filter { width: 100%; }
 .canvas-box { position: relative; min-width: 0; background-color: #eef2ef;

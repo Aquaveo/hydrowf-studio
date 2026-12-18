@@ -4,9 +4,18 @@ import { runBody } from "./outputs.js";
 // A failure is an ApiError with the server's status and message; `login` (a 401) is where to log in again,
 // and outcome "unknown" means a run or dismiss may have happened anyway.
 
+/** What a status means to the user, with what to do, when the answer says nothing itself. */
+export function statusText(status) {
+  if (status === 404) return "not found: it may have been deleted, or not be published yet; refresh the list";
+  if (status === 403) return "you can't open this: it belongs to someone else";
+  if (status === 409) return "that already exists: change the version and try again";
+  if (status >= 500) return "the service isn't answering right now; try again in a minute";
+  return `the request was refused (${status})`;
+}
+
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.error ?? `the studio answered ${status}`);
+    super(body?.error ?? statusText(status));
     Object.assign(this, { status, login: body?.login ?? null, outcome: body?.outcome ?? null });
   }
 }

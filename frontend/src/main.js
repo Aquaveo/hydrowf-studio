@@ -467,8 +467,11 @@ function configPanel(d, k, config) {
   else box.append(textEditor(work, schema));
   const id = panel.querySelector("[name=id]");
   const version = panel.querySelector("[name=version]");
-  const pick = namespaced(id, config.id, "my-config");
-  if (!pick) id.value = config.id;
+  // someone else's config (a platform one) is saved as the user's own: their namespace, the same name
+  const [ns, ...nameParts] = String(config.id).split("/");
+  const saveAs = !NAMESPACES.length || NAMESPACES.includes(ns) ? config.id : `${NAMESPACES[0]}/${nameParts.join("/")}`;
+  const pick = namespaced(id, saveAs, "my-config");
+  if (!pick) id.value = saveAs;
   version.value = nextVersion(config.version);
   const tags = panel.querySelector("[name=tags]");
   tags.value = (config.tags ?? []).join(", ");
@@ -1396,6 +1399,8 @@ async function listJobs() {
       item.querySelector("strong").textContent = shownId(job.processID ?? job.jobID);
       item.querySelector("small").textContent = `${job.status} · ${String(job.created ?? "").replace("T", " ").slice(0, 16)}`;
       item.querySelector("small").className = "num";
+      item.dataset.job = job.jobID;
+      item.setAttribute("aria-pressed", String(state.job?.id === job.jobID));   // the open run
       item.addEventListener("click", () => showJob(job.jobID));
       return item;
     }));
@@ -1417,6 +1422,7 @@ function closeJob() {
 
 async function showJob(id) {
   stopPolling();
+  for (const row of $("jobs").children) row.setAttribute("aria-pressed", String(row.dataset.job === id));
   state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null,
                 logStep: null, log: null, logError: "", logScroll: null };   // the open step log: its read, its place
   editor.fitView();                                         // its statuses are on the steps: show them all
@@ -1844,10 +1850,13 @@ async function listData() {
       item.querySelector("strong").textContent = entry.title || entry.id;
       item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
       item.querySelector("small span:last-child").textContent = ` · ${entry.type?.id ?? ""} · ${entry.visibility}`;
-      item.addEventListener("click", () => showDatum(entry, mine));
+      item.addEventListener("click", () => {
+        for (const row of $("data-list").children) row.setAttribute("aria-pressed", String(row === item));
+        showDatum(entry, mine);
+      });
       return item;
     }));
-    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No shared or public data.";
+    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No public data yet.";
   } catch (err) {
     if (generation !== dataGeneration) return;
     $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
@@ -1868,9 +1877,20 @@ async function showDatum(entry, mine) {
   const parts = idParts(entry.id);
   if (!parts) return;
   const generation = ++datumGeneration;
+  const loading = document.createElement("p");
+  loading.className = "muted";
+  loading.textContent = `Loading ${entry.title || entry.id}…`;
+  box.replaceChildren(loading);
   let detail;
   try { detail = await api.datum(parts, entry.version); } catch (err) {
-    if (generation === datumGeneration) failed(err);
+    if (generation !== datumGeneration) return;
+    failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
+      const problem = document.createElement("p");
+      problem.className = "field-problem";
+      problem.setAttribute("role", "alert");
+      problem.textContent = `${entry.title || entry.id} can't be opened: ${text}`;
+      box.replaceChildren(problem);
+    });
     return;
   }
   if (generation !== datumGeneration) return;             // another entry was opened, or the tab changed
