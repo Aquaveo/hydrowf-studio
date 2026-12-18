@@ -141,6 +141,13 @@ export class Editor {
     this.render();
   }
 
+  /** A read-only graph laid out anew (Left to right, Top to bottom): its view's own layout, as a drag is, never saved. */
+  arrangeView(layout) {
+    this.viewLayout = { ...layout };
+    this.draft = { ...this.draft, layout: { ...this.draft.layout, ...layout } };
+    this.render();
+  }
+
   exists({ kind, id }) {
     if (kind === "step") return this.draft.steps.some((s) => s.name === id);
     if (kind === "data") return P.dataBlocks(this.draft).includes(id);
