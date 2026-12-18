@@ -661,11 +661,12 @@ function drawCards() {
   const graph = graphHint && shownAs === "graph";
   for (const id of ["config-expand", "config-collapse"]) $(id).hidden = graph;
   $("config-key").hidden = !graph;
+  $("config-graph-detail").hidden = true;
   if (!graph) return cards.show(value, cardOpen.get(viewing), label);
   // the defaults: the newest version of the config the hint names, when it is loaded (graph-hint.md §2)
   const defaults = graphHint.defaults && state.dataSources.filter((e) => e.kind === "config" && e.id === graphHint.defaults)
     .sort(P.byVersion).at(-1)?.value;
-  cards.showGraph(graphOf(value, graphHint, defaults ?? null), label);
+  cards.showGraph(graphOf(value, graphHint, defaults ?? null), label, $("config-graph-detail"));
   $("config-key").textContent = `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
 }
 
