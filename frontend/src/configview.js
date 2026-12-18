@@ -1,7 +1,7 @@
-// The config view's cards (docs/design/config-view.md): cardTree's layout drawn in an SVG, read-only. A row holding
-// an object or list has a toggle (a button in the tab order) that shows or hides its card; drag the background to
-// pan, wheel to zoom. Pure drawing: main.js owns the value, the open set and the text pane.
-import { BOX, CARD, cardTree, graphLayout, picked } from "./configs.js";
+// The config view's right pane (docs/design/config-view.md): the settings as an outline (nested <details>), or, when
+// the schema carries x-hydrowf-graph, as a graph in an SVG (drag the background to pan, wheel to zoom). Pure drawing:
+// main.js owns the value, the open set and the text pane.
+import { BOX, graphLayout, outlineRows, picked } from "./configs.js";
 import { curve, el, zoomed } from "./editor.js";
 
 // Text is trimmed by measuring on a canvas, not in the page: editor.js's fit() forces a page layout per measure,
@@ -20,24 +20,49 @@ function trimmed(text, room, font) {
   return `${text.slice(0, lo).trimEnd()}…`;
 }
 const fontOf = (name) => {                                // one style read per draw, from a probe of that class
-  const probe = el("text", { class: name }, document.querySelector("#config-cards") ?? document.body);
+  const probe = el("text", { class: name }, document.querySelector("#config-graph") ?? document.body);
   const font = getComputedStyle(probe).font || `${getComputedStyle(probe).fontSize} ${getComputedStyle(probe).fontFamily}`;
   probe.remove();
   return font;
 };
 
-export class CardView {
-  /** `onToggle(cardKey)`: a toggle was pressed; the caller changes its open set and calls show() again. */
-  constructor(svg, onToggle) {
+/** The outline of `value` in `box`: a row per key, an object or list opening in place. `open` holds the open paths
+ *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds). */
+export function drawOutline(box, value, open) {
+  const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
+  const list = (node, path) => {
+    const ul = document.createElement("ul");
+    ul.className = path.length ? "outline-list" : "outline-list outline-root";
+    for (const row of outlineRows(node, path)) {
+      const li = document.createElement("li");
+      const key = span("o-key", row.key), text = span(row.path ? "o-size" : "o-value", row.text);
+      ul.append(li);
+      if (!row.path) { li.append(key, text); continue; }
+      const details = document.createElement("details"), summary = document.createElement("summary");
+      summary.append(key, text);
+      details.append(summary);
+      li.append(details);
+      const id = JSON.stringify(row.path);
+      const fill = () => { if (details.childElementCount === 1) details.append(list(row.value, row.path)); };
+      if (open.has(id)) { details.open = true; fill(); }
+      details.addEventListener("toggle", () => {
+        if (details.open) { open.add(id); fill(); } else open.delete(id);
+      });
+    }
+    return ul;
+  };
+  box.replaceChildren(list(value, []));
+}
+
+export class GraphView {
+  constructor(svg) {
     this.svg = svg;
-    this.onToggle = onToggle;
     this.view = { x: 24, y: 24, k: 1 };
     this.layer = el("g", {}, svg);
     svg.addEventListener("wheel", (e) => { e.preventDefault(); this.view = zoomed(this.view, e, svg.getBoundingClientRect()); this.place(); },
                          { passive: false });
     svg.addEventListener("pointerdown", (e) => {
-      this.moved = false;                                    // before the toggle check: a past drag mustn't eat its click
-      if (e.target.closest(".card-toggle")) return;
+      this.moved = false;                                    // a past drag mustn't eat this press's click
       this.drag = { x: e.clientX - this.view.x, y: e.clientY - this.view.y, at: [e.clientX, e.clientY] };
     });
     svg.addEventListener("pointermove", (e) => {
@@ -52,67 +77,18 @@ export class CardView {
     svg.addEventListener("pointerup", stop);
     svg.addEventListener("pointercancel", stop);
     svg.addEventListener("keydown", (e) => {
-      const toggle = e.target.closest?.(".card-toggle");
-      if (toggle && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.onToggle(toggle.dataset.card); }
       const pick = e.target.closest?.(".graph-pick");
       if (pick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.pickOf(pick); }
       if (e.key === "Escape" && this.graph) this.select(null);
     });
     svg.addEventListener("click", (e) => {
       if (this.moved) return;
-      const toggle = e.target.closest(".card-toggle");
-      if (toggle) this.onToggle(toggle.dataset.card);
       if (this.graph) this.pickOf(e.target.closest(".graph-pick"));   // the background: none
     });
   }
 
   place() { this.layer.setAttribute("transform", `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`); }
 
-  /** Draws `value` with the cards in `open` shown; the toggle that was focused keeps the focus. */
-  show(value, open, label) {
-    const focused = document.activeElement?.closest?.(".card-toggle")?.dataset.card;
-    this.graph = null;                                       // cards now: clicks don't pick graph arrows
-    const { cards, links } = cardTree(value, open);
-    const at = Object.fromEntries(cards.map((c) => [c.key, c]));
-    this.svg.setAttribute("aria-label", `The structure of ${label}: ${cards.length} card${cards.length === 1 ? "" : "s"} shown`);
-    this.layer.replaceChildren();
-    const fonts = { title: fontOf("card-title"), row: fontOf("card-row") };
-    const lines = el("g", { class: "card-links" }, this.layer);
-    for (const link of links) {
-      const from = at[link.from], to = at[link.to];
-      const y = from.y + CARD.head + link.row * CARD.row + CARD.row / 2;
-      el("path", { class: "card-link", d: curve(from.x + CARD.w, y, to.x, to.y + CARD.head / 2) }, lines);
-    }
-    for (const card of cards) {
-      const g = el("g", { class: `card depth-${Math.min(card.depth, 3)}`, transform: `translate(${card.x},${card.y})` }, this.layer);
-      el("rect", { class: "card-box", width: CARD.w, height: card.h, rx: 4 }, g);
-      el("rect", { class: "card-head", width: CARD.w, height: CARD.head, rx: 4 }, g);
-      const title = el("text", { class: "card-title", x: 10, y: CARD.head / 2 + 4 }, g);
-      title.textContent = trimmed(card.title, CARD.w - 20, fonts.title);
-      el("title", {}, g).textContent = card.path.length ? card.path.map(String).join(" › ") : "settings";
-      card.rows.forEach((row, i) => {
-        const y = CARD.head + i * CARD.row;
-        if (i) el("line", { class: "card-rule", x1: 0, x2: CARD.w, y1: y, y2: y }, g);
-        const text = el("text", { class: "card-row", x: 10, y: y + CARD.row / 2 + 4 }, g);
-        const key = el("tspan", { class: "card-key" }, text);
-        const room = CARD.w - (row.child ? 40 : 20);       // the key stays whole; the value gets what's left
-        key.textContent = trimmed(`${row.key}: `, room, fonts.row);
-        measure.font = fonts.row;
-        el("tspan", {}, text).textContent = trimmed(row.text, room - measure.measureText(key.textContent).width, fonts.row);
-        el("title", {}, text).textContent = `${row.key}: ${row.text}`;
-        if (!row.child) return;
-        const toggle = el("g", { class: "card-toggle", "data-card": row.child.key, tabindex: 0, role: "button",
-                                 "aria-expanded": String(row.child.shown), "aria-label": `${row.child.shown ? "Hide" : "Show"} ${row.key}`,
-                                 transform: `translate(${CARD.w - 24},${y + 3})` }, g);
-        el("rect", { width: 18, height: CARD.row - 6, rx: 3 }, toggle);
-        el("text", { x: 9, y: CARD.row / 2 + 1, "text-anchor": "middle" }, toggle).textContent = row.child.shown ? "▾" : "▸";
-      });
-    }
-    this.place();
-    if (focused) this.svg.querySelector(`.card-toggle[data-card="${CSS.escape(focused)}"]`)?.focus();
-  }
-
-  /** graphOf's graph, in place of the cards, laid out by graphLayout. */
   /** Draws `graph` (graphOf's), each arrow labelled with how many pairs it carries. Picking an arrow, or a box for all
    * its arrows, dims the rest and lists their pairs in `detail` (an element beside the drawing). */
   showGraph(graph, label, detail) {
@@ -194,7 +170,4 @@ export class CardView {
     this.view = { x: 24, y: 24, k: wide > room ? Math.max(0.5, room / wide) : 1 };
     this.place();
   }
-
-  /** Back to full size at the top left, as the cards start. */
-  resetView() { this.view = { x: 24, y: 24, k: 1 }; this.place(); }
 }

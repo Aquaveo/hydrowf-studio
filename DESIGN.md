@@ -190,8 +190,8 @@ A map palette: slate boundary ink on cool paper, one saturated blue for water, t
 
 ### Tertiary
 - **Basin Sage** (basin-sage): the basin summaries and every step's title strip; also the current draft in the pipeline menu, and the pressed step in the Runs list.
-- **Basin Heather** (basin-heather): second-level config cards.
-- **Basin Sand** (basin-sand): third-level config cards and the sources on the Connections graph.
+- **Basin Heather** (basin-heather): kept in the palette; the config outline no longer uses it (it was the second-level card).
+- **Basin Sand** (basin-sand): the sources on the Connections graph.
 
 No tint stands for a namespace: who owns an entry is the basin it sits in (Mine or Public) and its id.
 
