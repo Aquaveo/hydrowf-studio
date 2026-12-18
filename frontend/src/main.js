@@ -4,7 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { dataFits, groups, matches, stepsUsing, toolFits } from "./library.js";
+import { dataFits, groups, matches, stepsUsing, tagChoices, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem } from "./outputs.js";
@@ -89,7 +89,6 @@ function failed(err, where = say, unknown = "look in Runs before trying again") 
 // ---- the editor and the side panel
 
 const editor = new Editor($("canvas"), {
-  tint: (ns) => tintOf(ns),                                  // a step's title strip wears its namespace's basin
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
   onSelect: (selection) => {
     if ($("studio").dataset.view === "runs") return;       // a run's step: the inspector edits the draft's
@@ -133,13 +132,6 @@ function runDraft(job) {
     else editor.fitView();
   }
   return job.draft;
-}
-
-/** A namespace's basin tint: its place among all of them, steady while the catalogue is, so neighbours differ. */
-function tintOf(ns) {
-  const order = groups([...newest(Object.values(state.tools)), ...newest(state.dataSources.filter((e) => e.kind === "data"))])
-    .map((g) => g.namespace);
-  return Math.max(0, order.indexOf(ns)) % TINTS;
 }
 
 /** An /ogc process id (namespace:name@version) as every other id is shown: namespace/name@version. */
@@ -841,32 +833,36 @@ function deleteDraft(key) {
   if (keys.length) open(keys[0]); else newDraft();
 }
 
-/** The published pipelines to start from, filtered by name or id. */
-function templateList() {
-  const filter = $("template-filter").value.trim().toLowerCase();
-  const shown = state.pipelines.filter((p) => `${p.id} ${p.title ?? ""}`.toLowerCase().includes(filter));
-  $("template-list").replaceChildren(...shown.map((p) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "tool";
-    item.title = p.description || "";
-    item.innerHTML = "<strong></strong><small class='num'></small>";
-    item.querySelector("strong").textContent = p.title || p.id;
-    item.querySelector("small").textContent = `${p.id}@${p.version}`;
-    item.addEventListener("click", () => {
-      $("template-dialog").close();
-      openPublished(p);
-    });
-    return item;
-  }));
-  if (!shown.length) $("template-list").textContent = state.pipelines.length ? "Nothing matches." : "No published pipelines yet.";
+/** A published pipeline: picked, it opens as published, to run as it is or copy to change. */
+function pipelineEntry(p) {
+  const item = document.createElement("button");
+  item.className = "entry entry-main";
+  item.dataset.focus = `pipeline:${P.key(p)}`;
+  item.title = `${p.description ? `${p.description}\n` : ""}Open it as published: run it, or copy it to change`;
+  item.innerHTML = "<span></span>";
+  item.querySelector("span").textContent = p.title || p.id;
+  item.append(idLine(p));
+  tagLine(item, p);
+  item.addEventListener("click", () => openPublished(p));
+  return item;
 }
 
-// ---- the library: tools and data by namespace, narrowed by a search and by what fits the selected step
+/** An entry's tags, under its id: muted, the official ones too (the chips above say which those are). */
+function tagLine(item, entry) {
+  if (!entry.tags?.length) return;
+  const line = document.createElement("small");
+  line.className = "entry-tags";
+  line.textContent = entry.tags.join(" · ");
+  item.append(line);
+}
+
+// ---- the library: tools, data, configs and pipelines, the user's own and the public, narrowed by a search, by
+// picked tags and by what fits the selected step
 
 let libraryKind = "tools";
-const collapsed = new Set();                                // namespaces closed while the page is open
-const TINTS = 3;
+const collapsed = new Set();                                // groups (mine, public) closed while the page is open
+const pickedTags = new Set();                               // the tag chips on: an entry must carry every one
+const KINDS = ["tools", "data", "configs", "pipelines"];
 
 function palette() {
   const d = draft();
@@ -879,40 +875,67 @@ function palette() {
   const allTools = newest(Object.values(state.tools));
   const allData = newest(state.dataSources.filter((e) => e.kind === "data"));
   const allConfigs = newest(state.dataSources.filter((e) => e.kind === "config"));
-  // a namespace's tint is its place among all of them: steady while the catalogue is, and neighbours differ
+  const all = { tools: allTools, data: allData, configs: allConfigs, pipelines: state.pipelines ?? [] };
+  // the chips offer the tags of this kind's entries; a picked tag no entry of this kind carries is let go
+  const choices = tagChoices(all[libraryKind]);
+  for (const tag of pickedTags) if (!choices.some((c) => c.tag === tag)) pickedTags.delete(tag);
+  tagChips(choices);
+  const picked = [...pickedTags];
   const tools = allTools
-    .filter((t) => matches(t, query) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
+    .filter((t) => matches(t, query, picked) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
   const data = allData
-    .filter((e) => matches(e, query) && (!only || fitData.has(P.key(e))));
+    .filter((e) => matches(e, query, picked) && (!only || fitData.has(P.key(e))));
   const configs = allConfigs
-    .filter((e) => matches(e, query) && (!only || fitData.has(P.key(e))));
-  $("tools-count").textContent = tools.length;
-  $("data-count").textContent = data.length;
-  $("configs-count").textContent = configs.length;
-  for (const kind of ["tools", "data", "configs"]) $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
-  const shown = { tools, data, configs }[libraryKind];
-  const entry = libraryKind === "tools" ? (t) => toolEntry(d, t) : (e) => dataEntry(d, e, step, fitData);
-  const focused = document.activeElement?.closest?.("#tools [data-focus]")?.dataset.focus;   // kept across the redraw
-  const searching = query.trim() !== "";
-  $("tools").replaceChildren(...groups(shown).map((group) => basin(group, entry, tintOf(group.namespace), searching)));
-  if (focused) [...$("tools").querySelectorAll("[data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
+    .filter((e) => matches(e, query, picked) && (!only || fitData.has(P.key(e))));
+  const pipelines = all.pipelines.filter((p) => matches(p, query, picked));
+  const shownOf = { tools, data, configs, pipelines };
+  for (const kind of KINDS) {
+    $(`${kind}-count`).textContent = shownOf[kind].length;
+    $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
+  }
+  const shown = shownOf[libraryKind];
+  const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
+    : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
+  const focused = document.activeElement?.closest?.("#tools [data-focus], #tag-chips [data-focus]")?.dataset.focus;
+  const searching = query.trim() !== "" || picked.length > 0;
+  $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
+  if (focused) [...document.querySelectorAll("#tools [data-focus], #tag-chips [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
     $("tools").textContent = only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
-      : query.trim() ? "Nothing matches the search." : `No ${libraryKind} yet.`;
+      : searching ? "Nothing matches the search and tags." : `No ${libraryKind} yet.`;
   }
 }
 
-/** A namespace's entries in a collapsible basin, tinted (a cue: the name leads). */
-function basin(group, entry, tint, searching) {
+/** The tag chips: official tags first, marked; pressing one narrows to the entries that carry it. */
+function tagChips(choices) {
+  $("tag-chips").hidden = !choices.length;
+  $("tag-chips").replaceChildren(...choices.map(({ tag, official, count }) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `tag-chip${official ? " official" : ""}`;
+    chip.dataset.focus = `tag:${tag}`;
+    chip.setAttribute("aria-pressed", String(pickedTags.has(tag)));
+    chip.title = `${official ? "Official tag" : "A user tag"}: ${count} ${count === 1 ? "entry" : "entries"}`;
+    chip.textContent = tag;
+    chip.addEventListener("click", () => {
+      if (pickedTags.has(tag)) pickedTags.delete(tag); else pickedTags.add(tag);
+      palette();
+    });
+    return chip;
+  }));
+}
+
+/** A group (the user's own, or the public) in a collapsible box. */
+function basin(group, entry, searching) {
   const box = document.createElement("details");
-  box.className = `basin tint-${tint}`;
-  box.open = searching || !collapsed.has(group.namespace);   // a search shows its matches; closing stays remembered
+  box.className = "basin";
+  box.open = searching || !collapsed.has(group.key);        // a search shows its matches; closing stays remembered
   box.innerHTML = "<summary><span></span><span class='num'></span></summary>";
-  box.querySelector("summary span").textContent = group.namespace;
+  box.querySelector("summary span").textContent = group.label;
   box.querySelector("summary .num").textContent = group.entries.length;
   box.addEventListener("toggle", () => {
     if (searching) return;
-    if (box.open) collapsed.delete(group.namespace); else collapsed.add(group.namespace);
+    if (box.open) collapsed.delete(group.key); else collapsed.add(group.key);
   });
   box.append(...group.entries.map(entry));
   return box;
@@ -940,6 +963,7 @@ function toolEntry(d, tool) {
   add.innerHTML = "<span></span>";
   add.querySelector("span").textContent = tool.title || tool.id;
   add.append(idLine(tool));
+  tagLine(add, tool);
   add.addEventListener("click", () => {
     const added = P.addStep(draft(), tool, editor.centre());
     if (update(added.draft)) editor.select({ kind: "step", id: added.name });
@@ -977,6 +1001,7 @@ function dataEntry(d, data, step, fitData) {
     type.textContent = data.type.id;
     item.append(type);
   }
+  tagLine(item, data);
   item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
   item.addEventListener("click", () => {
     if (port) {
@@ -1913,17 +1938,8 @@ function wire() {
   const menu = (id, act) => $(id).addEventListener("click", () => { $("pipeline-menu").hidePopover(); act(); });
   menu("new", () => newDraft());
   menu("export", exportDraft);
-  menu("from-template", () => { $("template-filter").value = ""; templateList(); $("template-dialog").showModal(); });
-  $("template-filter").addEventListener("input", templateList);
   $("messages").addEventListener("click", () => say(""));       // the bar stays until replaced or dismissed
-  $("template-filter").addEventListener("keydown", (e) => {     // Enter picks the first match, not an empty submit
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    $("template-list").querySelector("button")?.click();
-  });
-  $("template-dialog").addEventListener("close", () => $("pipeline-menu-button").focus());   // its opener was in the menu
   menu("import-button", () => $("import").click());
-  $("template-cancel").addEventListener("click", () => $("template-dialog").close());
   for (const v of ["build", "runs", "data"]) $(`view-${v}`).addEventListener("click", () => view(v));
   $("pipeline-menu").addEventListener("beforetoggle", (e) => {     // under its button: popovers open centred
     if (e.newState !== "open") return;
@@ -1949,7 +1965,7 @@ function wire() {
   });
   $("tool-filter").addEventListener("input", palette);
   $("fits").addEventListener("change", palette);
-  for (const kind of ["tools", "data", "configs"]) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
+  for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
   $("upload").addEventListener("click", openUpload);

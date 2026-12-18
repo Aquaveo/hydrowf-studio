@@ -40,9 +40,33 @@ test("a search matches every word in an id, title, description or datatype, igno
   assert.ok(L.matches(DATA.find((e) => e.id === "hydrowf/hf-conus"), "hydrofabric"));                                   // data by its type
 });
 
-test("entries are grouped by namespace, each in name order", () => {
-  assert.deepEqual(L.groups(LIST).map((g) => [g.namespace, g.entries.map((e) => e.title)]),
-                   [["alice", ["Another run reader"]], ["ciroh-byu", ["TEEHR metrics"]], ["hydrowf", ["Preprocess", "Run", "To CNG"]]]);
+test("entries split into the user's own and the public, each in name order; an empty group is left out", () => {
+  const shown = (mine) => L.groups([...LIST], mine).map((g) => [g.label, g.entries.map((e) => e.title)]);
+  assert.deepEqual(shown(["alice"]), [["Mine", ["Another run reader"]],
+                                      ["Public", ["Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
+  assert.deepEqual(shown([]), [["Public", ["Another run reader", "Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
+});
+
+const TAGGED = [
+  { id: "hydrowf/a", tags: ["nextgen", "calibration"] }, { id: "hydrowf/b", tags: ["nextgen"] },
+  { id: "alice/c", tags: ["my-basin", "calibration"] }, { id: "bob/d", tags: ["my-basin", "snow"] }, { id: "bob/e" },
+];
+
+test("tags: official ones first (carried by a platform entry), then by how many carry them, then by name", () => {
+  assert.deepEqual(L.tagChoices(TAGGED), [
+    { tag: "calibration", official: true, count: 2 }, { tag: "nextgen", official: true, count: 2 },
+    { tag: "my-basin", official: false, count: 2 }, { tag: "snow", official: false, count: 1 }]);
+  assert.deepEqual(L.tagChoices([{ id: "a/x", tags: ["t", "t"] }]), [{ tag: "t", official: false, count: 1 }]);
+});
+
+test("picked tags narrow to entries carrying every one of them; a search finds a tag as a word too", () => {
+  const hits = (q, picked) => TAGGED.filter((e) => L.matches(e, q, picked)).map((e) => e.id);
+  assert.deepEqual(hits("", ["calibration"]), ["hydrowf/a", "alice/c"]);
+  assert.deepEqual(hits("", ["calibration", "nextgen"]), ["hydrowf/a"]);            // AND, not OR
+  assert.deepEqual(hits("snow", []), ["bob/d"]);
+  assert.deepEqual(hits("", []), TAGGED.map((e) => e.id));
+  const pipeline = { kind: "pipeline", id: "hydrowf/sim", title: "Simulation", steps: [], inputs: [], outputs: {}, tags: ["nextgen"] };
+  assert.ok(L.matches(pipeline, "sim", ["nextgen"]));                               // outputs is a map, not ports
 });
 
 test("a tool fits the selected step when it could feed an open input or read an output", () => {
