@@ -168,6 +168,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .tag-chip.official { border-color: var(--rule); font-weight: 600; }
 .tag-chip[aria-pressed="true"] { background: var(--slate); border-color: var(--slate); color: #fff; }
 .entry-tags { color: var(--muted); font-size: 11px; }
+.tag-suggest { margin: -4px 0 10px; }
 .entry { display: flex; align-items: flex-start; gap: 8px; border-top: 1px dashed rgb(61 80 89 / .2); }
 .basin summary + .entry { border-top: 0; }
 .entry-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; border: 0; border-radius: 0;

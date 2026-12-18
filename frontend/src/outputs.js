@@ -1,6 +1,7 @@
 // What a run keeps, and publishing a kept output (hydrowf-ogc docs/ogc.md "Where a job's outputs go, and keeping
 // them", "Publishing a kept output"). Pure: main.js draws the forms.
 import { LINKABLE_OUTPUT, SEMVER, byVersion, chosenFormat, key, entryIdProblem } from "./pipeline.js";
+import { readTags } from "./ids.js";
 
 export const MAX_KEEP = 64;                               // /ogc's limit on outputs kept by one run
 export const VISIBILITIES = ["owner", "public"];
@@ -22,7 +23,7 @@ export function runBody(inputs, keep = []) {
 const validDay = (text) => DAY.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`))
   && new Date(`${text}T00:00:00Z`).toISOString().startsWith(text);      // not 2021-02-30
 
-/** Why the publish form's `fields` ({id, version, title, description, visibility, start, end}: what was typed)
+/** Why the publish form's `fields` ({id, version, title, description, tags, visibility, start, end}: what was typed)
  *  won't do, or null; `what` names the entry in the messages ("config" for the save-as-config form, which has no
  *  period). /ogc and the registry check again. Public data says when it is: without a period, /ogc
  *  reads it from the output's manifest, and refuses (422) when there is none. */
@@ -35,12 +36,20 @@ export function publishProblem(fields, what = "data") {
   if (!title) return `the ${what} needs a title`;
   if (title.length > 200) return "the title is at most 200 characters";
   if (!VISIBILITIES.includes(fields.visibility)) return `visibility is ${VISIBILITIES.join(" or ")}`;
+  const tagProblem = readTags(fields.tags).problem;
+  if (tagProblem) return tagProblem;
   const start = String(fields.start ?? "").trim();
   const end = String(fields.end ?? "").trim();
   if (Boolean(start) !== Boolean(end)) return "a period needs both a start and an end (or neither)";
   if (start && (!validDay(start) || !validDay(end))) return "a period's days are YYYY-MM-DD";
   if (start && start > end) return "the period starts after it ends";
   return null;
+}
+
+/** `tags` for a body when any were typed: none sends no key, so an /ogc before tags takes the body. */
+function tagged(fields) {
+  const { tags } = readTags(fields.tags);
+  return tags.length ? { tags } : {};
 }
 
 /** The body /ogc's publish takes, from fields publishProblem accepted: a period as whole UTC days. */
@@ -51,6 +60,7 @@ export function publishBody(fields) {
     id: String(fields.id).trim(), version: String(fields.version).trim(), title: String(fields.title).trim(),
     visibility: fields.visibility,
     ...(description ? { description } : {}),
+    ...tagged(fields),
     ...(start ? { extent: { start_datetime: `${start}T00:00:00Z`, end_datetime: `${String(fields.end).trim()}T00:00:00Z` } } : {}),
   };
 }
@@ -83,6 +93,6 @@ export function configBody(fields, schema) {
   const description = String(fields.description ?? "").trim();
   return {
     id: String(fields.id).trim(), version: String(fields.version).trim(), title: String(fields.title).trim(),
-    visibility: fields.visibility, schema, ...(description ? { description } : {}),
+    visibility: fields.visibility, schema, ...(description ? { description } : {}), ...tagged(fields),
   };
 }

@@ -218,6 +218,16 @@ test("a published pipeline opens as a draft that publishes the same pipeline", (
   assert.ok(reopened.layout["ngiab-to-cng"].x > reopened.layout["ngiab-run"].x);       // arranged by depth
 });
 
+test("a pipeline's tags are published, read back, stored as the field reads them, and checked", () => {
+  const d = { ...P.setSource(chain(), "ngiab-preprocess", "feature", { input: true }), tags: ["nextgen", "my-basin"] };
+  const published = P.toPipeline(d, TOOLS);
+  assert.deepEqual(published.tags, ["nextgen", "my-basin"]);
+  assert.deepEqual(P.fromPipeline(published).tags, ["nextgen", "my-basin"]);
+  assert.equal("tags" in P.toPipeline({ ...d, tags: [] }, TOOLS), false);              // none: no key at all
+  assert.deepEqual(P.normalizeDraft({ ...d, tags: ["NextGen", "nextgen", 3] }).tags, ["nextgen"]);
+  assert.ok(P.problems({ ...d, tags: ["bad--tag"] }, TOOLS).some((p) => /bad--tag/.test(p)));
+});
+
 test("a step run once per config, and an input named after a config, survive opening, storing and publishing", () => {
   let d = P.setSource(chain(), "ngiab-preprocess", "feature", { input: true });
   d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { input: true });
@@ -364,7 +374,7 @@ test("a pipeline id is hydrowf-core's EntryId: <namespace>/<name>, no reserved n
 
 test("a stored or imported draft is checked and completed before it is kept", () => {
   assert.deepEqual(P.normalizeDraft({ steps: [{ name: "a", tool: { id: "t", version: "1.0.0" } }], results: null }),
-                   { id: "", version: "0.1.0", title: "", description: "", inputs: {}, results: [],
+                   { id: "", version: "0.1.0", title: "", description: "", tags: [], inputs: {}, results: [],
                      steps: [{ name: "a", tool: { id: "t", version: "1.0.0" }, inputs: {}, formats: {} }],
                      layout: { a: { x: 40, y: 40 } }, data: [], labels: {} });
   for (const bad of [null, [], { steps: "x" }, { steps: [{ name: "a" }] }, { steps: [{ name: "a", tool: { id: "t" } }] },

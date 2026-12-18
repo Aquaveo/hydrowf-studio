@@ -27,3 +27,16 @@ export function cutMiddle(text, n) {
   const keep = Math.max(0, head.length - n), left = Math.ceil(keep / 2);
   return `${head.slice(0, left)}…${head.slice(head.length - (keep - left))}${tail}`;
 }
+
+const TAG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;                 // hydrowf-core's Tag
+export const MAX_TAGS = 10;
+
+/** The tags typed in a field (commas or spaces between them), as hydrowf-core takes them: lower case, each once, in
+ *  the order typed; `problem` says what core would refuse, else null. */
+export function readTags(text) {
+  const tags = [...new Set(String(text ?? "").toLowerCase().split(/[\s,]+/).filter(Boolean))];
+  const bad = tags.find((t) => !TAG.test(t) || t.length > 40);
+  const problem = bad ? `the tag ${bad} isn't one: lower-case letters and digits, joined by single dashes, at most 40`
+    : tags.length > MAX_TAGS ? `at most ${MAX_TAGS} tags` : null;
+  return { tags, problem };
+}

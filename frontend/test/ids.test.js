@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composeId, cutMiddle, splitId } from "../src/ids.js";
+import { MAX_TAGS, composeId, cutMiddle, readTags, splitId } from "../src/ids.js";
 
 const MINE = ["alice", "studio-a"];
 
@@ -30,4 +30,15 @@ test("an id is cut in its middle: the namespace's start and the @version always 
   assert.ok(cutMiddle(id, 10).endsWith("@0.4.0") && cutMiddle(id, 10).startsWith("hydrowf/"));
   assert.equal(cutMiddle(id, 999), "…@0.4.0");               // all of the id cut, the version still there
   assert.equal(cutMiddle("no-version-here", 4), "no-ver…-here");
+});
+
+test("tags are read as hydrowf-core takes them: lower case, each once, in order; what it refuses is said", () => {
+  assert.deepEqual(readTags(" NextGen, my-basin  nextgen,,calibration "), { tags: ["nextgen", "my-basin", "calibration"], problem: null });
+  assert.deepEqual(readTags(""), { tags: [], problem: null });
+  assert.match(readTags("ok, -bad").problem, /the tag -bad isn't one/);
+  assert.match(readTags("a--b").problem, /a--b/);
+  assert.match(readTags("x".repeat(41)).problem, /at most 40/);
+  assert.equal(readTags("x".repeat(40)).problem, null);
+  const many = Array.from({ length: MAX_TAGS + 1 }, (_, i) => `t${i}`).join(" ");
+  assert.equal(readTags(many).problem, `at most ${MAX_TAGS} tags`);
 });

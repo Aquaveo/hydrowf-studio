@@ -11,7 +11,7 @@ import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishP
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
-import { composeId, splitId } from "./ids.js";
+import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { fieldText, fieldValue, graphOf, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
 import { CardView } from "./configview.js";
@@ -395,6 +395,7 @@ function configPanel(d, k, config) {
     <h4>Save as a new version</h4>
     <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false"></label>
     <label class="field"><span class="field-title">version</span><input name="version" spellcheck="false"></label>
+    <label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin"></label>
     <p class="muted small">The registry checks the settings against the schema when saving. The block, and every input it
     feeds, then reads the saved version.</p>
     <div class="actions"><button type="button" class="primary save">Save</button><button type="button" class="discard">Discard changes</button></div>`;
@@ -426,13 +427,16 @@ function configPanel(d, k, config) {
   const pick = namespaced(id, config.id, "my-config");
   if (!pick) id.value = config.id;
   version.value = nextVersion(config.version);
+  const tags = panel.querySelector("[name=tags]");
+  tags.value = (config.tags ?? []).join(", ");
+  tagHelp(tags);
   const discard = panel.querySelector(".discard");
   discard.disabled = !edited;
   discard.addEventListener("click", () => { configEdits.delete(k); show(); });
   const save = panel.querySelector(".save");
   save.addEventListener("click", async () => {
     save.disabled = true;                                    // one publish at a time: a second would be a 409
-    try { await saveConfig(k, config, composeId(pick?.value, id.value.trim()), version.value.trim()); }
+    try { await saveConfig(k, config, composeId(pick?.value, id.value.trim()), version.value.trim(), tags.value); }
     finally { save.disabled = false; }
   });
   const remove = document.createElement("button");
@@ -682,7 +686,7 @@ async function readText(work) {
   } catch (err) { failed(err); return false; }
 }
 
-async function saveConfig(k, config, id, version) {
+async function saveConfig(k, config, id, version, tagsText = "") {
   if (refusedReadOnly()) return;                            // before publishing: a refused block swap would orphan it
   const work = configEdit(k, config);
   if (!(await readText(work))) return;
@@ -690,8 +694,11 @@ async function saveConfig(k, config, id, version) {
   if (problem) return say(`not yet: ${problem[0]} is ${problem[1]}`, "error");
   const idProblem = P.entryIdProblem(id, "config");
   if (idProblem) return say(idProblem, "error");
+  const { tags, problem: tagProblem } = readTags(tagsText);
+  if (tagProblem) return say(tagProblem, "error");
   const entry = { kind: "config", id, version, title: config.title, description: config.description ?? "",
-                  visibility: id === config.id ? config.visibility : "owner", type: config.type, value: work.value };
+                  visibility: id === config.id ? config.visibility : "owner", type: config.type, value: work.value,
+                  ...(tags.length ? { tags } : {}) };
   try {
     const stored = await api.publish(entry);
     answered();
@@ -745,6 +752,7 @@ function settingsForm(d) {
     <label class="field"><span class="field-title">version</span><input name="version" spellcheck="false"></label>
     <label class="field"><span class="field-title">title</span><input name="title"></label>
     <label class="field"><span class="field-title">description</span><textarea name="description" rows="3"></textarea></label>
+    <label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin"></label>
     <h4>Before publishing</h4><ul class="problems"></ul>
     <p class="muted small">Select a step (click it, or Tab to it and press Enter) to set its inputs. Drag from an
     output (right) to an input (left) to link steps, or pick "linked" in an input's panel; Delete removes the
@@ -754,6 +762,10 @@ function settingsForm(d) {
     input.value = d[name] ?? "";
     input.addEventListener("change", () => update({ ...draft(), [name]: input.value.trim() }));
   }
+  const tags = form.querySelector("[name=tags]");
+  tags.value = (d.tags ?? []).join(", ");
+  tags.addEventListener("change", () => update({ ...draft(), tags: readTags(tags.value).tags }));   // problems() says a bad one
+  tagHelp(tags);
   const id = form.querySelector("[name=id]");
   const pick = namespaced(id, d.id, "my-pipeline");
   for (const part of [id, pick].filter(Boolean)) {
@@ -845,6 +857,37 @@ function pipelineEntry(p) {
   tagLine(item, p);
   item.addEventListener("click", () => openPublished(p));
   return item;
+}
+
+/** Under a tags field: the tags in use (official first), each adding itself to the field; ones typed are left out. */
+function tagHelp(input) {
+  const label = input.closest("label");
+  let box = label.nextElementSibling?.classList.contains("tag-suggest") ? label.nextElementSibling : null;
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "tag-chips tag-suggest";
+    box.setAttribute("aria-label", "Tags in use: add one");
+    label.after(box);
+    input.addEventListener("input", () => tagHelp(input));
+  }
+  const typed = readTags(input.value).tags;
+  const catalogue = [...newest(Object.values(state.tools)), ...newest(state.dataSources.filter((e) => e.kind !== "datatype")),
+                     ...(state.pipelines ?? [])];
+  const known = tagChoices(catalogue).filter((c) => !typed.includes(c.tag)).slice(0, 12);
+  box.hidden = !known.length;
+  box.replaceChildren(...known.map(({ tag, official }) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `tag-chip${official ? " official" : ""}`;
+    chip.title = official ? "Official tag: add it" : "Add this tag";
+    chip.textContent = tag;
+    chip.addEventListener("click", () => {
+      input.value = [...readTags(input.value).tags, tag].join(", ");
+      input.dispatchEvent(new Event("change"));
+      tagHelp(input);
+    });
+    return chip;
+  }));
 }
 
 /** An entry's tags, under its id: muted, the official ones too (the chips above say which those are). */
@@ -1603,6 +1646,7 @@ function openPublish(job, ref) {
       start.disabled = false;
     }
   };
+  tagHelp($("publish-form").elements.tags);
   $("publish-dialog").showModal();
 }
 
@@ -1635,6 +1679,7 @@ function openSaveConfig(job, { result, step, output, schema }) {
       start.disabled = false;
     }
   };
+  tagHelp($("config-form").elements.tags);
   $("config-dialog").showModal();
 }
 
@@ -1885,6 +1930,7 @@ function openUpload() {
       if (uploading) busy(false);
     }
   };
+  tagHelp($("upload-form").elements.tags);
   $("upload-dialog").showModal();
 }
 
