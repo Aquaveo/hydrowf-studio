@@ -7,6 +7,7 @@ import { cutMiddle } from "./ids.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const WIDTH = 240;
+const DOUBLE_MS = 400;                                      // two presses on a block this close are a double-click
 
 const fitted = new Map();                                     // the caller's key and the whole text -> as shown
 const FITTED_MAX = 1000;                                      // then forgotten: a title is only measured again
@@ -95,8 +96,8 @@ export function curve(x1, y1, x2, y2) {
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {} } = {}) {
-    Object.assign(this, { svg, onChange, onSelect, onProblem });
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => {} } = {}) {
+    Object.assign(this, { svg, onChange, onSelect, onProblem, onOpen });
     this.draft = P.emptyDraft();
     this.tools = {};
     this.dataSources = [];
@@ -456,6 +457,14 @@ export class Editor {
       return;
     } else if (stepHit) {
       const block = stepHit.dataset.block;
+      // a second press on a block opens it (a config's settings): pressing captures the pointer and redraws the
+      // block, so the browser's dblclick never reaches it
+      if (block && this.lastPress?.block === block && e.timeStamp - this.lastPress.at < DOUBLE_MS) {
+        this.lastPress = null;
+        e.preventDefault();
+        return this.onOpen(block);
+      }
+      this.lastPress = block ? { block, at: e.timeStamp } : null;
       const name = block ? P.blockId(block) : stepHit.dataset.step;   // its name in the layout
       const p = this.at(name);
       this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false, origin: p };
