@@ -96,7 +96,7 @@ export function curve(x1, y1, x2, y2) {
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => {} } = {}) {
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => false } = {}) {
     Object.assign(this, { svg, onChange, onSelect, onProblem, onOpen });
     this.draft = P.emptyDraft();
     this.tools = {};
@@ -443,6 +443,15 @@ export class Editor {
     const port = e.target.closest?.("[data-side]");
     const linkHit = e.target.closest?.("[data-link]");
     const stepHit = e.target.closest?.(".node");
+    const pressed = stepHit?.dataset.block && !port && !linkHit ? stepHit.dataset.block : null;
+    const again = pressed && this.lastPress?.block === pressed && e.timeStamp - this.lastPress.at < DOUBLE_MS;
+    this.lastPress = pressed && !again ? { block: pressed, at: e.timeStamp } : null;   // any other press starts over
+    // a second press on a block opens it (a config's settings): pressing captures the pointer and redraws the block, so
+    // the browser's dblclick never reaches it. A block with nothing to open is dragged as usual.
+    if (again && this.onOpen(pressed)) {
+      e.preventDefault();
+      return;
+    }
     if (port && port.dataset.side === "out" && !this.readOnly) {
       const from = port.dataset.block ? { data: port.dataset.block } : { step: port.dataset.step, output: port.dataset.port };
       const slot = port.dataset.slot && this.slotAt(from);
@@ -457,14 +466,6 @@ export class Editor {
       return;
     } else if (stepHit) {
       const block = stepHit.dataset.block;
-      // a second press on a block opens it (a config's settings): pressing captures the pointer and redraws the
-      // block, so the browser's dblclick never reaches it
-      if (block && this.lastPress?.block === block && e.timeStamp - this.lastPress.at < DOUBLE_MS) {
-        this.lastPress = null;
-        e.preventDefault();
-        return this.onOpen(block);
-      }
-      this.lastPress = block ? { block, at: e.timeStamp } : null;
       const name = block ? P.blockId(block) : stepHit.dataset.step;   // its name in the layout
       const p = this.at(name);
       this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false, origin: p };
@@ -513,6 +514,7 @@ export class Editor {
     this.drag = null;                                           // first: releasing capture fires lostpointercapture
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!drag) return;
+    if (drag.moved) this.lastPress = null;                      // a drag, not the first half of a double-click
     if (drag.kind === "move" && drag.moved && this.readOnly) {
       this.viewLayout[drag.name] = this.at(drag.name);           // for this view only: nothing changed, nothing saved
       return;
