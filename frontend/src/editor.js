@@ -215,7 +215,9 @@ export class Editor {
       const found = this.draft.steps.find((s) => s.name === name);
       return found ? { w: P.WIDEST, h: heightOf(found, this.tools) } : { w: WIDTH, h: P.BLOCK_H };
     };
-    return P.freeSpot(this.draft, want, step ? P.WIDEST : WIDTH, h, sizeOf, this.visible());
+    const names = [...this.draft.steps.map((s) => s.name), ...P.dataBlocks(this.draft).map(P.blockId)];
+    const drawn = { layout: Object.fromEntries(names.map((name) => [name, this.at(name)])) };   // as drawn: unplaced at 40,40
+    return P.freeSpot(drawn, want, step ? P.WIDEST : WIDTH, h, sizeOf, this.visible());
   }
 
   toGraph(clientX, clientY) {

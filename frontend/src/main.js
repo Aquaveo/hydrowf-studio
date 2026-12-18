@@ -1113,6 +1113,7 @@ function dataEntry(d, data, step, fitData) {
       if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
+    if (P.dataBlocks(draft()).includes(P.key(data))) return editor.select({ kind: "data", id: P.key(data) });   // already there
     // left of the selected step, which it may feed next; else left of where a new step goes; never on a node
     const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
     const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
@@ -1167,6 +1168,7 @@ async function untilRunnable(id, version) {
         if (!(err instanceof ApiError && err.status === 404)) return;   // not "not yet": Run says what is wrong
       }
     }
+    say(`${k} still can't run after three minutes: try Run, it says what is wrong`, "error");
   } finally {
     readying.delete(k);
     canvas();
@@ -1416,6 +1418,7 @@ function stopPolling() {
 function closeJob() {
   stopPolling();
   state.job = null;
+  for (const row of $("jobs").children) row.setAttribute("aria-pressed", "false");
   $("job").replaceChildren();
   canvas();
 }

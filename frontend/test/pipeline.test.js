@@ -790,4 +790,6 @@ test("a new node goes where it is wanted, inside the canvas on screen, and never
   const full = { layout: { a: { x: 0, y: 0 } } };                                                    // a short column: the next one
   assert.deepEqual(P.freeSpot(full, { x: 0, y: 0 }, 240, 58, size, { left: 0, top: 0, right: 1000, bottom: 100 }), { x: 264, y: 0 });
   assert.deepEqual(P.freeSpot(full, { x: 0, y: 0 }, 240, 58, size, { left: 0, top: 0, right: 300, bottom: 100 }), { x: 0, y: 0 });   // nothing clear
+  const hidden = P.freeSpot(d, { x: 5, y: 5 }, 240, 58, size, { left: 10, top: 10, right: -10, bottom: -10 });   // a hidden canvas: 0x0
+  assert.ok(Number.isFinite(hidden.x) && Number.isFinite(hidden.y), JSON.stringify(hidden));
 });
