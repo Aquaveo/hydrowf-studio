@@ -95,8 +95,8 @@ export function curve(x1, y1, x2, y2) {
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, tint = () => 0 } = {}) {
-    Object.assign(this, { svg, onChange, onSelect, onProblem, tint });   // tint: a namespace's basin colour (0..2)
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {} } = {}) {
+    Object.assign(this, { svg, onChange, onSelect, onProblem });
     this.draft = P.emptyDraft();
     this.tools = {};
     this.dataSources = [];
@@ -365,7 +365,7 @@ export class Editor {
     const count = P.stepProblems(this.problems, step.name).length;
     const flag = count ? `${count} problem${count === 1 ? "" : "s"}` : "";
     const g = el("g", {
-      class: `node tint-${this.tint(step.tool.id.split("/")[0])} status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
+      class: `node status-${status ?? "none"}${selected ? " selected" : ""}${known ? "" : " unknown"}`,
       transform: `translate(${at.x},${at.y})`, "data-step": step.name,
       tabindex: 0, role: "button", "aria-pressed": String(selected),
       "aria-label": `step ${step.name}${this.copies[step.name] ? `, run ${this.copies[step.name]} times` : ""}${status ? `, ${status}` : ""}${flag ? `, ${flag}` : ""}`,

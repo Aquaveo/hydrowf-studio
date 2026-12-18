@@ -163,21 +163,21 @@ components:
 
 **Creative North Star: "The Watershed Atlas"**
 
-The studio is drawn like a USGS hydrologic unit map. A slate title block runs across the top, the working surface is pale map paper ruled with a 32px survey grid, and everything that is data is hydrography blue, the colour maps reserve for water. Namespaces are basins: bordered regions with their own quiet tint, the name always leading the tint. Steps are white survey boxes inked in slate; data runs into them as blue water along dashed lines, and one step hands its output to the next along solid ones.
+The studio is drawn like a USGS hydrologic unit map. A slate title block runs across the top, the working surface is pale map paper ruled with a 32px survey grid, and everything that is data is hydrography blue, the colour maps reserve for water. The library is two basins, bordered regions: Mine (your namespaces) and Public (everything else you can see), narrowed by search and tag chips. Steps are white survey boxes inked in slate; data runs into them as blue water along dashed lines, and one step hands its output to the next along solid ones.
 
-It is an operating tool, dense and calm. Panels are flat, ink lines carry structure, and colour is spent on meaning: blue for water and the one primary action, three basin tints for provenance, four status colours for runs. Every id@version, count and number speaks in one tabular monospace voice, so a hydrologist reading `hydrowf/ngiab-run@1.0.0` sees an address, not prose.
+It is an operating tool, dense and calm. Panels are flat, ink lines carry structure, and colour is spent on meaning: blue for water and the one primary action, three muted survey tints for depth and sources, four status colours for runs. Every id@version, count and number speaks in one tabular monospace voice, so a hydrologist reading `hydrowf/ngiab-run@1.0.0` sees an address, not prose.
 
 **Key Characteristics:**
 - Slate header (52px) over map paper; three columns below (library, canvas, inspector).
 - Hydrography blue means water: data blocks, links, ports, the selection ring and the single primary action.
-- Namespaces read as tinted basins, in the library and on each step's title strip alike.
+- Ownership reads as two basins, Mine and Public; tags (official ones from the platform's namespace first) narrow either.
 - Run status reads by line form as well as colour: solid done, dashed waiting, doubled running.
 - One monospace voice (IBM Plex Mono, tabular) for every id, version, count and log line.
 - Light theme only in the shipped build.
 
 ## Colors
 
-A map palette: slate boundary ink on cool paper, one saturated blue for water, three muted basin tints, and status colours dark enough to read as text.
+A map palette: slate boundary ink on cool paper, one saturated blue for water, three muted survey tints, and status colours dark enough to read as text.
 
 ### Primary
 - **Hydrography Blue** (hydrography-blue): data pills, every link and port ring, the focus outline, the selected step's stroke, links in text, and the one filled button per surface (Run…, Start, Publish in its dialog, Upload…).
@@ -189,11 +189,11 @@ A map palette: slate boundary ink on cool paper, one saturated blue for water, t
 - **Slate Ink / Slate Muted / Slate Line** (slate-ink, slate-muted, slate-line): text, secondary text (ids, quota figures, inactive views) and outlined-button borders on the slate header.
 
 ### Tertiary
-- **Basin Sage** (basin-sage): first basin tint; also the default step strip, the current draft in the pipeline menu, and the pressed step in the Runs list.
-- **Basin Heather** (basin-heather): second basin tint.
-- **Basin Sand** (basin-sand): third basin tint.
+- **Basin Sage** (basin-sage): the basin summaries and every step's title strip; also the current draft in the pipeline menu, and the pressed step in the Runs list.
+- **Basin Heather** (basin-heather): second-level config cards.
+- **Basin Sand** (basin-sand): third-level config cards and the sources on the Connections graph.
 
-Tints are assigned by a namespace's place among all namespaces (index mod 3), steady while the catalogue is, so neighbouring basins differ.
+No tint stands for a namespace: who owns an entry is the basin it sits in (Mine or Public) and its id.
 
 ### Neutral
 - **Map Paper** (map-paper): page ground.
@@ -213,7 +213,7 @@ Tints are assigned by a namespace's place among all namespaces (index mod 3), st
 ### Named Rules
 **The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button. A config is settings, not water: it is a sheet with its top-right corner folded, in survey ink (Sheet fill, Rule stroke, Ink title), so its shape alone tells it from a data pill; the dashed link it feeds an input along stays blue like every link. Each kind of block has its own outline: a tool is a squared box, data a round pill, a config a folded sheet, a slot a dashed box.
 
-**The Name Leads Rule.** A basin tint is a cue, never the only signal. The namespace name is always printed on the tint (library summary, step strip via its id).
+**The Name Leads Rule.** A tint is a cue, never the only signal. A basin prints its name (Mine, Public); a step prints its tool's id; an official tag chip is bold and outlined, and its tooltip says so.
 
 ## Typography
 

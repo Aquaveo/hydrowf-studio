@@ -1,28 +1,49 @@
-// The library's rules: which tools and data a search or the selected step lets through, grouped by namespace. Pure:
-// main.js draws the library. Built to stay usable with hundreds of entries: the user narrows, never scrolls a flat list.
+// The library's rules: which tools, data, configs and pipelines a search, the picked tags or the selected step let
+// through, split into the user's own and the public. Pure: main.js draws the library. Built to stay usable with
+// hundreds of entries: the user narrows, never scrolls a flat list.
 import * as P from "./pipeline.js";
 
 const namespace = (entry) => String(entry.id).split("/")[0];
+const PLATFORM = "hydrowf";                                // the platform's namespace: its tags are the official ones
 
 /** The datatypes an entry is about: a tool's ports (their `data` and output `formats`), a data source's type. */
 function datatypes(entry) {
   if (entry.kind === "data" || entry.kind === "config") return [entry.type?.id ?? ""];   // a config: its schema
+  if (entry.kind === "pipeline") return [];                // its outputs are a map, not ports; its tools carry the types
   return [...(entry.inputs ?? []), ...(entry.outputs ?? [])].flatMap((p) => [p.data, ...(p.formats ?? [])]).filter(Boolean);
 }
 
-/** Whether every word of `query` is in the entry's id, title, description or datatypes, ignoring case. */
-export function matches(entry, query) {
-  const text = [entry.id, entry.title, entry.description, ...datatypes(entry)].filter(Boolean).join(" ").toLowerCase();
-  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+/** Whether every word of `query` is in the entry's id, title, description, datatypes or tags, ignoring case, and the
+ *  entry carries every one of the `picked` tags. */
+export function matches(entry, query, picked = []) {
+  const tags = entry.tags ?? [];
+  const text = [entry.id, entry.title, entry.description, ...datatypes(entry), ...tags].filter(Boolean).join(" ").toLowerCase();
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word))
+    && picked.every((tag) => tags.includes(tag));
 }
 
-/** Entries by namespace, namespaces and entries in name order: [{namespace, entries}]. */
-export function groups(entries) {
-  const by = new Map();
-  for (const entry of entries) by.set(namespace(entry), [...(by.get(namespace(entry)) ?? []), entry]);
+/** The user's own entries (in one of their namespaces) and the public ones (the rest they can see), each in name
+ *  order; an empty group is left out: [{key: "mine"|"public", label, entries}]. */
+export function groups(entries, mine = []) {
   const name = (e) => (e.title || e.id).toLowerCase();
-  return [...by].sort(([a], [b]) => a.localeCompare(b))
-    .map(([ns, list]) => ({ namespace: ns, entries: list.sort((a, b) => name(a).localeCompare(name(b))) }));
+  const sorted = (list) => list.sort((a, b) => name(a).localeCompare(name(b)));
+  const own = (e) => mine.includes(namespace(e));
+  return [{ key: "mine", label: "Mine", entries: sorted(entries.filter(own)) },
+          { key: "public", label: "Public", entries: sorted(entries.filter((e) => !own(e))) }].filter((g) => g.entries.length);
+}
+
+/** The tags `entries` carry: official ones first (carried by an entry in the platform's namespace), then the rest,
+ *  each by how many entries carry it, then by name: [{tag, official, count}]. */
+export function tagChoices(entries) {
+  const count = new Map(), official = new Set();
+  for (const e of entries) {
+    for (const tag of new Set(e.tags ?? [])) {
+      count.set(tag, (count.get(tag) ?? 0) + 1);
+      if (namespace(e) === PLATFORM) official.add(tag);
+    }
+  }
+  return [...count].map(([tag, n]) => ({ tag, official: official.has(tag), count: n }))
+    .sort((a, b) => b.official - a.official || b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
 /** The selected step's data and config inputs nothing feeds yet, with the step and its tool; null when there is no such step. */

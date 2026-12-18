@@ -22,7 +22,6 @@
 					<div id="drafts" class="menu-drafts"></div>
 					<hr>
 					<button id="new">New blank pipeline</button>
-					<button id="from-template">Open a published pipeline…</button>
 					<button id="import-button">Import a draft or pipeline…</button>
 					<button id="export">Export this draft</button>
 					<hr>
@@ -53,8 +52,10 @@
 							<button id="lib-tools" aria-pressed="true">Tools <span id="tools-count" class="num"></span></button>
 							<button id="lib-data" aria-pressed="false">Data <span id="data-count" class="num"></span></button>
 							<button id="lib-configs" aria-pressed="false">Configs <span id="configs-count" class="num"></span></button>
+							<button id="lib-pipelines" aria-pressed="false">Pipelines <span id="pipelines-count" class="num"></span></button>
 						</div>
-						<input id="tool-filter" type="search" placeholder="Search names, ids, datatypes" aria-label="Search the library">
+						<input id="tool-filter" type="search" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library">
+						<div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged" hidden></div>
 						<label id="fits-box" class="fits" hidden><input id="fits" type="checkbox"> Only what fits <b id="fits-step"></b></label>
 						<div id="tools" class="library-list"></div>
 					</section>
@@ -101,15 +102,6 @@
 					<div id="datum" class="job-view"><p class="muted">Pick data to see its files and links.</p></div>
 				</section>
 			</main>
-			<dialog id="template-dialog">
-				<form id="template-form" method="dialog">
-					<h3>Open a published pipeline</h3>
-					<p class="muted small">It opens as published: run it as it is, or copy it to change and publish under your own name.</p>
-					<input id="template-filter" type="search" placeholder="Search by name or id" aria-label="Search published pipelines">
-					<div id="template-list" class="template-list"></div>
-					<menu><button type="button" id="template-cancel">Cancel</button></menu>
-				</form>
-			</dialog>
 			<dialog id="run-dialog">
 				<form id="run-form" method="dialog">
 					<h3 id="run-title">Run</h3>
