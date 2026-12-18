@@ -47,6 +47,16 @@ The right pane gets a switch when the hint is there, the graph first:
 - Accessibility: the SVG is a labelled group; each arrow and box is a button in the tab
   order, its count in its label, its pairs in the panel (a polite live region); the text pane stays the full, accessible form.
 
+### 2.1 Realizations: the inputs shape
+
+A realization's schema (hydrowf/ngen-realization 2.0.1) uses the hint's inputs shape (hydrowf-core graph-hint.md
+§2.1): its modules are the boxes, named by the catalog config's `label` (`CFE` shows as `cfe`), and the catalog
+(`hydrowf/ngiab-ciroh-models-catalog`, newest version, looked up as `defaults` is) says what each takes and gives. An
+input's arrow comes from the one other module, or the forcing, giving the name it reads: its `variables_names_map`
+entry, else its own name. Solid: the realization names it; dashed: read by its own name. Nothing giving it: from a
+`not given` box; two giving it: an arrow from each. Each catchment with its own modules is a row titled by its id. The
+tab is called Connections; without the catalog the boxes show without arrows, and the key says why.
+
 ## 3. Code
 
 | Where | Change |

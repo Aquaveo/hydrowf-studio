@@ -197,15 +197,47 @@ function rowOf(holder, hint, defaults, label) {
            others: [...named].filter((n) => !nodes.includes(n) && !sources.includes(n)) };
 }
 
+export const NOT_GIVEN = "not given";                    // the source an input reads when nothing gives its name
+
+/** The inputs shape's row (graph-hint.md §2.1, §3): each node object's inputs, from the catalog, read the name its
+ *  node_inputs maps them to (else their own), from the one other node or source giving it. An arrow is `set` when the
+ *  config names what the input reads, else it reads by its own name. A node the catalog lacks has only its mapped
+ *  inputs; nothing giving a name: from NOT_GIVEN; two or more giving it: an arrow from each. */
+function inputsRowOf(holder, hint, catalog, label) {
+  const listed = at(holder, hint.nodes);
+  const parts = (Array.isArray(listed) ? listed.filter(nested) : []).map((node) => {
+    const name = String(at(node, hint.node_name) ?? "?"), known = catalog?.nodes?.[name];
+    const names = hint.node_inputs && nested(at(node, hint.node_inputs)) ? at(node, hint.node_inputs) : {};
+    return { box: known?.label ?? name, known, names };
+  });
+  const gives = new Map();                                  // a name -> the boxes giving it
+  parts.forEach((p, i) => Object.keys(p.known?.outputs ?? {}).forEach((out) => {
+    const given = String(p.names[out] ?? out);
+    gives.set(given, [...(gives.get(given) ?? []), i]);
+  }));
+  const sources = Object.entries(catalog?.sources ?? {});
+  const edges = parts.flatMap((p, i) => (catalog ? Object.keys(p.known?.inputs ?? p.names) : []).flatMap((input) => {
+    const read = String(p.names[input] ?? input), set = Object.hasOwn(p.names, input);
+    const from = [...(gives.get(read) ?? []).filter((j) => j !== i).map((j) => parts[j].box),
+                  ...sources.filter(([, given]) => nested(given) && Object.hasOwn(given, read)).map(([source]) => source)];
+    return (from.length ? from : [NOT_GIVEN]).map((f) => ({ from: f, to: p.box, out: read, in: input, set }));
+  }));
+  const nodes = [...new Set(parts.map((p) => p.box))];
+  const used = new Set(edges.map((e) => e.from));
+  return { label, nodes, edges, sources: [...sources.map(([source]) => source), NOT_GIVEN].filter((n) => used.has(n)), others: [] };
+}
+
 /** The graph's rows (the value, then each group) and its arrows: one per row, source and target, with every
  * [output, input, set] it carries (set: in the config, not a default); `set` when any is. `defaults` is the defaults
- * config's value, or null. */
+ * config's value, or null; for the inputs shape (a hint with node_name), the catalog config's value, or null. */
 export function graphOf(value, hint, defaults) {
   const listed = hint.groups ? at(value, hint.groups) : null;
-  const groups = Array.isArray(listed) ? listed.filter(nested) : [];
-  const rows = [rowOf(value, hint, defaults, null),
-    ...groups.map((g, i) => rowOf(g, hint, defaults,
-      hint.group_label && g[hint.group_label] != null ? [g[hint.group_label]].flat().join(", ") : `group ${i + 1}`))];
+  const inputs = Boolean(hint.node_name);
+  const groups = Array.isArray(listed) ? listed.filter(nested).map((g, i) => [g,
+    hint.group_label && g[hint.group_label] != null ? [g[hint.group_label]].flat().join(", ") : `group ${i + 1}`])
+    : inputs && nested(listed) ? Object.entries(listed).filter(([, g]) => nested(g)).map(([k, g]) => [g, k]) : [];
+  const row = (holder, label) => (inputs ? inputsRowOf(holder, hint, defaults, label) : rowOf(holder, hint, defaults, label));
+  const rows = [row(hint.root ? at(value, hint.root) : value, null), ...groups.map(([g, label]) => row(g, label))];
   const arrows = new Map();
   rows.forEach((r, row) => r.edges.forEach((e) => {
     const key = JSON.stringify([row, e.from, e.to]);          // one arrow between two boxes: one path, one label

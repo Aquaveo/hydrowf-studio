@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { graphOf } from "../src/configs.js";
+import { graphOf, NOT_GIVEN } from "../src/configs.js";
 
 // A model chain's hint (hydrowf-tools ngen-model-chain 1.5.0): the studio reads only the hint and the values
 const HINT = { nodes: "/models", edges: "/connections", from: "from", from_port: "output", to: "model",
@@ -73,4 +73,57 @@ test("NextGen: the rule on the defaults gives each model the inputs the realizat
       .flatMap((e) => e.ports.map(([output, input]) => [input, output]))));
     assert.deepEqual(maps, chain.maps, chain.models.join(" "));
   }
+});
+
+// The inputs shape (hydrowf-core graph-hint.md §2.1, §3): a realization's modules list their inputs; a catalog says
+// what each kind gives. Fixtures: hydrowf-tools' seed (ngiab-ciroh-models-catalog 1.0.0, sloth-nom-cfe-realization 0.3.0).
+const INPUTS = { root: "/global", nodes: "/formulations/0/params/modules", node_name: "/params/model_type_name",
+                 node_inputs: "/params/variables_names_map", catalog: "hydrowf/ngiab-ciroh-models-catalog",
+                 sources: ["forcing"], groups: "/catchments" };
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url)));
+const module = (type, names) => ({ params: { model_type_name: type, ...(names ? { variables_names_map: names } : {}) } });
+const realization = (...modules) => ({ global: { formulations: [{ params: { modules } }] } });
+const CATALOG = { nodes: { A: { label: "a", inputs: { rain: "" }, outputs: { runoff: "" } },
+                           B: { label: "b", inputs: { water: "", heat: "" }, outputs: {} } },
+                  sources: { forcing: { RAIN: "", heat: "" } } };
+const ports = (graph) => graph.edges.flatMap((e) => e.ports.map(([out, input, set]) => [e.row, e.from, e.to, out, input, set]));
+
+test("NextGen: a realization's every input comes from the one module or forcing the tools' rule finds", () => {
+  const graph = graphOf(fixture("sloth-nom-cfe-realization"), INPUTS, fixture("ngiab-ciroh-models-catalog"));
+  assert.deepEqual(graph.rows.map((r) => r.nodes), [["sloth", "nom", "cfe"]]);
+  const all = ports(graph);
+  const into = (to, input) => all.filter((p) => p[2] === to && p[4] === input).map((p) => p[1]);
+  assert.deepEqual(into("cfe", "atmosphere_water__liquid_equivalent_precipitation_rate"), ["nom"]);
+  assert.deepEqual(into("cfe", "ice_fraction_schaake"), ["sloth"]);
+  assert.deepEqual(into("nom", "PRCPNONC"), ["forcing"]);
+  assert.ok(!all.some((p) => p[1] === NOT_GIVEN));                  // nothing unfed
+  const pairs = all.map((p) => `${p[2]}.${p[4]}`);
+  assert.equal(new Set(pairs).size, pairs.length);                  // and nothing given twice
+});
+
+test("an input reads its mapped name, else its own; an output gives under its mapped name; set when mapped", () => {
+  const value = realization(module("A", { runoff: "WATER", rain: "RAIN" }), module("B"));
+  assert.deepEqual(ports(graphOf(value, INPUTS, CATALOG)), [
+    [0, "forcing", "a", "RAIN", "rain", true],
+    [0, NOT_GIVEN, "b", "water", "water", false],                    // a gives WATER, not water
+    [0, "forcing", "b", "heat", "heat", false]]);
+  const renamed = realization(module("A", { rain: "RAIN" }), module("B", { water: "runoff" }));
+  assert.deepEqual(ports(graphOf(renamed, INPUTS, CATALOG)).find((p) => p[4] === "water"), [0, "a", "b", "runoff", "water", true]);
+});
+
+test("a name two give is drawn from both; a module the catalog lacks has only its mapped inputs", () => {
+  const two = realization(module("A"), module("A"), module("B", { water: "runoff" }));
+  assert.deepEqual(ports(graphOf(two, INPUTS, CATALOG)).filter((p) => p[4] === "water").map((p) => p[1]), ["a", "a"]);
+  const unknown = realization(module("Z", { x: "runoff", y: "RAIN" }), module("A"));
+  const graph = graphOf(unknown, INPUTS, CATALOG);
+  assert.deepEqual(graph.rows[0].nodes, ["Z", "a"]);
+  assert.deepEqual(ports(graph).filter((p) => p[2] === "Z").map((p) => [p[1], p[4]]), [["a", "x"], ["forcing", "y"]]);
+});
+
+test("each catchment with its own modules is a row named by its id; no catalog draws the boxes without arrows", () => {
+  const value = { ...realization(module("A")), catchments: { "cat-7": realization(module("B")).global, "cat-9": 3 } };
+  const graph = graphOf(value, INPUTS, CATALOG);
+  assert.deepEqual(graph.rows.map((r) => [r.label, r.nodes]), [[null, ["a"]], ["cat-7", ["b"]]]);
+  const bare = graphOf(value, INPUTS, null);
+  assert.deepEqual([bare.rows.map((r) => r.nodes), bare.edges], [[["A"], ["B"]], []]);
 });
