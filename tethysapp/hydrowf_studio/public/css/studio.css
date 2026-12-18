@@ -133,7 +133,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .graph-arrow.set path { stroke: var(--slate); stroke-width: 2.2; }
 .graph-arrow.set polygon { fill: var(--slate); }
 .graph-arrow.default path { stroke-dasharray: 5 4; }
-.graph-arrow.clash path:not(.graph-hit), .graph-arrow.clash polygon { stroke: var(--danger); }
+.graph-arrow.clash path:not(.graph-hit) { stroke: var(--danger); }
 .graph-arrow.clash polygon { fill: var(--danger); }
 #config-graph-detail .clash { color: var(--danger); }
 .graph-label { font-size: 11px; font-weight: 600; font-family: var(--mono, ui-monospace, monospace); fill: var(--ink, #1f2a2e); }

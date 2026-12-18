@@ -213,8 +213,8 @@ function inputsRowOf(holder, hint, catalog, label) {
     return { box: known?.label ?? name, known, names };
   });
   const gives = new Map();                                  // a name -> the boxes giving it
-  parts.forEach((p, i) => Object.keys(p.known?.outputs ?? {}).forEach((out) => {
-    const given = String(p.names[out] ?? out);
+  parts.forEach((p, i) => Object.keys(nested(p.known?.outputs) ? p.known.outputs : {}).forEach((out) => {
+    const given = Object.hasOwn(p.names, out) ? String(p.names[out]) : out;
     gives.set(given, [...(gives.get(given) ?? []), i]);
   }));
   const sources = Object.entries(catalog?.sources ?? {});

@@ -123,8 +123,11 @@ test("a name two give is drawn from both, a clash; a module the catalog lacks ha
 });
 
 test("a catalog model without inputs takes none; names are own keys, never inherited ones", () => {
-  const catalog = { nodes: { A: { label: "a", outputs: { constructor: "" } } }, sources: {} };
-  assert.deepEqual(graphOf(realization(module("A", { x: "y" })), INPUTS, catalog).edges, []);
+  const catalog = { nodes: { A: { label: "a", outputs: { constructor: "" } }, B: { label: "b", inputs: { constructor: "" } } },
+                    sources: {} };
+  assert.deepEqual(ports(graphOf(realization(module("A", { x: "y" })), INPUTS, catalog)), []);
+  assert.deepEqual(ports(graphOf(realization(module("A"), module("B")), INPUTS, catalog)),
+    [[0, "a", "b", "constructor", "constructor", false]]);
   const reads = graphOf(realization(module("A"), module("B")), INPUTS,
     { ...CATALOG, nodes: { ...CATALOG.nodes, B: { label: "b", inputs: { toString: "" }, outputs: {} } } });
   assert.deepEqual(ports(reads).filter((p) => p[2] === "b"), [[0, NOT_GIVEN, "b", "toString", "toString", false]]);

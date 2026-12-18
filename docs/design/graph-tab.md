@@ -65,7 +65,7 @@ tab is called Connections; without the catalog the boxes show without arrows, an
 | `frontend/src/configs.js` | `graphLayout(graph)`: rows, boxes, arcs, spread ends and badge places (pure, tested: no two badges overlap, ends nest); `picked(graph, pick)`: the arrows a pick selects |
 | `frontend/src/configview.js` | Draws graphLayout's rows, boxes and arrows; trims text by measuring on a canvas |
 | `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
-| `studio.css` | Boxes, solid and dashed arrows |
+| `studio.css` | Boxes, solid and dashed arrows; red clash arrows and dashed red boxes not in the graph or catalog |
 
 `graphOf` returns `{rows: [{label, sources, nodes, others}], edges: [{row, from, to, ports: [[out, in, set]], set}]}`. The inputs
 shape adds a row's `unknown` (modules the catalog lacks), an arrow's `clash` (a fourth `true` on its clashing ports) and
@@ -81,7 +81,7 @@ columns by order and a row per group, no graph library.
 | The defaults config isn't loaded or readable | Set edges only; the key says defaults aren't shown |
 | An edge naming an unknown node | Drawn to "not in the graph" |
 | Text that doesn't read | The graph stays as last read |
-| Many edges between two boxes | One arrow, `(+n)`, all in the tooltip |
+| Many edges between two boxes | One arrow with a count badge; its pairs in the panel when picked |
 | Inputs shape: the catalog isn't loaded | The modules as boxes, no arrows; the key says why |
 | Inputs shape: a module the catalog lacks | Its box dashed red, "(not in the catalog)"; arrows only for the names it maps |
 | Inputs shape: a name nothing gives | From a `not given` box |
