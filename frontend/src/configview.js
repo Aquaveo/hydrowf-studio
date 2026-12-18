@@ -109,7 +109,7 @@ export class GraphView {
         el("title", {}, t).textContent = row.title;
       }
       for (const a of row.arrows) {
-        const arrow = el("g", { class: `graph-arrow graph-pick ${a.set ? "set" : "default"}`, "data-edge": a.edge,
+        const arrow = el("g", { class: `graph-arrow graph-pick ${a.set ? "set" : "default"}${a.clash ? " clash" : ""}`, "data-edge": a.edge,
                                 tabindex: 0, role: "button", "aria-label": a.title }, g);
         el("path", { d: `M${a.x1},${a.y0} Q${a.cx},${a.cy} ${a.x2},${a.y0}` }, arrow);
         el("path", { class: "graph-hit", d: `M${a.x1},${a.y0} Q${a.cx},${a.cy} ${a.x2},${a.y0}` }, arrow);   // a wider target
@@ -126,8 +126,9 @@ export class GraphView {
                               "aria-label": `${b.name}: show its connections` }, g);
         el("rect", { width: BOX.w, height: BOX.h, rx: 4 }, box);
         const t = el("text", { class: "graph-box-text", x: BOX.w / 2, y: BOX.h / 2 + 4, "text-anchor": "middle" }, box);
-        t.textContent = trimmed(b.kind === "outside" ? `${b.name} (not in the graph)` : b.name, BOX.w - 12, fonts.box);
-        el("title", {}, box).textContent = b.kind === "outside" ? `${b.name}: not in the graph` : b.name;
+        const note = { outside: "not in the graph", unknown: "not in the catalog" }[b.kind];
+        t.textContent = trimmed(note ? `${b.name} (${note})` : b.name, BOX.w - 12, fonts.box);
+        el("title", {}, box).textContent = note ? `${b.name}: ${note}` : b.name;
       }
     });
     const count = graph.edges.reduce((sum, e) => sum + e.ports.length, 0);
@@ -161,9 +162,10 @@ export class GraphView {
       const e = this.graph.edges[i];
       add("h4", `${e.from} → ${e.to} · ${e.ports.length}`, this.detail);
       const list = add("ul", "", this.detail);
-      for (const [out, put, set] of e.ports) {
+      for (const [out, put, set, clash] of e.ports) {
         const li = add("li", [out, put].filter((p) => p !== null && p !== undefined).join(" → "), list, "num");
-        if (!set) add("span", " default", li, "muted");
+        if (!set) add("span", ` ${this.graph.unset ?? "default"}`, li, "muted");
+        if (clash) add("span", " clash: more than one gives this name", li, "clash");
       }
     }
   }

@@ -683,8 +683,8 @@ function configView() {
   graphHint = schema?.json_schema?.["x-hydrowf-graph"] ?? null;
   if (graphHint) {                                        // named by the edges property's title (graph-tab.md §2)
     const deref = (p) => (p?.$ref?.startsWith("#/$defs/") ? schema.json_schema.$defs?.[p.$ref.slice(8)] : p);
-    const edges = graphHint.edges.split("/").slice(1).reduce((p, name) => deref(deref(p)?.properties?.[name]), schema.json_schema);
-    $("config-graph-name").textContent = edges?.title || "Graph";
+    const edges = graphHint.edges?.split("/").slice(1).reduce((p, name) => deref(deref(p)?.properties?.[name]), schema.json_schema);
+    $("config-graph-name").textContent = edges?.title || (graphHint.node_name ? "Connections" : "Graph");   // inputs: no edges
     $("config-tabs").querySelector(`input[value="${shownAs}"]`).checked = true;
   }
   $("config-view-title").textContent = d.labels?.[k] || config.title || k;
@@ -729,11 +729,17 @@ function drawView() {
     if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
     return;
   }
-  // the defaults: the newest version of the config the hint names, when it is loaded (graph-hint.md §2)
-  const defaults = graphHint.defaults && state.dataSources.filter((e) => e.kind === "config" && e.id === graphHint.defaults)
+  // the defaults, or the inputs shape's catalog: the newest version of the config the hint names, when it is loaded
+  const named = graphHint.catalog ?? graphHint.defaults;   // (graph-hint.md §2, §2.1)
+  const defaults = named && state.dataSources.filter((e) => e.kind === "config" && e.id === named)
     .sort(P.byVersion).at(-1)?.value;
-  graphView.showGraph(graphOf(value, graphHint, defaults ?? null), label, $("config-graph-detail"));
-  $("config-key").textContent = `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
+  const drawn = graphOf(value, graphHint, defaults ?? null);
+  graphView.showGraph(drawn, label, $("config-graph-detail"));
+  const red = drawn.edges.some((e) => e.clash) || drawn.rows.some((r) => r.unknown?.length);
+  $("config-key").textContent = graphHint.node_name
+    ? `━ named in this config · ╌ read by its own name${defaults ? "" : " · no model catalog: connections not shown"}${
+      red ? " · red: a name given twice, or a model not in the catalog" : ""}`
+    : `━ set in this config · ╌ default${graphHint.defaults && !defaults ? " · defaults not shown" : ""}`;
 }
 
 /** Whether the text reads as what the outline shows, its lines and its format. */
