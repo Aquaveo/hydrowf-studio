@@ -189,7 +189,8 @@ button.entry.entry-main { width: 100%; }
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 32px 32px; }
 .canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-.canvas-tools { position: absolute; top: 12px; right: 12px; }
+.canvas-tools { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; }
+.canvas-tools > [hidden] { display: none; }
 .messages { position: fixed; z-index: 1; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px));
   padding: 8px 12px; border-radius: 4px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 4px 12px rgb(34 50 58 / .12); }
 .messages:empty { display: none; }

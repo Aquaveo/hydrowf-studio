@@ -129,7 +129,13 @@ export class Editor {
     });
   }
 
-  show(draft, tools, { dataSources = this.dataSources, statuses = {}, copies = {}, problems = [], readOnly = false } = {}) {
+  show(draft, tools, { dataSources = this.dataSources, statuses = {}, copies = {}, problems = [], readOnly = false,
+                       viewKey = `${draft.id}@${draft.version}` } = {}) {
+    // a read-only graph's steps can still be moved to read it better: kept here per view (a run, a published
+    // version), over its layout, never saved; a redraw of the same view (a run's status poll) keeps them
+    if (!readOnly || viewKey !== this.viewKey) this.viewLayout = {};
+    this.viewKey = viewKey;
+    if (readOnly) draft = { ...draft, layout: { ...draft.layout, ...this.viewLayout } };
     Object.assign(this, { draft, tools, dataSources, statuses, copies, problems, readOnly });
     if (this.selected && !this.exists(this.selected)) this.select(null);
     this.render();
@@ -444,7 +450,7 @@ export class Editor {
       this.view = { ...this.view, x: e.clientX - drag.x, y: e.clientY - drag.y };
       this.moved = true;
       this.viewport.setAttribute("transform", `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`);
-    } else if (drag.kind === "move" && !this.readOnly) {
+    } else if (drag.kind === "move") {                          // read-only too: a view's own layout
       const at = this.toGraph(e.clientX, e.clientY);
       this.draft = P.moveStep(this.draft, drag.name, at.x - drag.dx, at.y - drag.dy);
       drag.moved = true;
@@ -472,6 +478,10 @@ export class Editor {
     this.drag = null;                                           // first: releasing capture fires lostpointercapture
     if (this.svg.hasPointerCapture?.(e.pointerId)) this.svg.releasePointerCapture(e.pointerId);
     if (!drag) return;
+    if (drag.kind === "move" && drag.moved && this.readOnly) {
+      this.viewLayout[drag.name] = this.at(drag.name);           // for this view only: nothing changed, nothing saved
+      return;
+    }
     if (drag.kind === "move" && drag.moved) {
       // a block dropped on a slot fills it: the slot's readers read the block, which goes back where it was picked
       // up (the gap between columns is narrower than a block: in the slot's place it would sit under a step)

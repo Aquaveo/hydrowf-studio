@@ -150,7 +150,8 @@ function canvas() {
   if ($("studio").dataset.view === "runs") {                // the open run's own pipeline, as it ran: not editable
     const ran = runDraft(state.job);
     const { statuses, copies } = ran ? P.foldStatuses(state.job.steps, state.job.branches) : { statuses: {}, copies: {} };
-    editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true, statuses, copies });
+    editor.show(ran ?? P.emptyDraft(), state.tools, { dataSources: state.dataSources, readOnly: true, statuses, copies,
+                                                        viewKey: `run:${state.job?.id}` });
   } else {
     editor.show(d, state.tools, { dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
@@ -1929,6 +1930,7 @@ function wire() {
     const at = $("pipeline-menu-button").getBoundingClientRect();
     Object.assign($("pipeline-menu").style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 328))}px` });
   });
+  $("fit").addEventListener("click", () => editor.fitView());
   $("arrange").addEventListener("click", () => { update(P.arrange(draft(), (s) => heightOf(s, state.tools), editor.room())); editor.fitView(); });
   $("publish").addEventListener("click", publish);
   $("copy-to-edit").addEventListener("click", copyToEdit);
