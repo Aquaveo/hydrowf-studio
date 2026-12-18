@@ -111,19 +111,40 @@ test("an input reads its mapped name, else its own; an output gives under its ma
   assert.deepEqual(ports(graphOf(renamed, INPUTS, CATALOG)).find((p) => p[4] === "water"), [0, "a", "b", "runoff", "water", true]);
 });
 
-test("a name two give is drawn from both; a module the catalog lacks has only its mapped inputs", () => {
-  const two = realization(module("A"), module("A"), module("B", { water: "runoff" }));
-  assert.deepEqual(ports(graphOf(two, INPUTS, CATALOG)).filter((p) => p[4] === "water").map((p) => p[1]), ["a", "a"]);
+test("a name two give is drawn from both, a clash; a module the catalog lacks has only its mapped inputs, marked", () => {
+  const two = graphOf(realization(module("A"), module("A"), module("B", { water: "runoff" })), INPUTS, CATALOG);
+  assert.deepEqual(ports(two).filter((p) => p[4] === "water").map((p) => p[1]), ["a", "a"]);
+  assert.deepEqual(two.edges.filter((e) => e.clash).flatMap((e) => e.ports), [["runoff", "water", true, true], ["runoff", "water", true, true]]);
+  assert.ok(!two.edges.some((e) => e.to === "a" && e.clash));          // one giver: no clash
   const unknown = realization(module("Z", { x: "runoff", y: "RAIN" }), module("A"));
   const graph = graphOf(unknown, INPUTS, CATALOG);
-  assert.deepEqual(graph.rows[0].nodes, ["Z", "a"]);
+  assert.deepEqual([graph.rows[0].nodes, graph.rows[0].unknown, graph.unset], [["Z", "a"], ["Z"], "by its own name"]);
   assert.deepEqual(ports(graph).filter((p) => p[2] === "Z").map((p) => [p[1], p[4]]), [["a", "x"], ["forcing", "y"]]);
 });
 
+test("a catalog model without inputs takes none; names are own keys, never inherited ones", () => {
+  const catalog = { nodes: { A: { label: "a", outputs: { constructor: "" } } }, sources: {} };
+  assert.deepEqual(graphOf(realization(module("A", { x: "y" })), INPUTS, catalog).edges, []);
+  const reads = graphOf(realization(module("A"), module("B")), INPUTS,
+    { ...CATALOG, nodes: { ...CATALOG.nodes, B: { label: "b", inputs: { toString: "" }, outputs: {} } } });
+  assert.deepEqual(ports(reads).filter((p) => p[2] === "b"), [[0, NOT_GIVEN, "b", "toString", "toString", false]]);
+  assert.deepEqual(graphOf(realization(module("constructor")), INPUTS, CATALOG).rows[0].unknown, ["constructor"]);
+});
+
 test("each catchment with its own modules is a row named by its id; no catalog draws the boxes without arrows", () => {
-  const value = { ...realization(module("A")), catchments: { "cat-7": realization(module("B")).global, "cat-9": 3 } };
+  const value = { ...realization(module("A")),
+                  catchments: { "cat-7": realization(module("B")).global, "cat-8": { forcing: {} }, "cat-9": 3 } };
   const graph = graphOf(value, INPUTS, CATALOG);
   assert.deepEqual(graph.rows.map((r) => [r.label, r.nodes]), [[null, ["a"]], ["cat-7", ["b"]]]);
   const bare = graphOf(value, INPUTS, null);
   assert.deepEqual([bare.rows.map((r) => r.nodes), bare.edges], [[["A"], ["B"]], []]);
+});
+
+test("a realization of any shape (Read doesn't check the schema) draws what it can", () => {
+  for (const value of [null, "text", 3, [], { global: 3 }, { global: { formulations: [{ params: { modules: "x" } }] } },
+    realization({}, { params: null }, { params: { model_type_name: 7, variables_names_map: "x" } }, 5),
+    { ...realization(module("A")), catchments: [1, "x"] }]) {
+    assert.doesNotThrow(() => graphOf(value, INPUTS, CATALOG));
+    assert.doesNotThrow(() => graphOf(value, INPUTS, { nodes: "x", sources: 3 }));
+  }
 });

@@ -202,11 +202,13 @@ export const NOT_GIVEN = "not given";                    // the source an input 
 /** The inputs shape's row (graph-hint.md §2.1, §3): each node object's inputs, from the catalog, read the name its
  *  node_inputs maps them to (else their own), from the one other node or source giving it. An arrow is `set` when the
  *  config names what the input reads, else it reads by its own name. A node the catalog lacks has only its mapped
- *  inputs; nothing giving a name: from NOT_GIVEN; two or more giving it: an arrow from each. */
+ *  inputs and is listed in `unknown`; nothing giving a name: from NOT_GIVEN; two or more giving it: an arrow from each,
+ *  each a `clash`. */
 function inputsRowOf(holder, hint, catalog, label) {
   const listed = at(holder, hint.nodes);
   const parts = (Array.isArray(listed) ? listed.filter(nested) : []).map((node) => {
-    const name = String(at(node, hint.node_name) ?? "?"), known = catalog?.nodes?.[name];
+    const name = String(at(node, hint.node_name) ?? "?");
+    const known = nested(catalog?.nodes) && Object.hasOwn(catalog.nodes, name) ? catalog.nodes[name] : undefined;
     const names = hint.node_inputs && nested(at(node, hint.node_inputs)) ? at(node, hint.node_inputs) : {};
     return { box: known?.label ?? name, known, names };
   });
@@ -216,20 +218,24 @@ function inputsRowOf(holder, hint, catalog, label) {
     gives.set(given, [...(gives.get(given) ?? []), i]);
   }));
   const sources = Object.entries(catalog?.sources ?? {});
-  const edges = parts.flatMap((p, i) => (catalog ? Object.keys(p.known?.inputs ?? p.names) : []).flatMap((input) => {
-    const read = String(p.names[input] ?? input), set = Object.hasOwn(p.names, input);
+  const inputsOf = (p) => Object.keys(p.known ? (nested(p.known.inputs) ? p.known.inputs : {}) : p.names);
+  const edges = parts.flatMap((p, i) => (catalog ? inputsOf(p) : []).flatMap((input) => {
+    const set = Object.hasOwn(p.names, input), read = set ? String(p.names[input]) : input;
     const from = [...(gives.get(read) ?? []).filter((j) => j !== i).map((j) => parts[j].box),
                   ...sources.filter(([, given]) => nested(given) && Object.hasOwn(given, read)).map(([source]) => source)];
-    return (from.length ? from : [NOT_GIVEN]).map((f) => ({ from: f, to: p.box, out: read, in: input, set }));
+    const clash = from.length > 1;
+    return (from.length ? from : [NOT_GIVEN]).map((f) => ({ from: f, to: p.box, out: read, in: input, set, clash }));
   }));
   const nodes = [...new Set(parts.map((p) => p.box))];
   const used = new Set(edges.map((e) => e.from));
-  return { label, nodes, edges, sources: [...sources.map(([source]) => source), NOT_GIVEN].filter((n) => used.has(n)), others: [] };
+  return { label, nodes, edges, sources: [...sources.map(([source]) => source), NOT_GIVEN].filter((n) => used.has(n)), others: [],
+           unknown: catalog ? [...new Set(parts.filter((p) => !p.known).map((p) => p.box))] : [] };
 }
 
 /** The graph's rows (the value, then each group) and its arrows: one per row, source and target, with every
- * [output, input, set] it carries (set: in the config, not a default); `set` when any is. `defaults` is the defaults
- * config's value, or null; for the inputs shape (a hint with node_name), the catalog config's value, or null. */
+ * [output, input, set] it carries (set: in the config, not a default; a fourth `true`: a clash); `set` when any is, and
+ * `clash` when any is. `defaults` is the defaults config's value, or null; for the inputs shape (a hint with node_name),
+ * the catalog config's value, or null. `unset` says what a port not set is: a default, or read by its own name. */
 export function graphOf(value, hint, defaults) {
   const listed = hint.groups ? at(value, hint.groups) : null;
   const inputs = Boolean(hint.node_name);
@@ -237,16 +243,18 @@ export function graphOf(value, hint, defaults) {
     hint.group_label && g[hint.group_label] != null ? [g[hint.group_label]].flat().join(", ") : `group ${i + 1}`])
     : inputs && nested(listed) ? Object.entries(listed).filter(([, g]) => nested(g)).map(([k, g]) => [g, k]) : [];
   const row = (holder, label) => (inputs ? inputsRowOf(holder, hint, defaults, label) : rowOf(holder, hint, defaults, label));
-  const rows = [row(hint.root ? at(value, hint.root) : value, null), ...groups.map(([g, label]) => row(g, label))];
+  const rows = [row(hint.root ? at(value, hint.root) : value, null),   // a catchment with no modules of its own: no row
+    ...groups.map(([g, label]) => row(g, label)).filter((r) => !inputs || r.nodes.length)];
   const arrows = new Map();
   rows.forEach((r, row) => r.edges.forEach((e) => {
     const key = JSON.stringify([row, e.from, e.to]);          // one arrow between two boxes: one path, one label
     if (!arrows.has(key)) arrows.set(key, { row, from: e.from, to: e.to, set: false, ports: [] });
     const arrow = arrows.get(key);
     arrow.set ||= e.set;
-    arrow.ports.push([e.out, e.in, e.set]);
+    arrow.ports.push(e.clash ? [e.out, e.in, e.set, true] : [e.out, e.in, e.set]);
+    if (e.clash) arrow.clash = true;
   }));
-  return { rows: rows.map(({ edges, ...r }) => r), edges: [...arrows.values()] };
+  return { rows: rows.map(({ edges, ...r }) => r), edges: [...arrows.values()], ...(inputs ? { unset: "by its own name" } : {}) };
 }
 
 // The graph's layout (graph-tab.md §2), pure: each row a line of boxes (sources used, nodes in order, names not in the
@@ -283,10 +291,10 @@ export function graphLayout(graph) {
       const cx = (x1 + x2) / 2 + (e.steps ? 0 : BOX.w / 3);
       const n = e.ports.length, text = String(n), w = 10 + 7 * text.length;
       const peak = { x: (x1 + 2 * cx + x2) / 4, y: (y0 + cy) / 2 };
-      return { edge: e.edge, from: e.from, to: e.to, set: e.set, x1, x2, y0, cx, cy,
+      return { edge: e.edge, from: e.from, to: e.to, set: e.set, clash: Boolean(e.clash), x1, x2, y0, cx, cy,
                label: { text, x: peak.x, y: peak.y, w, h: BOX.badge },
                tip: Math.atan2(y0 - cy, x2 - cx),
-               title: `${e.from} → ${e.to}: ${n} connection${n === 1 ? "" : "s"}${e.set ? "" : " (default)"}; click for the list` };
+               title: `${e.from} → ${e.to}: ${n} connection${n === 1 ? "" : "s"}${e.set ? "" : ` (${graph.unset ?? "default"})`}${e.clash ? "; a clash: more than one gives a name" : ""}; click for the list` };
     });
     const ext = arrows.flatMap((a) => [a.label.y - BOX.badge / 2, a.label.y + BOX.badge / 2]);   // the drawing's extent
     const up = -Math.min(0, ...ext), down = Math.max(BOX.h, ...ext);
@@ -294,7 +302,8 @@ export function graphLayout(graph) {
     const out = { title, top, y: boxY, arrows: arrows.map((a) => ({ ...a, y0: a.y0 + boxY, cy: a.cy + boxY,
                                                                     label: { ...a.label, y: a.label.y + boxY } })),
                   boxes: names.map((n) => ({ name: n, x: x(n), y: boxY,
-                    kind: row.sources.includes(n) ? "source" : row.nodes.includes(n) ? "node" : "outside" })) };
+                    kind: row.sources.includes(n) ? "source" : row.unknown?.includes(n) ? "unknown"
+                      : row.nodes.includes(n) ? "node" : "outside" })) };
     top = boxY + down + BOX.rowGap;
     return out;
   });

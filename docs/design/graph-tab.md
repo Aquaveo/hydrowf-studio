@@ -61,13 +61,15 @@ tab is called Connections; without the catalog the boxes show without arrows, an
 
 | Where | Change |
 |---|---|
-| `frontend/src/configs.js` | `graphOf(value, hint, defaults)`: the rule of graph-hint.md §3, both edge shapes, groups (pure, tested) |
+| `frontend/src/configs.js` | `graphOf(value, hint, defaults)`: the rule of graph-hint.md §3, the list, map and inputs shapes, groups (pure, tested) |
 | `frontend/src/configs.js` | `graphLayout(graph)`: rows, boxes, arcs, spread ends and badge places (pure, tested: no two badges overlap, ends nest); `picked(graph, pick)`: the arrows a pick selects |
 | `frontend/src/configview.js` | Draws graphLayout's rows, boxes and arrows; trims text by measuring on a canvas |
 | `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
 | `studio.css` | Boxes, solid and dashed arrows |
 
-`graphOf` returns `{rows: [{label, sources, nodes, others}], edges: [{row, from, to, ports: [[out, in, set]], set}]}`; the layout is
+`graphOf` returns `{rows: [{label, sources, nodes, others}], edges: [{row, from, to, ports: [[out, in, set]], set}]}`. The inputs
+shape adds a row's `unknown` (modules the catalog lacks), an arrow's `clash` (a fourth `true` on its clashing ports) and
+`unset: "by its own name"`, which the tooltip and panel say for a dashed port in place of "default". The layout is
 columns by order and a row per group, no graph library.
 
 ## 4. Edge cases
@@ -80,12 +82,21 @@ columns by order and a row per group, no graph library.
 | An edge naming an unknown node | Drawn to "not in the graph" |
 | Text that doesn't read | The graph stays as last read |
 | Many edges between two boxes | One arrow, `(+n)`, all in the tooltip |
+| Inputs shape: the catalog isn't loaded | The modules as boxes, no arrows; the key says why |
+| Inputs shape: a module the catalog lacks | Its box dashed red, "(not in the catalog)"; arrows only for the names it maps |
+| Inputs shape: a name nothing gives | From a `not given` box |
+| Inputs shape: a name two or more give | An arrow from each, red, its ports said to clash (prepare refuses the run) |
+| Inputs shape: two modules of one kind | One box: their arrows share it |
+| Inputs shape: a catchment without modules (forcing only) | No row |
 
 ## 5. Tests
 
 - `graphOf`: list and map shapes; defaults only; a set edge replacing a default; `ordered` dropping a default whose
   source comes later; sources only when used; groups; unknown nodes; a missing pointer. The NextGen fixture from
   hydrowf-tools (default-connections.md §6) as one case: the studio's rule against the builder's answers.
+- `graphOf`, inputs shape: the tools seed's catalog and SLoTH/NOAH-OWP/CFE starter against the tools' reference
+  arrows; mapped and own names; a clash; an unknown module; a catalog model without inputs; inherited names
+  (`toString`); catchment rows; no catalog; values of any shape.
 - Browser: a chain config opens on its graph, titled "Connections"; Read redraws; a config without the hint has no
   switch.
 
