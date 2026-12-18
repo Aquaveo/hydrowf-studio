@@ -696,6 +696,26 @@ export function addData(draft, data, at = { x: 40, y: 40 }) {
            layout: { ...draft.layout, [blockId(k)]: { x: Math.round(at.x), y: Math.round(at.y) } } };
 }
 
+const SPOT_GAP = 24;                                       // between a new node and its neighbours
+
+/** Where a new node `w` wide and `h` tall goes: `want`, kept inside `bounds` ({left, top, right, bottom}: the canvas
+ *  on screen, in graph units), else the first place below it, then in the next column, that is clear of every node
+ *  already laid out (`sizeOf(name)`: its {w, h}). When nothing on screen is clear, `want` as kept inside. */
+export function freeSpot(draft, want, w, h, sizeOf, bounds) {
+  const taken = Object.entries(draft.layout ?? {}).map(([name, at]) => ({ ...at, ...sizeOf(name) }));
+  const clear = (x, y) => taken.every((t) => x + w + SPOT_GAP <= t.x || t.x + t.w + SPOT_GAP <= x
+    || y + h + SPOT_GAP <= t.y || t.y + t.h + SPOT_GAP <= y);
+  const inside = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+  const start = { x: inside(want.x, bounds.left, bounds.right - w), y: inside(want.y, bounds.top, bounds.bottom - h) };
+  for (let x = start.x, first = true; first || x + w <= bounds.right; x += w + SPOT_GAP, first = false) {
+    const top = first ? start.y : bounds.top;               // the first column from where it was wanted, the rest from the top
+    for (let y = top; y === top || y + h <= bounds.bottom; y += 16) {
+      if (clear(x, y)) return { x: Math.round(x), y: Math.round(y) };
+    }
+  }
+  return { x: Math.round(start.x), y: Math.round(start.y) };
+}
+
 /** The draft without the block, and without what it fed: those inputs are unset again. */
 export function removeData(draft, k) {
   const steps = draft.steps.map((s) => ({
@@ -792,7 +812,7 @@ export function replaceBlock(draft, from, to) {
 export const BLOCK_H = 58;                                 // a data or config block: two title lines and its id
 
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
-const WIDEST = 390;                                        // a step and its slots (editor.js WIDTH + SLOT_GAP + SLOT_W), for wrapping
+export const WIDEST = 390;                                        // a step and its slots (editor.js WIDTH + SLOT_GAP + SLOT_W), for wrapping
 
 export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 420, rowGap = 40, width = Infinity,
                                                       tall = Infinity, bandGap = 60, down = false } = {}) {

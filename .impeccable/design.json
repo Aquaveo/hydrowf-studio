@@ -352,7 +352,7 @@
       "skip": {
         "role": "status",
         "displayName": "Skipped",
-        "canonical": "#6b7b81",
+        "canonical": "#5f6f75",
         "tonalRamp": [
           "oklch(15% 0.006 222)",
           "oklch(26% 0.010 222)",

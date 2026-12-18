@@ -25,7 +25,7 @@ colors:
   ok: "#2f7a4f"
   run: "#8a5a00"
   danger: "#a3261c"
-  skip: "#6b7b81"
+  skip: "#5f6f75"
 typography:
   headline:
     fontFamily: "Public Sans, system-ui, sans-serif"
@@ -180,7 +180,7 @@ It is an operating tool, dense and calm. Panels are flat, ink lines carry struct
 A map palette: slate boundary ink on cool paper, one saturated blue for water, three muted survey tints, and status colours dark enough to read as text.
 
 ### Primary
-- **Hydrography Blue** (hydrography-blue): data pills, every link and port ring, the focus outline, the selected step's stroke, links in text, and the one filled button per surface (Run…, Start, Publish in its dialog, Upload…).
+- **Hydrography Blue** (hydrography-blue): data pills, every link and port ring, the focus outline of fields and chips, the selected step's stroke, links in text, and the one filled button per surface (Run…, Start, Publish in its dialog, Upload…).
 - **Deep Channel** (hydrography-deep): the stroke around data pills and their ports, so the pill holds its edge on the grid.
 - **Lit Channel** (current-tab): the 3px underline under the current view in the header; lighter than Hydrography Blue so it reads on slate.
 
@@ -287,7 +287,7 @@ Sheet fill, 1px Control Line border, 5px radius, 5px 8px. Focus is the global 2p
 
 ### Canvas: Tool Blocks
 White 240px boxes with 1.5px Rule ink and a 6px radius. A 28px title strip wears the namespace's basin tint; the step's short name (the tool's name after the namespace slash, up to 36 characters) sits in it at 13px 600, trimmed to fit, with the status word (Muted 11px) or the problem count (Problem-red 11px 600) in the right corner. Input ports sit on the left edge, output ports on the right: small Panel circles with a 1.5px blue ring and 11px Muted labels. While wiring, a port that fits turns green and one that does not fades to 35%.
-- **Selected:** blue stroke, 2.5px. **Keyboard focus:** blue 3px dashed stroke.
+- **Selected:** blue stroke, 2.5px. **Keyboard focus:** Slate 3.5px solid stroke (dashed already means pending).
 - **Missing tool:** dashed Problem-red stroke.
 
 ### Canvas: Run Status by Line Form
@@ -297,7 +297,7 @@ White 240px boxes with 1.5px Rule ink and a 6px radius. A 28px title strip wears
 - **Failed:** solid red, 2.5px. **Skipped:** dashed grey (4 3).
 
 ### Canvas: Data Pills and Links
-Data blocks are 240×58px Hydrography Blue pills (22px radius) with a Deep Channel stroke: the title in white 12px 600 on up to two lines, the id@version beneath in 10px pale-blue mono, an output port in white. Selected or focused: a 3px Slate stroke (dashed for focus). Missing data greys the pill with a dashed red stroke. A config block is the same 240×58px as a Sheet-filled sheet with a 4px corner radius and its top-right 12px folded (the fold filled Field, stroked Rule).
+Data blocks are 240×58px Hydrography Blue pills (22px radius) with a Deep Channel stroke: the title in white 12px 600 on up to two lines, the id@version beneath in 10px pale-blue mono, an output port in white. Selected or focused: a 3px solid Slate stroke (dashed means missing). Missing data greys the pill with a dashed red stroke. A config block is the same 240×58px as a Sheet-filled sheet with a 4px corner radius and its top-right 12px folded (the fold filled Field, stroked Rule).
 - **Step links:** solid blue 2px curves, output right to input left.
 - **Data links:** the same curve dashed (7 5): water flowing in.
 - **Return paths:** a link whose target starts below its source's bottom and isn't to its right (a band wrapped by Arrange) is drawn orthogonal instead. It leaves the output 28px to the right (RETURN), drops to the middle of the band gap (30px above the target's top, and at least 12px below the source), runs left along the gap, then drops 28px left of the input and enters it, with 12px rounded corners. Data links follow the same rule, still dashed; every other link is an S-curve. The canvas fit includes RETURN on both sides, so the loops stay on the canvas.

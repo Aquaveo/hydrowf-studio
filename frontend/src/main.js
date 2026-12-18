@@ -183,6 +183,10 @@ function canvas() {
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
   $("publish").hidden = Boolean(d.readOnly);
+  const waiting = readying.has(`${d.id}@${d.version}`);    // just published: /ogc runs it within a minute
+  $("run").disabled = waiting;
+  $("run").textContent = waiting ? "Publishing…" : "Run…";
+  $("run").title = waiting ? "Published: Run turns on when the run service has it, within a minute" : "";
   $("copy-to-edit").hidden = !d.readOnly;
   const history = histories.get(state.current) ?? H.empty();
   $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
@@ -463,8 +467,11 @@ function configPanel(d, k, config) {
   else box.append(textEditor(work, schema));
   const id = panel.querySelector("[name=id]");
   const version = panel.querySelector("[name=version]");
-  const pick = namespaced(id, config.id, "my-config");
-  if (!pick) id.value = config.id;
+  // someone else's config (a platform one) is saved as the user's own: their namespace, the same name
+  const [ns, ...nameParts] = String(config.id).split("/");
+  const saveAs = !NAMESPACES.length || NAMESPACES.includes(ns) ? config.id : `${NAMESPACES[0]}/${nameParts.join("/")}`;
+  const pick = namespaced(id, saveAs, "my-config");
+  if (!pick) id.value = saveAs;
   version.value = nextVersion(config.version);
   const tags = panel.querySelector("[name=tags]");
   tags.value = (config.tags ?? []).join(", ");
@@ -1043,7 +1050,7 @@ function idLine(entry) {
   const line = document.createElement("small");
   line.className = "id-line num";
   const id = document.createElement("span"), version = document.createElement("span");
-  id.textContent = entry.id;
+  id.append(...entry.id.split(/(?<=[/-])/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part])));
   version.textContent = `@${entry.version}`;
   line.title = `${entry.id}@${entry.version}`;
   line.append(id, version);
@@ -1062,8 +1069,9 @@ function toolEntry(d, tool) {
   add.append(idLine(tool));
   tagLine(add, tool);
   add.addEventListener("click", () => {
-    const added = P.addStep(draft(), tool, editor.centre());
-    if (update(added.draft)) editor.select({ kind: "step", id: added.name });
+    const added = P.addStep(draft(), tool);
+    const at = editor.place(editor.centre(), heightOf(added.draft.steps.at(-1), state.tools), true);   // clear of the others
+    if (update(P.moveStep(added.draft, added.name, at.x, at.y))) editor.select({ kind: "step", id: added.name });
   });
   row.append(add);
   const using = stepsUsing(d, tool.id);
@@ -1105,13 +1113,18 @@ function dataEntry(d, data, step, fitData) {
       if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
-    const centre = editor.centre();
-    if (update(P.addData(draft(), data, { x: centre.x - 300, y: centre.y }))) {   // left of where a new step goes
+    if (P.dataBlocks(draft()).includes(P.key(data))) return editor.select({ kind: "data", id: P.key(data) });   // already there
+    // left of the selected step, which it may feed next; else left of where a new step goes; never on a node
+    const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
+    const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
+    if (update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) {
       editor.select({ kind: "data", id: P.key(data) });
     }
   });
   return item;
 }
+
+const BLOCK_LEFT = 300;                                     // a new block's offset left of a step: its width and a gap
 
 // ---- publish and run
 
@@ -1129,9 +1142,37 @@ async function publish() {
       state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
       store();
     }
-    say(`published ${stored.id}@${stored.version}: it can run within a minute (bump the version to publish changes)`);
+    say(`published ${stored.id}@${stored.version}: Run turns on when it can run, within a minute (bump the version to publish changes)`);
+    untilRunnable(stored.id, stored.version);
     refreshCatalogue();
   } catch (err) { failed(err); }
+}
+
+const readying = new Set();                                 // id@version published from here that /ogc can't run yet
+const READY_TRIES = 36, READY_EVERY_MS = 5000;              // three minutes: /ogc picks a pipeline up within one
+
+/** Look for the published `id`@`version` on /ogc until it can run: meanwhile Run says "Publishing…". */
+async function untilRunnable(id, version) {
+  const k = `${id}@${version}`;
+  readying.add(k);
+  canvas();
+  try {
+    for (let i = 0; i < READY_TRIES; i++) {
+      await new Promise((done) => setTimeout(done, READY_EVERY_MS));
+      try {
+        await api.process(`${P.ogcId(id)}@${version}`);
+        const d = draft();
+        if (d && `${d.id}@${d.version}` === k) say(`${k} is ready: Run it`);
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) return;   // not "not yet": Run says what is wrong
+      }
+    }
+    say(`${k} still can't run after three minutes: try Run, it says what is wrong`, "error");
+  } finally {
+    readying.delete(k);
+    canvas();
+  }
 }
 
 async function openRun() {
@@ -1155,7 +1196,9 @@ async function runDialog(id, values, keepFrom, whose) {
   const hostedSoon = api.data().catch((err) => { console.warn("the Run dialog can't list data", err); return []; });
   let description;
   try { description = await api.process(id); } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return say(`${id} isn't published yet (or was published under a minute ago)`, "error");
+    if (err instanceof ApiError && err.status === 404) {
+      return say(`${shownId(id)} can't run yet: publish it first, or, just published, try again in a minute`, "error");
+    }
     return failed(err);
   }
   answered();
@@ -1358,6 +1401,8 @@ async function listJobs() {
       item.querySelector("strong").textContent = shownId(job.processID ?? job.jobID);
       item.querySelector("small").textContent = `${job.status} · ${String(job.created ?? "").replace("T", " ").slice(0, 16)}`;
       item.querySelector("small").className = "num";
+      item.dataset.job = job.jobID;
+      item.setAttribute("aria-pressed", String(state.job?.id === job.jobID));   // the open run
       item.addEventListener("click", () => showJob(job.jobID));
       return item;
     }));
@@ -1373,12 +1418,14 @@ function stopPolling() {
 function closeJob() {
   stopPolling();
   state.job = null;
+  for (const row of $("jobs").children) row.setAttribute("aria-pressed", "false");
   $("job").replaceChildren();
   canvas();
 }
 
 async function showJob(id) {
   stopPolling();
+  for (const row of $("jobs").children) row.setAttribute("aria-pressed", String(row.dataset.job === id));
   state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null,
                 logStep: null, log: null, logError: "", logScroll: null };   // the open step log: its read, its place
   editor.fitView();                                         // its statuses are on the steps: show them all
@@ -1806,10 +1853,13 @@ async function listData() {
       item.querySelector("strong").textContent = entry.title || entry.id;
       item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
       item.querySelector("small span:last-child").textContent = ` · ${entry.type?.id ?? ""} · ${entry.visibility}`;
-      item.addEventListener("click", () => showDatum(entry, mine));
+      item.addEventListener("click", () => {
+        for (const row of $("data-list").children) row.setAttribute("aria-pressed", String(row === item));
+        showDatum(entry, mine);
+      });
       return item;
     }));
-    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No shared or public data.";
+    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No public data yet.";
   } catch (err) {
     if (generation !== dataGeneration) return;
     $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
@@ -1830,9 +1880,20 @@ async function showDatum(entry, mine) {
   const parts = idParts(entry.id);
   if (!parts) return;
   const generation = ++datumGeneration;
+  const loading = document.createElement("p");
+  loading.className = "muted";
+  loading.textContent = `Loading ${entry.title || entry.id}…`;
+  box.replaceChildren(loading);
   let detail;
   try { detail = await api.datum(parts, entry.version); } catch (err) {
-    if (generation === datumGeneration) failed(err);
+    if (generation !== datumGeneration) return;
+    failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
+      const problem = document.createElement("p");
+      problem.className = "field-problem";
+      problem.setAttribute("role", "alert");
+      problem.textContent = `${entry.title || entry.id} can't be opened: ${text}`;
+      box.replaceChildren(problem);
+    });
     return;
   }
   if (generation !== datumGeneration) return;             // another entry was opened, or the tab changed

@@ -774,3 +774,22 @@ test("runStepInputs names the config that fed an input, so the run can show its 
   assert.equal(P.runStepInputs(ran, "build", {})[0].config, CHAIN);
   assert.equal("config" in P.runStepInputs(ran, "build", { chain: null })[0], false);
 });
+
+test("a new node goes where it is wanted, inside the canvas on screen, and never on another node", () => {
+  const size = () => ({ w: 240, h: 58 });
+  const screen = { left: 0, top: 0, right: 1000, bottom: 600 };
+  const d = { layout: { a: { x: 100, y: 100 } } };
+  assert.deepEqual(P.freeSpot(d, { x: 500, y: 100 }, 240, 58, size, screen), { x: 500, y: 100 });   // clear: as wanted
+  assert.deepEqual(P.freeSpot(d, { x: -300, y: -50 }, 240, 58, size, screen), { x: 0, y: 0 });      // pulled on screen
+  const below = P.freeSpot(d, { x: 100, y: 100 }, 240, 58, size, screen);                          // on a: under it
+  assert.equal(below.x, 100);
+  assert.ok(below.y >= 100 + 58 + 24, JSON.stringify(below));
+  const two = { layout: { ...d.layout, b: below } };                                                 // a second add: under b
+  const third = P.freeSpot(two, { x: 100, y: 100 }, 240, 58, size, screen);
+  assert.ok(third.y >= below.y + 58 + 24, JSON.stringify(third));
+  const full = { layout: { a: { x: 0, y: 0 } } };                                                    // a short column: the next one
+  assert.deepEqual(P.freeSpot(full, { x: 0, y: 0 }, 240, 58, size, { left: 0, top: 0, right: 1000, bottom: 100 }), { x: 264, y: 0 });
+  assert.deepEqual(P.freeSpot(full, { x: 0, y: 0 }, 240, 58, size, { left: 0, top: 0, right: 300, bottom: 100 }), { x: 0, y: 0 });   // nothing clear
+  const hidden = P.freeSpot(d, { x: 5, y: 5 }, 240, 58, size, { left: 10, top: 10, right: -10, bottom: -10 });   // a hidden canvas: 0x0
+  assert.ok(Number.isFinite(hidden.x) && Number.isFinite(hidden.y), JSON.stringify(hidden));
+});

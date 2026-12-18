@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Api, ApiError, csrfToken, newest } from "../src/api.js";
+import { Api, ApiError, csrfToken, newest, statusText } from "../src/api.js";
 
 function fakeFetch(status, body, { json = true } = {}) {
   const calls = [];
@@ -117,4 +117,11 @@ test("an output is saved as a config at its own escaped address", async () => {
   assert.equal(calls[0].url, "/api/jobs/j%201/outputs/run-1/realization/config/");
   assert.equal(calls[0].method, "POST");
   assert.equal(calls[0].body, JSON.stringify({ id: "alice/lstm" }));
+});
+
+test("a failure that says nothing itself says what its status means, and what to do", () => {
+  assert.match(new ApiError(404, {}).message, /not found.*refresh/);
+  assert.match(new ApiError(503, null).message, /try again in a minute/);
+  assert.equal(new ApiError(404, { error: "no such job" }).message, "no such job");   // the server's own words win
+  assert.equal(statusText(418), "the request was refused (418)");
 });
