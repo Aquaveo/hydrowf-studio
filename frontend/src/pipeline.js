@@ -782,6 +782,8 @@ export function replaceBlock(draft, from, to) {
                    labels: label ? { ...labels, [to]: label } : labels }, { id, version }, at);
 }
 
+export const BLOCK_H = 58;                                 // a data or config block: two title lines and its id
+
 /** Columns by longest path from a step with no links in (data blocks first); the draft's order within a column. */
 const WIDEST = 390;                                        // a step and its slots (editor.js WIDTH + SLOT_GAP + SLOT_W), for wrapping
 
@@ -805,7 +807,7 @@ export function arrange(draft, height = () => 140, { left = 40, top = 40, column
   const blocks = dataBlocks(draft);
   const shift = blocks.length ? 1 : 0;                   // data blocks take the first column
   const add = (c, item) => depths.set(c, [...(depths.get(c) ?? []), item]);
-  for (const k of blocks) add(0, { name: blockId(k), h: 44, gap: 36 });
+  for (const k of blocks) add(0, { name: blockId(k), h: BLOCK_H, gap: 36 });
   // a step with no link either way (data included) goes in a grid under the pipeline, not in its first column
   const linked = new Set([...links(draft).flatMap((l) => [l.from.step, l.to.step]), ...dataLinks(draft).map((l) => l.to.step)]);
   const loose = draft.steps.filter((s) => !linked.has(s.name));

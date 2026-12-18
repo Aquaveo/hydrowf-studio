@@ -917,6 +917,18 @@ function basin(group, entry, tint, searching) {
   return box;
 }
 
+/** An entry's id@version on one line: the id gives way (an ellipsis) before the @version does. */
+function idLine(entry) {
+  const line = document.createElement("small");
+  line.className = "id-line num";
+  const id = document.createElement("span"), version = document.createElement("span");
+  id.textContent = entry.id;
+  version.textContent = `@${entry.version}`;
+  line.title = `${entry.id}@${entry.version}`;
+  line.append(id, version);
+  return line;
+}
+
 function toolEntry(d, tool) {
   const row = document.createElement("div");
   row.className = "entry";
@@ -924,9 +936,9 @@ function toolEntry(d, tool) {
   add.className = "entry-main";
   add.dataset.focus = `tool:${P.key(tool)}`;
   add.title = tool.description ? `${tool.description}\nClick to add it to the canvas.` : "Click to add it to the canvas.";
-  add.innerHTML = "<span></span><small class='num'></small>";
+  add.innerHTML = "<span></span>";
   add.querySelector("span").textContent = tool.title || tool.id;
-  add.querySelector("small").textContent = `${tool.id}@${tool.version}`;
+  add.append(idLine(tool));
   add.addEventListener("click", () => {
     const added = P.addStep(draft(), tool, editor.centre());
     if (update(added.draft)) editor.select({ kind: "step", id: added.name });
@@ -956,9 +968,14 @@ function dataEntry(d, data, step, fitData) {
   item.className = "entry entry-main";
   item.dataset.focus = `data:${P.key(data)}`;
   const port = fitData.get(P.key(data));
-  item.innerHTML = "<span></span><small class='num'></small>";
+  item.innerHTML = "<span></span>";
   item.querySelector("span").textContent = data.title || data.id;
-  item.querySelector("small").textContent = `${data.id}@${data.version} · ${data.type?.id ?? ""}`;
+  item.append(idLine(data));
+  if (data.type?.id) {
+    const type = document.createElement("small");
+    type.textContent = data.type.id;
+    item.append(type);
+  }
   item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
   item.addEventListener("click", () => {
     if (port) {
@@ -966,7 +983,7 @@ function dataEntry(d, data, step, fitData) {
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
     const centre = editor.centre();
-    if (update(P.addData(draft(), data, { x: centre.x - 260, y: centre.y }))) {   // left of where a new step goes
+    if (update(P.addData(draft(), data, { x: centre.x - 300, y: centre.y }))) {   // left of where a new step goes
       editor.select({ kind: "data", id: P.key(data) });
     }
   });

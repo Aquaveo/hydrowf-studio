@@ -3,6 +3,7 @@
 // one output) wired into inputs by dashed links. It holds a draft,
 // redraws it on every change, and reports changes through onChange; pipeline.js makes the edits.
 import * as P from "./pipeline.js";
+import { cutMiddle } from "./ids.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export const WIDTH = 240;
@@ -16,23 +17,25 @@ export const refit = () => fitted.clear();
 /** Shortens an SVG text to `room` pixels (or `room()`, asked only when measuring) with an ellipsis (its node's <title>
  *  keeps the whole name), remembered per `key` and text so drags and zooms don't measure again. Measures the rendered
  *  text, so it trims nothing (and remembers nothing) while the canvas is hidden; the page redraws when it is shown. */
-export function fit(text, room, key) {
+export function fit(text, room, key, middle = false) {
   const whole = `${key}\u0000${text.textContent}`;          // a changed text is measured again, whatever the key
   if (fitted.has(whole)) { text.textContent = fitted.get(whole); return; }
   if (!text.getComputedTextLength()) return;
   const width = typeof room === "function" ? room() : room;
-  let shown = text.textContent;
+  const original = text.textContent;
+  let shown = original, cut = 0;
   while (shown.length > 1 && text.getComputedTextLength() > width) {
-    shown = shown.slice(0, -1);
-    text.textContent = `${shown.trimEnd()}…`;
+    if (middle) text.textContent = cutMiddle(original, ++cut);   // an id keeps its namespace and @version
+    else { shown = shown.slice(0, -1); text.textContent = `${shown.trimEnd()}…`; }
+    if (middle && cut >= original.length) break;
   }
   if (fitted.size >= FITTED_MAX) fitted.clear();
   fitted.set(whole, text.textContent);
 }
 const HEAD = 34;
 const ROW = 22;
-const DATA_W = 200;
-const DATA_H = 44;
+const DATA_W = WIDTH;                                         // as wide as a step: a name has room
+const DATA_H = P.BLOCK_H;
 const SLOT_W = 120;
 const SLOT_H = 26;
 const SLOT_GAP = 30;                                          // between a step's output and its slot
@@ -284,14 +287,31 @@ export class Editor {
       transform: `translate(${at.x},${at.y})`, "data-block": k, tabindex: 0, role: "button", "aria-pressed": String(selected),
       "aria-label": `${config ? "config" : "data"} ${label || data?.title || k}${data ? "" : ", not in the registry"}`,
     }, this.stepLayer);
-    el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: DATA_H / 2 }, g);
+    if (config) {                                            // a sheet with its corner folded: settings, not water
+      const f = 12, W = DATA_W, H = DATA_H;
+      el("path", { class: "data-box", d: `M0,4 Q0,0 4,0 H${W - f} L${W},${f} V${H - 4} Q${W},${H} ${W - 4},${H} H4 Q0,${H} 0,${H - 4} Z` }, g);
+      el("path", { class: "data-fold", d: `M${W - f},0 V${f} H${W}` }, g);
+    } else el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: 22 }, g);   // round-ended, lighter than a full half-circle at this height
     el("title", {}, g).textContent = [label, data?.title, k].filter(Boolean).join("\n");
-    const title = el("text", { class: "data-title", x: 18, y: 19 }, g);
-    title.textContent = label || data?.title || k.split("@")[0];
-    fit(title, DATA_W - 40, "block");                         // the text is part of the key: the title arrives later
-    const id = el("text", { class: "data-id", x: 18, y: 34 }, g);
+    // the title takes two lines, broken between words, before anything is cut; the id is cut in its middle
+    const room = DATA_W - 44, whole = label || data?.title || k.split("@")[0], words = whole.split(" ");
+    const title = el("text", { class: "data-title", x: 22 }, g);
+    title.textContent = whole;
+    let second = null;
+    if (words.length > 1 && title.getComputedTextLength() > room) {   // 0 while hidden: one line, redrawn when shown
+      let n = words.length - 1;
+      title.textContent = words.slice(0, n).join(" ");
+      while (n > 1 && title.getComputedTextLength() > room) title.textContent = words.slice(0, --n).join(" ");
+      second = el("text", { class: "data-title", x: 22 }, g);
+      second.textContent = words.slice(n).join(" ");
+      fit(second, room, "block-2");
+    }
+    fit(title, room, "block");                                // the text is part of the key: the title arrives later
+    title.setAttribute("y", second ? 20 : 25);
+    second?.setAttribute("y", 34);
+    const id = el("text", { class: "data-id", x: 22, y: second ? 48 : 41 }, g);
     id.textContent = k;
-    fit(id, DATA_W - 40, `block-id|${k}`);
+    fit(id, room, `block-id|${k}`, true);
     const port = el("circle", { class: "port port-out data-port", cx: DATA_W, cy: DATA_H / 2, r: 6, "data-side": "out", "data-block": k }, g);
     el("title", {}, port).textContent = `${k}: drag to an input`;
   }
