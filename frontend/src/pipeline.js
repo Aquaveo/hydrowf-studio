@@ -412,7 +412,7 @@ function runInputs(draft, tools) {
       }
     }
   }
-  const taken = new Set([...asked.filter((a) => a.named).map((a) => a.named), ...Object.keys(draft.inputs ?? {})]);
+  const taken = new Set(asked.filter((a) => a.named).map((a) => a.named));   // a left-over published name nothing reads is free
   const fresh = asked.filter((x) => !x.named);
   const sharing = new Map();                                 // port name -> how many new inputs want it (counted first)
   for (const a of fresh) sharing.set(a.port.name, (sharing.get(a.port.name) ?? 0) + 1);
@@ -437,10 +437,9 @@ export function toPipeline(draft, tools, dataSources = []) {
         : "value" in a ? { ...portSpec(a.named, a.port), default: a.value } : portSpec(a.named, askedAs(a.port, dataSources)));
     }
   }
-  for (const [name, spec] of specs) {                       // a config input replaced by a block: nothing to name after
-    if (spec.default_from && !specs.has(spec.default_from)) {
-      const { default_from: _gone, ...rest } = spec;
-      specs.set(name, rest);
+  for (const a of asked) {                                 // its config input replaced by a block: the tool's own spec
+    if (specs.get(a.named)?.default_from && !specs.has(specs.get(a.named).default_from)) {
+      specs.set(a.named, portSpec(a.named, askedAs(a.port, dataSources)));
     }
   }
   const steps = draft.steps.map((s) => {

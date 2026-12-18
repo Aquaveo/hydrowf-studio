@@ -244,11 +244,12 @@ test("a block in place of the config input a step ran once per, or an input was 
   const published = P.toPipeline(d, TOOLS);
   published.steps[0].for_each = "hydrofabric";
   published.inputs[0].default_from = "hydrofabric";
+  published.inputs[0].description = "left empty, named after its hydrofabric";   // true only while it is asked
   const opened = P.fromPipeline(published);
   const blocked = P.setSource(opened, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/conus", version: "1.0.0" } });
   const again = P.toPipeline(blocked, TOOLS);
   assert.equal(again.inputs.some((i) => i.name === "hydrofabric"), false);
-  assert.equal("default_from" in again.inputs[0], false);            // core refuses a name after an input that's gone
+  assert.deepEqual(again.inputs[0], { name: "feature", type: "string", pattern: "^(?:gage-[0-9]+)$" });   // the tool's spec
   assert.equal("for_each" in again.steps[0], false);                 // a block is one config: the step runs once
 });
 
@@ -411,12 +412,11 @@ test("a default of false or an empty text is kept when the input is published", 
                                                    { name: "suffix", type: "string", default: "" }]);
 });
 
-test("a new run input never takes a published input's name or spec", () => {
+test("a new run input takes a left-over published name nothing reads, never its spec", () => {
   let d = { ...P.emptyDraft(), inputs: { feature: { name: "feature", type: "int", description: "left over" } } };
   d = P.addStep(d, tool("ngiab-preprocess")).draft;
-  d = P.setSource(d, "ngiab-preprocess", "feature", { input: true });
-  assert.deepEqual(P.toPipeline(d, TOOLS).inputs, [{ name: "ngiab_preprocess_feature", type: "string",
-                                                    pattern: "^(?:gage-[0-9]+)$" }]);
+  d = P.setSource(d, "ngiab-preprocess", "feature", { input: true });          // asked again after being set
+  assert.deepEqual(P.toPipeline(d, TOOLS).inputs, [{ name: "feature", type: "string", pattern: "^(?:gage-[0-9]+)$" }]);
 });
 
 test("only hydrowf-core's five source shapes survive a stored or imported draft", () => {
