@@ -176,7 +176,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 button.entry.entry-main { width: 100%; }
 .entry-main:hover { background: var(--field); }
 .entry-main > * { max-width: 100%; }
-.fits[hidden] { display: none; }
+.fits[hidden], .arrange[hidden] { display: none; }
 .entry-main > span { font-weight: 500; }
 .id-line { display: flex; min-width: 0; white-space: nowrap; }
 .id-line > :first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -203,6 +203,7 @@ button.entry.entry-main { width: 100%; }
 .messages { position: fixed; z-index: 1; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100vw - 32px));
   padding: 8px 12px; border-radius: 4px; background: var(--sheet); border: 1px solid var(--line); box-shadow: 0 4px 12px rgb(34 50 58 / .12); }
 .messages:empty { display: none; }
+.message-action { margin-left: 8px; }
 .messages { cursor: pointer; }
 .messages.error { border-color: var(--danger); color: var(--danger); }
 .field { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; }
