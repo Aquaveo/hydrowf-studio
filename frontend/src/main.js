@@ -156,7 +156,7 @@ function canvas() {
     editor.show(d, state.tools, { dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
-  $("publish").hidden = $("arrange").hidden = Boolean(d.readOnly);
+  $("publish").hidden = Boolean(d.readOnly);
   $("copy-to-edit").hidden = !d.readOnly;
   $("draft-name").textContent = d.title || d.id || "untitled";
   $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
@@ -1931,7 +1931,15 @@ function wire() {
     Object.assign($("pipeline-menu").style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 328))}px` });
   });
   $("fit").addEventListener("click", () => editor.fitView());
-  $("arrange").addEventListener("click", () => { update(P.arrange(draft(), (s) => heightOf(s, state.tools), editor.room())); editor.fitView(); });
+  // a draft is laid out and saved; a run or a published version only in this view, as a drag is
+  const arrangeBy = (down) => {
+    const laid = (d) => P.arrange(d, (s) => heightOf(s, state.tools), { ...editor.room(), down });
+    if (editor.readOnly) editor.arrangeView(laid(editor.draft).layout);
+    else update(laid(draft()));
+    editor.fitView();
+  };
+  $("arrange").addEventListener("click", () => arrangeBy(false));
+  $("arrange-down").addEventListener("click", () => arrangeBy(true));
   $("publish").addEventListener("click", publish);
   $("copy-to-edit").addEventListener("click", copyToEdit);
   $("run").addEventListener("click", openRun);

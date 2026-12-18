@@ -788,7 +788,7 @@ export const BLOCK_H = 58;                                 // a data or config b
 const WIDEST = 390;                                        // a step and its slots (editor.js WIDTH + SLOT_GAP + SLOT_W), for wrapping
 
 export function arrange(draft, height = () => 140, { left = 40, top = 40, columnGap = 420, rowGap = 40, width = Infinity,
-                                                      tall = Infinity, bandGap = 60 } = {}) {
+                                                      tall = Infinity, bandGap = 60, down = false } = {}) {
   const column = new Map();
   const depth = (name, trail = new Set()) => {
     if (column.has(name)) return column.get(name);
@@ -812,6 +812,16 @@ export function arrange(draft, height = () => 140, { left = 40, top = 40, column
   const linked = new Set([...links(draft).flatMap((l) => [l.from.step, l.to.step]), ...dataLinks(draft).map((l) => l.to.step)]);
   const loose = draft.steps.filter((s) => !linked.has(s.name));
   for (const s of draft.steps.filter((s) => linked.has(s.name))) add(depth(s.name) + shift, { name: s.name, h: height(s), gap: rowGap });
+  if (down) {                                             // top to bottom: a depth is a row, its steps across
+    const layout = {};
+    let y = top;
+    for (const d of [...depths.keys()].sort((a, b) => a - b)) {
+      const row = depths.get(d);
+      row.forEach((item, j) => { layout[item.name] = { x: left + j * columnGap, y }; });
+      y += Math.max(...row.map((item) => item.h)) + bandGap;
+    }
+    return { ...draft, layout: looseUnder(layout, y) };
+  }
   const placed = [];
   let c = 0;
   for (const d of [...depths.keys()].sort((a, b) => a - b)) {
@@ -831,11 +841,14 @@ export function arrange(draft, height = () => 140, { left = 40, top = 40, column
   const bandTop = (band) => top + bandHeight.slice(0, band).reduce((sum, h) => sum + (h ?? 0) + bandGap, 0);
   const layout = Object.fromEntries(placed.map((p) => [p.name, {
     x: left + (p.c % perBand) * columnGap, y: bandTop(Math.floor(p.c / perBand)) + p.y }]));
-  let y = placed.length ? bandTop(bandHeight.length) : top;
-  for (let i = 0; i < loose.length; i += perBand) {                  // the grid: perBand to a row
-    const row = loose.slice(i, i + perBand);
-    row.forEach((s, j) => { layout[s.name] = { x: left + j * columnGap, y }; });
-    y += Math.max(...row.map(height)) + rowGap;
+  return { ...draft, layout: looseUnder(layout, placed.length ? bandTop(bandHeight.length) : top) };
+
+  function looseUnder(layout, y) {                                     // the grid: perBand to a row, from y down
+    for (let i = 0; i < loose.length; i += perBand) {
+      const row = loose.slice(i, i + perBand);
+      row.forEach((s, j) => { layout[s.name] = { x: left + j * columnGap, y }; });
+      y += Math.max(...row.map(height)) + rowGap;
+    }
+    return layout;
   }
-  return { ...draft, layout };
 }

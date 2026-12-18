@@ -511,6 +511,17 @@ test("arrange starts a new column when a depth's column would be taller than the
   assert.deepEqual([layout.loose.x, layout.loose.y], [40, 340]);          // under the pipeline's band, not in its column
 });
 
+test("arrange top to bottom: a depth is a row, its steps across; loose steps go under", () => {
+  let d = P.emptyDraft();
+  for (const id of ["a/root", "a/one", "a/two", "a/three", "a/loose"]) d = P.addStep(d, { id, version: "1.0.0", inputs: [], outputs: [] }).draft;
+  const fed = { x: { step: "root", output: "o" } };
+  d = { ...d, steps: d.steps.map((s) => (["one", "two", "three"].includes(s.name) ? { ...s, inputs: fed } : s)) };
+  const layout = P.arrange(d, () => 100, { down: true }).layout;
+  assert.deepEqual(["root", "one", "two", "three"].map((n) => [layout[n].x, layout[n].y]),
+                   [[40, 40], [40, 200], [460, 200], [880, 200]]);        // row 2 starts under row 1's tallest + 60
+  assert.deepEqual([layout.loose.x, layout.loose.y], [40, 360]);
+});
+
 
 test("a many port takes a list of 1 to MAX_ITEMS items, each checked as one value", () => {
   const port = { name: "models", type: "enum", symbols: ["sloth", "nom", "cfe"], many: true };
