@@ -183,6 +183,10 @@ function canvas() {
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
   $("publish").hidden = Boolean(d.readOnly);
+  const waiting = readying.has(`${d.id}@${d.version}`);    // just published: /ogc runs it within a minute
+  $("run").disabled = waiting;
+  $("run").textContent = waiting ? "Publishing…" : "Run…";
+  $("run").title = waiting ? "Published: Run turns on when the run service has it, within a minute" : "";
   $("copy-to-edit").hidden = !d.readOnly;
   const history = histories.get(state.current) ?? H.empty();
   $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
@@ -1134,9 +1138,36 @@ async function publish() {
       state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
       store();
     }
-    say(`published ${stored.id}@${stored.version}: it can run within a minute (bump the version to publish changes)`);
+    say(`published ${stored.id}@${stored.version}: Run turns on when it can run, within a minute (bump the version to publish changes)`);
+    untilRunnable(stored.id, stored.version);
     refreshCatalogue();
   } catch (err) { failed(err); }
+}
+
+const readying = new Set();                                 // id@version published from here that /ogc can't run yet
+const READY_TRIES = 36, READY_EVERY_MS = 5000;              // three minutes: /ogc picks a pipeline up within one
+
+/** Look for the published `id`@`version` on /ogc until it can run: meanwhile Run says "Publishing…". */
+async function untilRunnable(id, version) {
+  const k = `${id}@${version}`;
+  readying.add(k);
+  canvas();
+  try {
+    for (let i = 0; i < READY_TRIES; i++) {
+      await new Promise((done) => setTimeout(done, READY_EVERY_MS));
+      try {
+        await api.process(`${P.ogcId(id)}@${version}`);
+        const d = draft();
+        if (d && `${d.id}@${d.version}` === k) say(`${k} is ready: Run it`);
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) return;   // not "not yet": Run says what is wrong
+      }
+    }
+  } finally {
+    readying.delete(k);
+    canvas();
+  }
 }
 
 async function openRun() {
@@ -1160,7 +1191,9 @@ async function runDialog(id, values, keepFrom, whose) {
   const hostedSoon = api.data().catch((err) => { console.warn("the Run dialog can't list data", err); return []; });
   let description;
   try { description = await api.process(id); } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return say(`${id} isn't published yet (or was published under a minute ago)`, "error");
+    if (err instanceof ApiError && err.status === 404) {
+      return say(`${shownId(id)} can't run yet: publish it first, or, just published, try again in a minute`, "error");
+    }
     return failed(err);
   }
   answered();
