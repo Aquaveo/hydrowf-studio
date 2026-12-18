@@ -98,3 +98,10 @@ test("the save body names the schema, and the form's problems say config", () =>
                    { id: "alice/lstm", version: "1.0.0", title: "My run", visibility: "owner", schema: SCHEMA });
   assert.equal(publishProblem({ ...OK, title: "" }, "config"), "the config needs a title");
 });
+
+test("tags typed in a publish form are checked and sent as a list; none sends no key", () => {
+  assert.match(publishProblem({ ...OK, tags: "nextgen, Not_ok" }), /not_ok/);
+  assert.deepEqual(publishBody({ ...OK, tags: "NextGen my-basin" }).tags, ["nextgen", "my-basin"]);
+  assert.equal("tags" in publishBody({ ...OK, tags: " " }), false);
+  assert.deepEqual(configBody({ ...OK, tags: "lstm" }, "hydrowf/x@1.0.0").tags, ["lstm"]);
+});

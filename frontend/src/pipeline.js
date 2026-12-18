@@ -1,7 +1,7 @@
 // A pipeline draft and the edits the editor makes to it. Every edit returns a new draft and leaves the old one
 // alone. A draft is a hydrowf-core Pipeline in the making, plus what only the editor needs:
 //
-//   {id, version, title, description,
+//   {id, version, title, description, tags: ["nextgen", ...],
 //    steps: [{name, tool: {id, version}, inputs: {port: Source}, formats: {output: dataId}}],
 //    inputs: {name: port},                  named run inputs (kept from a published pipeline: description etc.)
 //    layout: {step: {x, y}, "data:id@version": {x, y}},   where steps and data blocks sit
@@ -37,10 +37,12 @@ export const LINKABLE_OUTPUT = ["file", "directory"];
 export const DATA_PORT = ["file", "directory", "dataset"];
 export const BLOCK_PORT = [...DATA_PORT, "config"];     // the inputs a block (data or config) can feed
 export const key = (ref) => `${ref.id}@${ref.version}`;
+import { readTags } from "./ids.js";
+
 export const isLink = (src) => src != null && "step" in src;
 export const isRunInput = (src) => src != null && "input" in src;
 
-export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", description: "", steps: [], inputs: {},
+export const emptyDraft = () => ({ id: "", version: "0.1.0", title: "", description: "", tags: [], steps: [], inputs: {},
                                    layout: {}, results: [], data: [], labels: {} });
 
 const semverKey = (v) => String(v).split(".").map((n) => n.padStart(10, "0")).join(".");
@@ -456,7 +458,8 @@ export function toPipeline(draft, tools, dataSources = []) {
   const labels = Object.fromEntries(Object.entries(draft.labels ?? {}).filter(([k]) => read.has(k)));
   return { kind: "pipeline", id: draft.id, version: draft.version, title: draft.title,
            description: draft.description, visibility: "owner", inputs: [...specs.values()], steps, outputs,
-           ...(Object.keys(labels).length ? { labels } : {}) };          // none: a registry before labels takes it
+           ...(Object.keys(labels).length ? { labels } : {}),             // none: a registry before labels takes it
+           ...(draft.tags?.length ? { tags: [...draft.tags] } : {}) };          // none: a registry before labels takes it
 }
 
 /** The values set on steps, by the pipeline input each is published as: a run's prefilled answers. */
@@ -555,7 +558,7 @@ export function fromPipeline(pipeline) {
   const inputs = Object.fromEntries((pipeline.inputs ?? []).map((p) => [p.name, { ...p }]));
   const results = Object.values(pipeline.outputs ?? {}).map((l) => `${l.step}.${l.output}`);
   return arrange({ id: pipeline.id, version: pipeline.version, title: pipeline.title ?? "",
-                   description: pipeline.description ?? "", steps, inputs, layout: {}, results, data: [],
+                   description: pipeline.description ?? "", tags: [...(pipeline.tags ?? [])], steps, inputs, layout: {}, results, data: [],
                    labels: { ...(pipeline.labels ?? {}) } });
 }
 
@@ -599,8 +602,10 @@ export function normalizeDraft(raw) {
     /^[^@]+@[^@]+$/.test(k) && typeof v === "string" && v.trim() === v && v && !labelProblem(v))) : {};
   const published = isObject(raw.published) && ["id", "version", "shape"].every((f) => typeof raw.published[f] === "string")
     ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape } : undefined;
+  // as the tags field reads them (lower case, each once); one core refuses stays, for problems() to say
+  const tags = Array.isArray(raw.tags) ? readTags(raw.tags.filter((t) => typeof t === "string").join(" ")).tags : [];
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
-           steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}),
+           tags, steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}),
            ...(raw.readOnly === true ? { readOnly: true, ...(typeof raw.owner === "string" ? { owner: raw.owner } : {}) } : {}) };
 }
 
@@ -613,6 +618,8 @@ export function problems(draft, tools, dataSources = []) {
   if (!draft.title.trim()) found.push("the pipeline needs a title");
   if (draft.title.length > 200) found.push("the title is at most 200 characters");
   if (draft.description.length > 10000) found.push("the description is at most 10000 characters");
+  const tagProblem = readTags((draft.tags ?? []).join(" ")).problem;
+  if (tagProblem) found.push(tagProblem);
   if (!draft.steps.length) found.push("add at least one step");
   const dataByKey = new Map(dataSources.map((d) => [key(d), d]));
   const names = draft.steps.map((s) => s.name);
