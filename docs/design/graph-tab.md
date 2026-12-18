@@ -29,26 +29,30 @@ The right pane gets a switch when the hint is there, the graph first:
 
 - The tab's name is the edges property's `title` in the schema ("Connections" for a model chain), else "Graph".
 - Boxes: the sources used (left column), then the nodes in order, left to right.
-- Arrows: source to target, labelled `from_port → to_port` when the hint names ports. Several between the same two
-  boxes are one arrow labelled with the first and `(+n)`; its tooltip lists them all.
+- Arrows: source to target, one between two boxes, labelled with how many port pairs it carries (a small badge).
+  Names stay off the drawing: whole CSDMS names don't fit a column and, trimmed, said nothing (a chain of four
+  modules drew ten cut-off labels across each other). Arrows that leave or reach one side of a box spread along it,
+  the longer outside, so they nest rather than cross at the box.
+- Clicking (or Enter on) an arrow picks it; a box picks every arrow touching it in its row. The rest dims and a
+  panel over the drawing's lower right lists each picked arrow's pairs, `from_port → to_port`, defaults marked.
+  Clicking it again, the background or Escape clears it; a drag is not a click.
 - Edges set in the config are solid, defaults dashed; a replaced default isn't drawn. An arrow carrying both is
   solid, its tooltip marking the defaults. An edge to or from a name
   that's neither a node nor a source goes to a box marked "not in the graph".
 - Groups are a row each, below the main one (titled "top level"), titled with their `group_label` field
   (shortened, whole in a tooltip; "group n" without one).
 - It opens scaled to the pane's width (no smaller than half), as does switching to it; pan and zoom as the cards.
-  Labels are trimmed to a column's width, so arcs of one span don't run into each other.
 - Read redraws it, as it does the cards. The footer shows the key (solid / dashed; "defaults not shown" when the
   defaults config can't be read) instead of Expand / Collapse all.
-- Accessibility as the cards (config-view.md §3.5): the SVG is a labelled group; each arrow's labels are in its
-  `<title>`; the text pane stays the full, accessible form.
+- Accessibility as the cards (config-view.md §3.5): the SVG is a labelled group; each arrow and box is a button in the tab
+  order, its count in its label, its pairs in the panel (a polite live region); the text pane stays the full, accessible form.
 
 ## 3. Code
 
 | Where | Change |
 |---|---|
 | `frontend/src/configs.js` | `graphOf(value, hint, defaults)`: the rule of graph-hint.md §3, both edge shapes, groups (pure, tested) |
-| `frontend/src/configs.js` | `graphLayout(graph, fit)`: rows, boxes, arcs and label places (pure, tested: no two labels overlap) |
+| `frontend/src/configs.js` | `graphLayout(graph)`: rows, boxes, arcs, spread ends and badge places (pure, tested: no two badges overlap, ends nest); `picked(graph, pick)`: the arrows a pick selects |
 | `frontend/src/configview.js` | Draws graphLayout's rows, boxes and arrows; trims text on a canvas, as the cards |
 | `frontend/src/main.js` | The switch and its name; the defaults config found among the loaded configs (newest version of the id); the footer's key |
 | `studio.css` | Boxes, solid and dashed arrows |

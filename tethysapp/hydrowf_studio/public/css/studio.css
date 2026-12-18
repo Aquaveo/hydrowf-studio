@@ -120,9 +120,25 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .graph-arrow.set path { stroke: var(--slate); stroke-width: 2.2; }
 .graph-arrow.set polygon { fill: var(--slate); }
 .graph-arrow.default path { stroke-dasharray: 5 4; }
-.graph-label { font-size: 11px; font-family: var(--mono, ui-monospace, monospace); fill: var(--ink, #1f2a2e);
-  paint-order: stroke; stroke: #eef2ef; stroke-width: 3px; }
-.graph-arrow:hover path { stroke: var(--accent); }
+.graph-label { font-size: 11px; font-weight: 600; font-family: var(--mono, ui-monospace, monospace); fill: var(--ink, #1f2a2e); }
+.graph-badge { fill: #fff; stroke: var(--slate-line); }
+.graph-arrow path.graph-hit { stroke: transparent; stroke-width: 12; stroke-dasharray: none; }
+.graph-pick { cursor: pointer; }
+.graph-pick:focus { outline: none; }
+.graph-arrow:is(:hover, :focus-visible) path:not(.graph-hit), .graph-arrow.on path:not(.graph-hit) { stroke: var(--accent); }
+.graph-arrow:is(:hover, :focus-visible, .on) :is(polygon) { fill: var(--accent); }
+.graph-arrow:is(:hover, :focus-visible, .on) .graph-badge, .graph-box:is(:focus-visible, .on) rect { stroke: var(--accent); stroke-width: 2; }
+.picking .graph-arrow:not(.on), .picking .graph-box:not(.on) { opacity: 0.25; }
+/* fixed cells: the pairs panel shares the drawing's, which auto-placement would otherwise skip */
+.config-view-head { grid-row: 1; } .config-view-text { grid-column: 1; grid-row: 2; }
+.config-cards { grid-column: 2; grid-row: 2; } .config-view-foot { grid-row: 3; }
+/* the picked arrows' pairs, over the drawing's lower right */
+.graph-detail { grid-column: 2; grid-row: 2; align-self: end; justify-self: end; margin: 12px; max-height: 45%;
+  max-width: min(520px, 90%); overflow: auto; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font-size: 12px; }
+.graph-detail[hidden] { display: none; }
+.graph-detail h4 { margin: 6px 0 2px; font-size: 12px; }
+.graph-detail ul { margin: 0 0 6px; padding-left: 16px; }
 .left, .right { background: var(--panel); overflow: auto; padding: 14px 16px 72px; min-height: 0; }   /* room under the message bar */
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); }
