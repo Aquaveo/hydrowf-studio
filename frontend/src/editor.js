@@ -393,8 +393,9 @@ export class Editor {
     el("rect", { class: "node-box", width: WIDTH, height: heightOf(step, this.tools), rx: 6 }, g);
     el("rect", { class: "node-head", width: WIDTH, height: HEAD - 6, rx: 6 }, g);
     el("rect", { class: "node-ring", x: 4, y: 4, width: WIDTH - 8, height: heightOf(step, this.tools) - 8, rx: 3 }, g);   // running: the doubled line
-    const each = step.for_each ? ` × ${step.for_each}` : "";     // runs once per config of that input
-    el("title", {}, g).textContent = step.for_each ? `${step.name}: runs once per ${step.for_each} chosen` : step.name;
+    const fans = step.for_each && Object.values(step.inputs).some((src) => src?.input === step.for_each);   // a block: runs once
+    const each = fans ? ` × ${step.for_each}` : "";               // runs once per config of that input
+    el("title", {}, g).textContent = fans ? `${step.name}: runs once per ${step.for_each} chosen` : step.name;
     const title = el("text", { class: "node-title", x: 10, y: 17 }, g);
     title.textContent = `${step.name}${each}`;
     let corner = null;

@@ -437,6 +437,12 @@ export function toPipeline(draft, tools, dataSources = []) {
         : "value" in a ? { ...portSpec(a.named, a.port), default: a.value } : portSpec(a.named, askedAs(a.port, dataSources)));
     }
   }
+  for (const [name, spec] of specs) {                       // a config input replaced by a block: nothing to name after
+    if (spec.default_from && !specs.has(spec.default_from)) {
+      const { default_from: _gone, ...rest } = spec;
+      specs.set(name, rest);
+    }
+  }
   const steps = draft.steps.map((s) => {
     const tool = tools[key(s.tool)];
     const inputs = {};
@@ -446,7 +452,7 @@ export function toPipeline(draft, tools, dataSources = []) {
       inputs[port] = run ? { input: run.named } : src;
     }
     return { name: s.name, tool: { ...s.tool }, inputs, ...(Object.keys(s.formats ?? {}).length ? { formats: { ...s.formats } } : {}),
-             ...(s.for_each ? { for_each: s.for_each } : {}) };      // run once per config of that input
+             ...(s.for_each && specs.has(s.for_each) ? { for_each: s.for_each } : {}) };   // once per config of it; a block: once
   });
   const outputs = {};
   for (const r of draft.results) {

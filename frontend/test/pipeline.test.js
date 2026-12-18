@@ -238,6 +238,20 @@ test("a step run once per config, and an input named after a config, survive ope
   assert.deepEqual(P.toPipeline(stored, TOOLS), published);
 });
 
+test("a block in place of the config input a step ran once per, or an input was named after, publishes without them", () => {
+  let d = P.setSource(chain(), "ngiab-preprocess", "feature", { input: true });
+  d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { input: true });
+  const published = P.toPipeline(d, TOOLS);
+  published.steps[0].for_each = "hydrofabric";
+  published.inputs[0].default_from = "hydrofabric";
+  const opened = P.fromPipeline(published);
+  const blocked = P.setSource(opened, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/conus", version: "1.0.0" } });
+  const again = P.toPipeline(blocked, TOOLS);
+  assert.equal(again.inputs.some((i) => i.name === "hydrofabric"), false);
+  assert.equal("default_from" in again.inputs[0], false);            // core refuses a name after an input that's gone
+  assert.equal("for_each" in again.steps[0], false);                 // a block is one config: the step runs once
+});
+
 test("problems name what the registry would refuse", () => {
   assert.deepEqual(P.problems(P.emptyDraft(), TOOLS),
                    ["the pipeline needs an id <namespace>/<name>: lowercase letters, digits and -, a name may also hold .", "the pipeline needs a title",
