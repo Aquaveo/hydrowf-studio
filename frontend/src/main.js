@@ -1050,7 +1050,7 @@ function idLine(entry) {
   const line = document.createElement("small");
   line.className = "id-line num";
   const id = document.createElement("span"), version = document.createElement("span");
-  id.textContent = entry.id;
+  id.append(...entry.id.split(/(?<=[/-])/).flatMap((part, i) => (i ? [document.createElement("wbr"), part] : [part])));
   version.textContent = `@${entry.version}`;
   line.title = `${entry.id}@${entry.version}`;
   line.append(id, version);

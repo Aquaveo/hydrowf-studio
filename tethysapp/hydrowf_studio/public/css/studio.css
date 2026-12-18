@@ -7,7 +7,7 @@
   /* Watershed Atlas: slate boundary ink on map paper, hydrography blue for water (data) and the one action */
   --slate: #22323a; --slate-ink: #eef3f1; --slate-muted: #b9cbd0; --slate-line: #6d8791;
   --bg: #f3f5f2; --panel: #fbfcfb; --sheet: #ffffff; --ink: #1c2a31; --muted: #4f6168; --line: #cfd8d4; --rule: #3d5059;
-  --accent: #1f6fb2; --danger: #a3261c; --ok: #2f7a4f; --run: #8a5a00; --skip: #6b7b81;
+  --accent: #1f6fb2; --danger: #a3261c; --ok: #2f7a4f; --run: #8a5a00; --skip: #5f6f75;
   --node: #ffffff; --node-head: #d7e6e1; --edge: #1f6fb2; --grid: #dfe6e2; --field: #eef2ef;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   color-scheme: light;
@@ -182,9 +182,8 @@ button.entry.entry-main { width: 100%; }
 .entry-main > * { max-width: 100%; }
 .fits[hidden], .arrange[hidden] { display: none; }
 .entry-main > span { font-weight: 500; }
-.id-line { display: flex; min-width: 0; white-space: nowrap; }
-.id-line > :first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.id-line > :last-child { flex: none; }
+.id-line { display: block; min-width: 0; }                 /* wraps at / and - (the <wbr>s), never cut */
+.id-line > :last-child { white-space: nowrap; }
 .entry-main small { color: var(--muted); }
 /* two lines, then an ellipsis: a long title neither runs on nor loses its end in one line (the inspector has it whole) */
 .entry-main > span, .entry-main > small:not(.id-line) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
@@ -246,7 +245,7 @@ details.optional > summary { margin: 14px 0 4px; font-size: 13px; font-weight: 6
 .muted { color: var(--muted); } .small { font-size: 12px; }
 .keep { font-size: 12px; color: var(--muted); }
 .problems { padding-left: 18px; color: var(--muted); }
-h3 { margin: 4px 0 10px; font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+h3 { margin: 4px 0 10px; font-size: 17px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 h4 { margin: 16px 0 4px; font-size: 13px; }
 .results code { font-size: 11px; word-break: break-all; }
 .steps { padding-left: 18px; }
@@ -265,7 +264,6 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .kept code { font-size: 11px; }
 .paused { border: 1px solid var(--run); background: #fbf3e2; border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
 .paused p { margin: 0 0 6px; }
-.data-list-box h3 button[aria-pressed="true"] { font-weight: 600; border-color: var(--rule); background: #d7e6e1; }
 /* the canvas */
 .node-box { fill: var(--node); stroke: var(--rule); stroke-width: 1.5; }
 .node-head { fill: var(--node-head); }
@@ -274,7 +272,7 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .node-ring { display: none; fill: none; pointer-events: none; }
 .node.selected .node-box { stroke: var(--accent); stroke-width: 2.5; }
 .node:focus { outline: none; }
-.node:focus-visible .node-box { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 6 3; }
+.node:focus-visible .node-box { stroke: var(--slate); stroke-width: 3.5; stroke-dasharray: none; }   /* solid: dashed means pending */
 .node.unknown .node-box { stroke: var(--danger); stroke-dasharray: 4 3; }
 .node.status-successful .node-box { stroke: var(--ok); stroke-width: 2.5; }
 /* status by line form too, not colour alone: solid done, dashed waiting, doubled running */
@@ -297,7 +295,7 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .data-box { fill: var(--accent); stroke: #174f80; stroke-width: 1.5; }
 .data-node { cursor: grab; }
 .data-node.selected .data-box { stroke: var(--slate); stroke-width: 3; }
-.data-node:focus-visible .data-box { stroke: var(--slate); stroke-width: 3; stroke-dasharray: 6 3; }
+.data-node:focus-visible .data-box { stroke: var(--slate); stroke-width: 3; stroke-dasharray: none; }
 .data-node.unknown .data-box { fill: #8aa4b8; stroke: var(--danger); stroke-dasharray: 4 3; }
 .data-title { fill: #fff; font-size: 12px; font-weight: 600; pointer-events: none; }
 .data-id { fill: #d6e7f5; font: 10px var(--mono); pointer-events: none; }
