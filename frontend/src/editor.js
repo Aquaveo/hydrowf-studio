@@ -201,6 +201,23 @@ export class Editor {
     return this.toGraph(r.left + r.width / 2 - WIDTH / 2, r.top + r.height / 3);
   }
 
+  /** The canvas on screen in graph units, less a margin and the toolbar strip along its top. */
+  visible() {
+    const r = this.svg.getBoundingClientRect();
+    const a = this.toGraph(r.left + 16, r.top + 56), b = this.toGraph(r.right - 16, r.bottom - 16);
+    return { left: a.x, top: a.y, right: b.x, bottom: b.y };
+  }
+
+  /** Where a new node `h` tall goes (`step`: a step, with room for its slots): `want`, else the nearest clear place on
+   *  screen (P.freeSpot). A step counts with its slots, which sit to its right. */
+  place(want, h, step = false) {
+    const sizeOf = (name) => {
+      const found = this.draft.steps.find((s) => s.name === name);
+      return found ? { w: P.WIDEST, h: heightOf(found, this.tools) } : { w: WIDTH, h: P.BLOCK_H };
+    };
+    return P.freeSpot(this.draft, want, step ? P.WIDEST : WIDTH, h, sizeOf, this.visible());
+  }
+
   toGraph(clientX, clientY) {
     const r = this.svg.getBoundingClientRect();
     return { x: (clientX - r.left - this.view.x) / this.view.k, y: (clientY - r.top - this.view.y) / this.view.k };

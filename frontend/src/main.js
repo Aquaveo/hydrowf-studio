@@ -1062,8 +1062,9 @@ function toolEntry(d, tool) {
   add.append(idLine(tool));
   tagLine(add, tool);
   add.addEventListener("click", () => {
-    const added = P.addStep(draft(), tool, editor.centre());
-    if (update(added.draft)) editor.select({ kind: "step", id: added.name });
+    const added = P.addStep(draft(), tool);
+    const at = editor.place(editor.centre(), heightOf(added.draft.steps.at(-1), state.tools), true);   // clear of the others
+    if (update(P.moveStep(added.draft, added.name, at.x, at.y))) editor.select({ kind: "step", id: added.name });
   });
   row.append(add);
   const using = stepsUsing(d, tool.id);
@@ -1105,13 +1106,17 @@ function dataEntry(d, data, step, fitData) {
       if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
-    const centre = editor.centre();
-    if (update(P.addData(draft(), data, { x: centre.x - 300, y: centre.y }))) {   // left of where a new step goes
+    // left of the selected step, which it may feed next; else left of where a new step goes; never on a node
+    const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
+    const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
+    if (update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) {
       editor.select({ kind: "data", id: P.key(data) });
     }
   });
   return item;
 }
+
+const BLOCK_LEFT = 300;                                     // a new block's offset left of a step: its width and a gap
 
 // ---- publish and run
 
