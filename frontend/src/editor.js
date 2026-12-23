@@ -66,7 +66,7 @@ const focusKey = (node) => (node.dataset.block ? `block:${node.dataset.block}`
 const selectionOf = (node) => (node.dataset.block ? { kind: "data", id: node.dataset.block }
   : node.dataset.slot ? { kind: "slot", id: node.dataset.slot } : { kind: "step", id: node.dataset.step });
 
-export function el(name, attrs = {}, parent = null) {
+function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(NS, name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   if (parent) parent.append(node);
@@ -90,7 +90,7 @@ function route(x1, y1, x2, y2, sourceBottom, targetTop) {
   return curve(x1, y1, x2, y2);
 }
 
-export function curve(x1, y1, x2, y2) {
+function curve(x1, y1, x2, y2) {
   const dx = Math.max(40, Math.abs(x2 - x1) / 2);
   return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
 }
@@ -563,7 +563,7 @@ export class Editor {
 }
 
 /** `view` ({x, y, k}) zoomed by a wheel event over a canvas at `rect`, keeping the point under the pointer still. */
-export function zoomed(view, e, rect) {
+function zoomed(view, e, rect) {
   const k = Math.min(2.5, Math.max(0.3, view.k * Math.exp(-e.deltaY * 0.0015)));
   const px = e.clientX - rect.left;
   const py = e.clientY - rect.top;

@@ -91,16 +91,11 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view-text textarea { flex: 1; min-height: 240px; resize: none; }
 .config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .config-view-text button { align-self: flex-start; }
-.config-graph { width: 100%; height: 100%; min-height: 0; background-color: #eef2ef; cursor: grab; touch-action: none; }
-.config-graph:active { cursor: grabbing; }
 #config-layout { margin-left: auto; flex: none; }
 .studio[data-view="build"][data-config] .config-view:is([data-layout="text"], [data-layout="view"]) { grid-template-columns: 1fr; }
-/* the pane's own switch, in its top right corner: what the pane beside the text shows */
-.config-tabs { grid-column: 2; grid-row: 2; align-self: start; justify-self: end; z-index: 2; margin: 10px 14px; padding: 4px;
-  background: var(--sheet); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 2px 6px rgb(30 45 52 / .12); }
-.config-view[data-layout="text"] :is(.config-outline, .config-graph, .graph-detail, .config-tabs) { display: none; }
+.config-view[data-layout="text"] .config-outline { display: none; }
 .config-view[data-layout="view"] .config-view-text { display: none; }
-.config-view[data-layout="view"] :is(.config-outline, .config-graph, .graph-detail, .config-tabs) { grid-column: 1; }
+.config-view[data-layout="view"] .config-outline { grid-column: 1; }
 /* the outline: a row per key, objects and lists opening in place; keys in the sans, values in the mono */
 .config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet); }
 .outline-list { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
@@ -119,41 +114,10 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .o-size { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--muted); }
 .config-view-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 16px 60px;
   border-top: 1px solid var(--line); background: var(--panel); }
-.config-view-foot .muted.small { margin-left: auto; }
-/* the graph tab (docs/design/graph-tab.md): solid arrows are set in the config, dashed ones are defaults */
-#config-tabs { flex-wrap: nowrap; }
+#config-expand { margin-left: auto; }
 #config-back { flex: none; white-space: nowrap; }
-.graph-row-title { font-size: 12px; font-weight: 600; fill: var(--muted, #5b6b70); }
-.graph-box rect { fill: var(--node); stroke: var(--rule); stroke-width: 1.2; }
-.graph-box.source rect { fill: #e8e2d2; }
-.graph-box.outside rect, .graph-box.unknown rect { fill: #fff; stroke: var(--danger); stroke-dasharray: 4 3; }
-.graph-box-text { font-size: 13px; font-weight: 600; }
-.graph-arrow path { fill: none; stroke: var(--slate-line); stroke-width: 1.5; }
-.graph-arrow polygon { fill: var(--slate-line); }
-.graph-arrow.set path { stroke: var(--slate); stroke-width: 2.2; }
-.graph-arrow.set polygon { fill: var(--slate); }
-.graph-arrow.default path { stroke-dasharray: 5 4; }
-.graph-arrow.clash path:not(.graph-hit) { stroke: var(--danger); }
-.graph-arrow.clash polygon { fill: var(--danger); }
-#config-graph-detail .clash { color: var(--danger); }
-.graph-label { font-size: 11px; font-weight: 600; font-family: var(--mono, ui-monospace, monospace); fill: var(--ink, #1f2a2e); }
-.graph-badge { fill: #fff; stroke: var(--slate-line); }
-.graph-arrow path.graph-hit { stroke: transparent; stroke-width: 12; stroke-dasharray: none; }
-.graph-pick { cursor: pointer; }
-.graph-pick:focus { outline: none; }
-.graph-arrow:is(:hover, :focus-visible) path:not(.graph-hit), .graph-arrow.on path:not(.graph-hit) { stroke: var(--accent); }
-.graph-arrow:is(:hover, :focus-visible, .on) :is(polygon) { fill: var(--accent); }
-.graph-arrow:is(:hover, :focus-visible, .on) .graph-badge, .graph-box:is(:focus-visible, .on) rect { stroke: var(--accent); stroke-width: 2; }
-.picking .graph-arrow:not(.on), .picking .graph-box:not(.on) { opacity: 0.25; }
-/* fixed cells: the pairs panel shares the drawing's, which auto-placement would otherwise skip */
-.config-view-head { grid-row: 1; } .config-view-text { grid-column: 1; grid-row: 2; }
-.config-graph { grid-column: 2; grid-row: 2; } .config-view-foot { grid-row: 3; }
-/* the picked arrows' pairs, over the drawing's lower right */
-.graph-detail { grid-column: 2; grid-row: 2; align-self: end; justify-self: end; margin: 12px; max-height: 45%;
-  max-width: min(520px, 90%); overflow: auto; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line);
-  border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); font-size: 12px; }
-.graph-detail h4 { margin: 6px 0 2px; font-size: 12px; }
-.graph-detail ul { margin: 0 0 6px; padding-left: 16px; }
+/* fixed cells: the text and the outline share row 2 */
+.config-view-head { grid-row: 1; } .config-view-text { grid-column: 1; grid-row: 2; } .config-view-foot { grid-row: 3; }
 .left, .right { background: var(--panel); overflow: auto; padding: 14px 16px 72px; min-height: 0; }   /* room under the message bar */
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); }
