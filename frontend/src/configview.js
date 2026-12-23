@@ -4,8 +4,9 @@ import { outlineRows } from "./configs.js";
 
 /** The outline of `value` in `box`: a row per key, an object or list opening in place. `open` holds the open paths
  *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds).
- *  Each row carries its path (data-at, as JSON); the one at `selected` is marked (aria-current). */
-export function drawOutline(box, value, open, selected = null) {
+ *  Each row carries its path (data-at, as JSON); the one at `selected` is marked (aria-current). `value` is the
+ *  setting at `root` (a path): the outline may start from any branch. */
+export function drawOutline(box, value, open, selected = null, root = []) {
   const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
   const list = (node, path) => {
     const ul = document.createElement("ul");
@@ -31,7 +32,7 @@ export function drawOutline(box, value, open, selected = null) {
     }
     return ul;
   };
-  box.replaceChildren(list(value, []));
+  box.replaceChildren(list(value, root));
 }
 
 
@@ -81,4 +82,22 @@ export function caretLine(textarea) {
   let line = 1;
   for (let i = textarea.value.indexOf("\n"); i !== -1 && i < textarea.selectionStart; i = textarea.value.indexOf("\n", i + 1)) line++;
   return line;
+}
+
+/** The breadcrumb (configs.js crumbs) in `nav`: a level that can be the outline's root is a button (data-focus, its
+ *  path as JSON); the current root is marked; a plain value at the end is text. */
+export function drawCrumbs(nav, items) {
+  nav.replaceChildren(...items.map((c) => {
+    const button = c.focusable && !c.current;
+    const crumb = document.createElement(button ? "button" : "span");
+    crumb.className = "crumb";
+    crumb.textContent = c.label;
+    if (button) {
+      crumb.type = "button";
+      crumb.dataset.focus = JSON.stringify(c.path);
+      crumb.title = c.path.length ? "Show only this in the outline" : "Show the whole config";
+    }
+    if (c.current) crumb.setAttribute("aria-current", "location");
+    return crumb;
+  }));
 }

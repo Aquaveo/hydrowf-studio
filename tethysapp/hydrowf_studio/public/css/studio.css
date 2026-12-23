@@ -107,6 +107,17 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view[data-layout="view"] .config-outline { grid-column: 1; }
 /* the outline: a row per key, objects and lists opening in place; keys in the sans, values in the mono */
 .config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet); }
+/* the outline's header (kept in sight while it scrolls): where you are, each level a way to show only that */
+.outline-head { position: sticky; top: -12px; z-index: 2; margin: -12px -16px 10px; padding: 9px 16px; background: var(--sheet);
+  border-bottom: 1px solid var(--line); }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; font-size: 13px; }
+.crumbs .crumb { padding: 2px 7px; border: 0; border-radius: 4px; background: none; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.crumbs button.crumb { color: var(--accent); cursor: pointer; }
+.crumbs button.crumb:hover { background: var(--field); text-decoration: underline; text-underline-offset: 3px; }
+.crumbs .crumb[aria-current] { background: var(--slate); color: var(--slate-ink); }
+.crumbs .crumb + .crumb { position: relative; margin-left: 16px; }
+.crumbs .crumb + .crumb::before { content: ""; position: absolute; left: -11px; top: 50%; width: 5px; height: 5px; margin-top: -3px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .outline-list { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
 .outline-root { padding-left: 0; border-left: 0; }
 .outline-list li { margin: 0; }

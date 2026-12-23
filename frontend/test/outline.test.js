@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTLINE_ROWS, jsonLines, openTo, outlineRows, pathAtLine } from "../src/configs.js";
+import { OUTLINE_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, valueAt } from "../src/configs.js";
 
 const VALUE = { models: ["sloth", "nom"], connections: [{ model: "cfe", from: "forcing" }], time: { step: 3600 },
                 none: null, on: true, empty: {}, list: [] };
@@ -64,4 +64,20 @@ test("pathAtLine finds the innermost setting a line belongs to, its closing brac
   assert.deepEqual(pathAtLine(spans, lineOf(["time"])[0]), ["time"]);
   assert.deepEqual(pathAtLine(spans, 1), []);
   assert.deepEqual(pathAtLine(jsonLines("plain"), 1), []);
+});
+
+test("valueAt follows a path; focusable is an object or list with something in it", () => {
+  assert.equal(valueAt(VALUE, ["connections", 0, "model"]), "cfe");
+  assert.equal(valueAt(VALUE, ["time", "step", "deeper"]), undefined);
+  assert.deepEqual([VALUE.time, VALUE.models, VALUE.empty, VALUE.list, 3, null].map(focusable), [true, true, false, false, false, false]);
+});
+
+test("the breadcrumb is All and each level of the selection; the focus is the current one", () => {
+  const trail = (c) => c.map((x) => [x.label, x.focusable, x.current]);
+  assert.deepEqual(trail(crumbs(VALUE, [], ["connections", 0, "model"])),
+    [["All", true, true], ["connections", true, false], ["[0]", true, false], ["model", false, false]]);
+  assert.deepEqual(trail(crumbs(VALUE, ["connections"], ["connections", 0])),
+    [["All", true, false], ["connections", true, true], ["[0]", true, false]]);
+  assert.deepEqual(crumbs(VALUE, ["connections"], ["time"]).map((x) => x.label), ["All", "connections"], "a selection outside the focus: the focus's path");
+  assert.deepEqual(crumbs(VALUE, [], null).map((x) => x.label), ["All"]);
 });

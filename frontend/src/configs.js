@@ -184,3 +184,22 @@ export function pathAtLine(spans, line) {
   for (const [key, [first, last]] of spans) if (first <= line && line <= last && first >= start) [best, start] = [key, first];
   return JSON.parse(best);
 }
+
+/** The value at `path` in `value`, or undefined when there is none. */
+export function valueAt(value, path) {
+  return path.reduce((v, k) => (nested(v) ? v[k] : undefined), value);
+}
+
+/** Whether `v` can be the outline's root: an object or list with something in it. */
+export const focusable = (v) => nested(v) && entriesOf(v).length > 0;
+
+/** The breadcrumb over the outline: All, then each level of the selected setting's path (or of the focus, when
+ *  nothing inside it is selected). [{label, path, focusable, current}]: `current` is the outline's root. */
+export function crumbs(value, focus, selected) {
+  const inside = selected && focus.every((k, i) => selected[i] === k);
+  const path = inside ? selected : focus;
+  return [[], ...path.map((_, i) => path.slice(0, i + 1))].map((p) => ({
+    label: p.length ? (typeof p.at(-1) === "number" ? `[${p.at(-1)}]` : p.at(-1)) : "All",
+    path: p, focusable: focusable(valueAt(value, p)), current: p.length === focus.length,
+  }));
+}
