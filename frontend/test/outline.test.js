@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTLINE_ROWS, SEARCH_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, searchRows, valueAt } from "../src/configs.js";
+import { OUTLINE_ROWS, SEARCH_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, searchRows, valueAt, widenTo } from "../src/configs.js";
 
 const VALUE = { models: ["sloth", "nom"], connections: [{ model: "cfe", from: "forcing" }], time: { step: 3600 },
                 none: null, on: true, empty: {}, list: [] };
@@ -30,7 +30,8 @@ test("a plain root is one row; a long one stops at OUTLINE_ROWS and says how man
   const many = Object.fromEntries(Array.from({ length: OUTLINE_ROWS + 20 }, (_, i) => [`cat-${i}`, { k: i }]));
   const rows = outlineRows(many);
   assert.equal(rows.length, OUTLINE_ROWS + 1);
-  assert.deepEqual(shown([rows.at(-1)]), [["…", "20 more (in the text)", null]]);
+  assert.deepEqual(shown([rows.at(-1)]), [["…", "20 more", null]]);
+  assert.equal(rows.at(-1).more, 20);
   const opened = openTo(many, Infinity);                                       // only what is drawn is opened
   assert.ok(opened.has(JSON.stringify([`cat-${OUTLINE_ROWS - 1}`])) && !opened.has(JSON.stringify([`cat-${OUTLINE_ROWS}`])));
 });
@@ -96,4 +97,18 @@ test("search lists SEARCH_ROWS matches and counts the rest", () => {
   const { rows, total } = searchRows(many, "init_config");
   assert.equal(rows.length, SEARCH_ROWS);
   assert.equal(total, SEARCH_ROWS + 30);
+});
+
+test("a longer limit draws more rows, and says what is left", () => {
+  const many = Object.fromEntries(Array.from({ length: OUTLINE_ROWS + 20 }, (_, i) => [`cat-${i}`, { k: i }]));
+  assert.equal(outlineRows(many, [], OUTLINE_ROWS * 2).length, OUTLINE_ROWS + 20, "all of them, and no more-row");
+  assert.equal(outlineRows(many, [], 10).at(-1).more, OUTLINE_ROWS + 10);
+});
+
+test("widenTo draws each level of a path that sits past a list's first rows", () => {
+  const cats = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`cat-${i}`, { modules: Array.from({ length: 300 }, (_, j) => j) }]));
+  const value = { catchments: cats };
+  const shown = widenTo(value, ["catchments", "cat-420", "modules", 250], new Map());
+  assert.deepEqual([...shown], [['["catchments"]', OUTLINE_ROWS * 3], ['["catchments","cat-420","modules"]', OUTLINE_ROWS * 2]]);
+  assert.deepEqual([...widenTo(value, ["catchments", "cat-3"], new Map())], [], "inside the first rows: nothing to raise");
 });

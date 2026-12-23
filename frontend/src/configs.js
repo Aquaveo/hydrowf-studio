@@ -124,7 +124,7 @@ export function nextVersion(version) {
 
 // ---- the config view's outline (docs/design/config-view.md): a value as rows, each object or list opening in place
 
-export const OUTLINE_ROWS = 200;                           // rows under one key in the outline: the rest are in the text
+export const OUTLINE_ROWS = 200;                           // rows under one key in the outline at first: more on request
 
 const nested = (v) => typeof v === "object" && v !== null;
 const entriesOf = (v) => (Array.isArray(v) ? v.map((item, i) => [i, item]) : Object.entries(v));
@@ -148,15 +148,15 @@ export function openTo(value, depth, path = [], open = new Set()) {
 /** The outline's rows for `node` (at `path` in the config): [{key, text, value, path, at}], a plain value as it is
  *  and an object or list by its size. `at` is the row's own path (an array: a key holding a dot or bracket is never
  *  split); `path` is the same when there is something to open, else null. A plain root is one row, at []; at most
- *  OUTLINE_ROWS rows, then one saying how many more. */
-export function outlineRows(node, path = []) {
+ *  `limit` rows, then one ({more}) saying how many are left. */
+export function outlineRows(node, path = [], limit = OUTLINE_ROWS) {
   const items = nested(node) ? entriesOf(node) : [["value", node]];
-  const rows = items.slice(0, OUTLINE_ROWS).map(([k, item]) => {
+  const rows = items.slice(0, limit).map(([k, item]) => {
     const text = rowText(item), at = nested(node) ? [...path, k] : path;
     return { key: typeof k === "number" ? `[${k}]` : k, text, value: item, at,
              path: nested(item) && text !== "[]" && text !== "{}" ? at : null };
   });
-  if (items.length > OUTLINE_ROWS) rows.push({ key: "…", text: `${items.length - OUTLINE_ROWS} more (in the text)`, value: null, path: null });
+  if (items.length > limit) rows.push({ key: "…", text: `${items.length - limit} more`, more: items.length - limit, value: null, path: null, at: null });
   return rows;
 }
 
@@ -222,4 +222,17 @@ export function searchRows(value, query) {
   if (q && nested(value)) walk(value, []);
   else if (q && rowText(value).toLowerCase().includes(q)) rows.push({ at: [], key: "value", text: rowText(value), size: false }), total = 1;
   return { rows, total };
+}
+
+/** Raises `shown` (a list's path, as JSON -> how many of its rows are drawn) so each level of `path` in `value` is
+ *  drawn: a setting chosen from the text or the search may sit past a list's first OUTLINE_ROWS rows. */
+export function widenTo(value, path, shown) {
+  for (let i = 0; i < path.length; i++) {
+    const parent = valueAt(value, path.slice(0, i)), key = JSON.stringify(path.slice(0, i));
+    if (!nested(parent)) return shown;
+    const index = Array.isArray(parent) ? path[i] : Object.keys(parent).indexOf(path[i]);
+    const needed = Math.ceil((index + 1) / OUTLINE_ROWS) * OUTLINE_ROWS;
+    if (needed > (shown.get(key) ?? OUTLINE_ROWS)) shown.set(key, needed);
+  }
+  return shown;
 }

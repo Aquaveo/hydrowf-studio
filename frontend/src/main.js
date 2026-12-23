@@ -13,7 +13,7 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
+import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, widenTo, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
 import { caretLine, drawCrumbs, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
 import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
@@ -654,6 +654,7 @@ const focusAt = new Map();                                // block key -> the ou
 let crumbNav = null, outlineTree = null;                  // the outline pane: its header's breadcrumb, then the tree
 let searchBox = null;                                     // the header's search: while it holds text, its matches show
 const searchAt = new Map();                               // block key -> what the search box holds
+const shownAt = new Map();                                // block key -> how many rows each long list draws (configview.js)
 
 function openConfigView(k) {
   viewing = k;
@@ -719,7 +720,10 @@ function drawView() {
   if (!focusable(valueAt(value, focus))) focusAt.set(viewing, (focus = []));   // gone after a Read: the whole config
   if (searchBox.value !== query) searchBox.value = query;
   if (query.trim()) drawResults(outlineTree, searchRows(value, query), query, selected);
-  else drawOutline(outlineTree, valueAt(value, focus), cardOpen.get(viewing), selected, focus);
+  else {
+    if (!shownAt.has(viewing)) shownAt.set(viewing, new Map());
+    drawOutline(outlineTree, valueAt(value, focus), cardOpen.get(viewing), selected, focus, shownAt.get(viewing));
+  }
   drawCrumbs(crumbNav, crumbs(value, focus, selected && JSON.parse(selected)));
   if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
 }
@@ -755,6 +759,8 @@ function reveal() {
     const path = JSON.parse(key);
     if (!(focusAt.get(viewing) ?? []).every((k, i) => path[i] === k)) focusAt.set(viewing, []);
     for (let i = 0; i < path.length; i++) cardOpen.get(viewing).add(JSON.stringify(path.slice(0, i)));
+    if (!shownAt.has(viewing)) shownAt.set(viewing, new Map());
+    widenTo(configEdits.get(viewing).value, path, shownAt.get(viewing));   // past a long list's first rows too
   }
   drawView();
   if (key) $("config-outline").querySelector(`li[data-at="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });

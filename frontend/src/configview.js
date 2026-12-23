@@ -1,18 +1,41 @@
 // The config view's right pane (docs/design/config-view.md): the settings as an outline (nested <details>). Pure
 // drawing: main.js owns the value, the open set and the text pane.
-import { outlineRows } from "./configs.js";
+import { OUTLINE_ROWS, outlineRows } from "./configs.js";
+
+const watchers = new WeakMap();                      // an outline's box -> what presses its "show more" buttons
 
 /** The outline of `value` in `box`: a row per key, an object or list opening in place. `open` holds the open paths
  *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds).
  *  Each row carries its path (data-at, as JSON); the one at `selected` is marked (aria-current). `value` is the
- *  setting at `root` (a path): the outline may start from any branch. */
-export function drawOutline(box, value, open, selected = null, root = []) {
+ *  setting at `root` (a path): the outline may start from any branch. `shown` (a list's path as JSON -> how many of
+ *  its rows to draw) grows when a list's "Show more" is pressed, which it is too once it scrolls into view. */
+export function drawOutline(box, value, open, selected = null, root = [], shown = new Map()) {
   const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
+  watchers.get(box)?.disconnect();
+  const watcher = new IntersectionObserver((seen) => { for (const s of seen) if (s.isIntersecting) s.target.click(); });
+  watchers.set(box, watcher);
   const list = (node, path) => {
-    const ul = document.createElement("ul");
-    ul.className = path.length ? "outline-list" : "outline-list outline-root";
-    for (const row of outlineRows(node, path)) {
+    const ul = document.createElement("ul"), listAt = JSON.stringify(path), limit = shown.get(listAt) ?? OUTLINE_ROWS;
+    ul.className = path.length === root.length ? "outline-list outline-root" : "outline-list";
+    for (const row of outlineRows(node, path, limit)) {
       const li = document.createElement("li");
+      if (row.more) {                                     // the list's last row: draw the next rows in this list alone
+        const more = Object.assign(document.createElement("button"), { type: "button", className: "outline-more" });
+        more.textContent = `Show ${Math.min(row.more, OUTLINE_ROWS)} more · ${row.more} left`;
+        more.addEventListener("click", (e) => {
+          e.stopPropagation();                            // not a click on the branch's row: it selects nothing
+          watcher.unobserve(more);
+          shown.set(listAt, limit + OUTLINE_ROWS);
+          const keyboard = document.activeElement === more, next = list(node, path);
+          ul.replaceWith(next);
+          if (keyboard) next.children[limit]?.querySelector("summary, button")?.focus();   // on to the first new row
+        }, { once: true });
+        watcher.observe(more);
+        li.className = "outline-more-row";
+        li.append(more);
+        ul.append(li);
+        continue;
+      }
       const key = span("o-key", row.key), text = span(row.path ? "o-size" : "o-value", row.text);
       ul.append(li);
       if (row.at) li.dataset.at = JSON.stringify(row.at);
