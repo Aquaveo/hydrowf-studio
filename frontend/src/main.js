@@ -644,18 +644,14 @@ function textEditor(work, schema) {
 // ---- the config view (docs/design/config-view.md): a config's text beside its structure, in the canvas's place
 
 let viewing = null;                                       // the config block the view shows, while it is open
-const cardOpen = new Map();                               // block key -> the outline's open paths (as JSON)
+const views = new Map();                                  // block key -> how its view was left (see configView)
+const viewState = () => views.get(viewing);
 const OUTLINE_DEPTH = 3;                                  // a config opens this deep: enough to see its shape
 let layout = "both";                                      // what the view shows: "text", "both" or "view" (kept while open)
-const selectedAt = new Map();                             // block key -> the selected setting's path (as JSON), or none
 const spanCache = new WeakMap();                          // a value -> jsonLines(value): where each setting is in its text
 let band = null;                                          // places the band behind the selected setting's lines
-const focusAt = new Map();                                // block key -> the outline's root (a path; [] is the whole config)
 let crumbNav = null, outlineTree = null;                  // the outline pane: its header's breadcrumb, then the tree
 let searchBox = null;                                     // the header's search: while it holds text, its matches show
-const searchAt = new Map();                               // block key -> what the search box holds
-const shownAt = new Map();                                // block key -> how many rows each long list draws (configview.js)
-const tablesAt = new Map();                               // block key -> the lists shown as a table (configview.js)
 
 function openConfigView(k) {
   viewing = k;
@@ -683,7 +679,14 @@ function configView() {
   if (!config) return closeConfigView();
   const schema = state.dataSources.find((e) => e.kind === "schema" && P.key(e) === P.key(config.type));
   const work = configEdit(k, config);
-  if (!cardOpen.has(k)) cardOpen.set(k, openTo(work.value, OUTLINE_DEPTH));
+  if (!views.has(k)) views.set(k, {
+    open: openTo(work.value, OUTLINE_DEPTH),              // the outline's open paths (as JSON)
+    selected: null,                                       // the selected setting's path (as JSON)
+    focus: [],                                            // the outline's root ([] is the whole config)
+    search: "",                                           // what the search box holds
+    shown: new Map(),                                     // how many rows each long list draws (configview.js)
+    tables: new Set(),                                    // the lists shown as a table (configview.js)
+  });
   $("config-view-title").textContent = d.labels?.[k] || config.title || k;
   $("config-view-id").textContent = `${k} · follows ${P.key(config.type)}`;
   const pane = $("config-view-text");                    // rebuilt only when its text changes: typing keeps the caret
@@ -696,9 +699,9 @@ function configView() {
     const follow = () => { if (configEdits.get(viewing).text === null) select(pathAtLine(spansOf(work.value), caretLine(text)), "text"); };
     text.addEventListener("click", follow);
     text.addEventListener("keyup", (e) => { if (e.key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(e.key)) follow(); });
-    const kept = selectedAt.get(k);                       // a new text (Read): the band finds the selection's new lines
+    const kept = views.get(k).selected;                       // a new text (Read): the band finds the selection's new lines
     if (kept && work.text === null) band(spansOf(work.value).get(kept) ?? null);
-    for (const path of openTo(work.value, OUTLINE_DEPTH)) cardOpen.get(k).add(path);   // a new value opens as at first
+    for (const path of openTo(work.value, OUTLINE_DEPTH)) views.get(k).open.add(path);   // a new value opens as at first
     if (inside) pane.querySelector("button").focus();     // Read was pressed: focus stays on it
   }
   drawView();
@@ -712,20 +715,17 @@ function drawView() {
   const pane = layout !== "text";
   $("config-view").dataset.layout = layout;
   for (const b of $("config-layout").children) b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
-  const query = searchAt.get(viewing) ?? "";
+  const v = viewState(), query = v.search;
   for (const id of ["config-expand", "config-collapse"]) $(id).hidden = !pane || !!query.trim();
   if (!pane) return;                                       // text alone: nothing to draw
   const focused = document.activeElement?.closest?.("#config-outline details")?.dataset.path;   // a redraw keeps the keyboard on its row
-  const value = configEdits.get(viewing).value, selected = selectedAt.get(viewing) ?? null;
-  let focus = focusAt.get(viewing) ?? [];
-  if (!focusable(valueAt(value, focus))) focusAt.set(viewing, (focus = []));   // gone after a Read: the whole config
+  const value = configEdits.get(viewing).value, selected = v.selected;
+  if (!focusable(valueAt(value, v.focus))) v.focus = [];   // gone after a Read: the whole config
+  const focus = v.focus;
   if (searchBox.value !== query) searchBox.value = query;
   if (query.trim()) drawResults(outlineTree, searchRows(value, query), query, selected);
   else {
-    if (!shownAt.has(viewing)) shownAt.set(viewing, new Map());
-    if (!tablesAt.has(viewing)) tablesAt.set(viewing, new Set());
-    drawOutline(outlineTree, valueAt(value, focus), { open: cardOpen.get(viewing), selected, root: focus,
-                                                       shown: shownAt.get(viewing), tables: tablesAt.get(viewing) });
+    drawOutline(outlineTree, valueAt(value, focus), { ...v, root: focus });
   }
   drawCrumbs(crumbNav, crumbs(value, focus, selected && JSON.parse(selected)));
   if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
@@ -742,11 +742,11 @@ function spansOf(value) {
  *  outline opens down to its row and scrolls to it. The text follows only while it reads as the outline's value. */
 function select(path, from) {
   const key = JSON.stringify(path), work = configEdits.get(viewing), outline = $("config-outline");
-  selectedAt.set(viewing, key);
+  viewState().selected = key;
   if (from === "text") reveal();
   else {
     markRow(outline, key);
-    drawCrumbs(crumbNav, crumbs(work.value, focusAt.get(viewing) ?? [], path));
+    drawCrumbs(crumbNav, crumbs(work.value, viewState().focus, path));
   }
   const lines = work.text === null ? spansOf(work.value).get(key) : null;
   band?.(lines ?? null);
@@ -757,13 +757,12 @@ function select(path, from) {
 /** Draws the outline open down to the selected setting and scrolls to its row (a focus it is outside of goes back
  *  to All); with nothing selected, just draws it. */
 function reveal() {
-  const key = selectedAt.get(viewing);
+  const v = viewState(), key = v.selected;
   if (key) {
     const path = JSON.parse(key);
-    if (!(focusAt.get(viewing) ?? []).every((k, i) => path[i] === k)) focusAt.set(viewing, []);
-    for (let i = 0; i < path.length; i++) cardOpen.get(viewing).add(JSON.stringify(path.slice(0, i)));
-    if (!shownAt.has(viewing)) shownAt.set(viewing, new Map());
-    widenTo(configEdits.get(viewing).value, path, shownAt.get(viewing));   // past a long list's first rows too
+    if (!v.focus.every((k, i) => path[i] === k)) v.focus = [];
+    for (let i = 0; i < path.length; i++) v.open.add(JSON.stringify(path.slice(0, i)));
+    widenTo(configEdits.get(viewing).value, path, v.shown);   // past a long list's first rows too
   }
   drawView();
   if (key) drawnAt($("config-outline"), key)?.scrollIntoView({ block: "nearest" });
@@ -2266,14 +2265,14 @@ function wire() {
     placeholder: "Find a key or value" });
   searchBox.setAttribute("aria-label", "Find a key or value in the settings");
   searchBox.addEventListener("input", () => {             // a cleared search shows the outline at the selection
-    searchAt.set(viewing, searchBox.value);
+    viewState().search = searchBox.value;
     if (searchBox.value.trim()) drawView(); else reveal();
   });
   searchBox.addEventListener("keydown", (e) => {          // Escape clears the search before it closes the view
     if (e.key !== "Escape" || !searchBox.value) return;
     e.preventDefault();
     e.stopPropagation();
-    searchAt.set(viewing, "");
+    viewState().search = "";
     reveal();
   });
   outlineHead.append(searchBox, crumbNav);
@@ -2282,7 +2281,7 @@ function wire() {
   crumbNav.addEventListener("click", (e) => {
     const crumb = e.target.closest("button[data-focus]");
     if (!crumb) return;
-    focusAt.set(viewing, JSON.parse(crumb.dataset.focus));
+    viewState().focus = JSON.parse(crumb.dataset.focus);
     drawView();
     $("config-outline").scrollTop = 0;
   });
@@ -2290,8 +2289,8 @@ function wire() {
     const row = e.target.closest("[data-at]");          // an outline row, a search match, a table row or cell
     if (row) select(JSON.parse(row.dataset.at), "outline");
   });
-  $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, EXPAND_DEPTH)); drawView(); });
-  $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawView(); });
+  $("config-expand").addEventListener("click", () => { viewState().open = openTo(configEdits.get(viewing).value, EXPAND_DEPTH); drawView(); });
+  $("config-collapse").addEventListener("click", () => { viewState().open = new Set(); drawView(); });
   $("config-layout").addEventListener("click", (e) => {
     const picked = e.target.closest("[data-layout]");
     if (!picked) return;
