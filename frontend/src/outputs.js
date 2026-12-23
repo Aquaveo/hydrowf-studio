@@ -96,3 +96,25 @@ export function configBody(fields, schema) {
     visibility: fields.visibility, schema, ...(description ? { description } : {}), ...tagged(fields),
   };
 }
+
+// ---- a config added from a file (docs/design/library.md §3): read as text by config-text/, published as an entry
+
+export const MAX_CONFIG_FILE = 2 * 1024 * 1024;           // larger files can't hold a config (256 KB as JSON): not read
+
+/** The schemas a config can follow, for the Add dialog: every version the user can see, by id, newest first. */
+export function schemaChoices(entries) {
+  return entries.filter((e) => e.kind === "schema").sort((a, b) => (a.id === b.id ? byVersion(b, a) : a.id < b.id ? -1 : 1));
+}
+
+/** Why a value read from a file can't be a config, or null: a config is an object of settings. */
+export function configValueProblem(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? null
+    : "a config is an object of settings ({…}), not a list or a single value";
+}
+
+/** The entry publishing a config read from a file: the fields publishProblem(fields, "config") accepted, as data's
+ *  are sent, and the schema it follows ("<id>@<version>") as {id, version}. */
+export function configEntry(fields, schema, value) {
+  const at = schema.lastIndexOf("@");
+  return { kind: "config", ...publishBody(fields), type: { id: schema.slice(0, at), version: schema.slice(at + 1) }, value };
+}

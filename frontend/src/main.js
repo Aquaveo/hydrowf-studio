@@ -4,10 +4,11 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { dataFits, groups, matches, stepsUsing, tagChoices, toolFits } from "./library.js";
+import { dataFits, groups, matches, shelf, stepsUsing, tagChoices, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
-import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem } from "./outputs.js";
+import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices, publishBody, publishProblem,
+  schemaChoices } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
@@ -1064,6 +1065,8 @@ function palette() {
     $(`${kind}-count`).textContent = shownOf[kind].length;
     $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
   }
+  const addable = { data: "+ Add data…", configs: "+ Add a config…" }[libraryKind];   // tools and pipelines: not yet
+  Object.assign($("lib-add"), { hidden: !addable, textContent: addable ?? "" });
   const shown = shownOf[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
@@ -1186,15 +1189,21 @@ function dataEntry(d, data, step, fitData) {
       if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
       return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
     }
-    if (P.dataBlocks(draft()).includes(P.key(data))) return editor.select({ kind: "data", id: P.key(data) });   // already there
-    // left of the selected step, which it may feed next; else left of where a new step goes; never on a node
-    const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
-    const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
-    if (update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) {
-      editor.select({ kind: "data", id: P.key(data) });
-    }
+    placeData(data);
   });
   return item;
+}
+
+/** Puts `data` (a data source or config) on the canvas and selects it: left of the selected step, which it may feed
+ *  next, else left of where a new step goes; never on a node. One already there is just selected. Whether it is
+ *  there now: a published pipeline is refused (update says so). */
+function placeData(data) {
+  if (P.dataBlocks(draft()).includes(P.key(data))) { editor.select({ kind: "data", id: P.key(data) }); return true; }
+  const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
+  const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
+  if (!update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) return false;
+  editor.select({ kind: "data", id: P.key(data) });
+  return true;
 }
 
 const BLOCK_LEFT = 300;                                     // a new block's offset left of a step: its width and a gap
@@ -1536,7 +1545,7 @@ async function pollJob(job) {
   jobPanel();
   canvas();                                                 // the statuses only: the side panel keeps what's typed
   if (ACTIVE.includes(job.record?.status)) pollTimer = setTimeout(() => pollJob(job), POLL_MS);
-  else if (finished) { listJobs(); listData(); }            // it ended while shown: the counts and storage changed
+  else if (finished) { listJobs(); listLibrary(); }            // it ended while shown: the counts and storage changed
 }
 
 /** The open step's log, read into the job; a failure is noted under the log, the job's own view carries on. */
@@ -1813,7 +1822,7 @@ function openPublish(job, ref) {
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
       job.published.add(ref);
       if (state.job === job) jobPanel();
-      listData();
+      listLibrary();
     } catch (err) {
       failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
     } finally {
@@ -1896,14 +1905,17 @@ function resultList(job) {
 // ---- data: the user's own and public data sources (/ogc's /data), their files and catalog links
 
 let dataMine = true;
+let shelfKind = "data";                                     // what the Library view lists: "data" or "configs"
 let dataGeneration = 0;                                     // a newer listing wins over a slower older one
 let datumGeneration = 0;                                    // and a newer detail (or a tab switch) over an older one
 
-async function listData() {
+async function listLibrary() {
   const mine = dataMine;
   const generation = ++dataGeneration;
   $("data-mine").setAttribute("aria-pressed", String(mine));
   $("data-public").setAttribute("aria-pressed", String(!mine));
+  for (const kind of ["data", "configs"]) $(`shelf-${kind}`).setAttribute("aria-pressed", String(shelfKind === kind));
+  if (shelfKind === "configs") return listConfigs(mine, generation);
   // the usage is its own call: without `downloads`, or with the bucket down, /ogc can't say it, and the list still shows
   api.usage().then((usage) => {
     if (generation !== dataGeneration) return;
@@ -1919,24 +1931,95 @@ async function listData() {
     if (generation !== dataGeneration) return;
     answered();
     const shown = mine ? entries : sharedOrPublic(entries);
-    $("data-list").replaceChildren(...shown.map((entry) => {
-      const item = document.createElement("button");
-      item.className = "job";
-      item.innerHTML = "<strong></strong><small><span class='num'></span><span></span></small>";
-      item.querySelector("strong").textContent = entry.title || entry.id;
-      item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
-      item.querySelector("small span:last-child").textContent = ` · ${entry.type?.id ?? ""} · ${entry.visibility}`;
-      item.addEventListener("click", () => {
-        for (const row of $("data-list").children) row.setAttribute("aria-pressed", String(row === item));
-        showDatum(entry, mine);
-      });
-      return item;
-    }));
+    $("data-list").replaceChildren(...shown.map((entry) =>
+      libraryRow(entry, ` · ${entry.type?.id ?? ""} · ${entry.visibility}`, () => showDatum(entry, mine))));
     if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No public data yet.";
   } catch (err) {
     if (generation !== dataGeneration) return;
     $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
     failed(err);
+  }
+}
+
+/** A row of the Library's list: the entry's title, its id@version and `detail`; pressing it marks it and calls `pick`. */
+function libraryRow(entry, detail, pick) {
+  const item = document.createElement("button");
+  item.className = "job";
+  item.innerHTML = "<strong></strong><small><span class='num'></span><span></span></small>";
+  item.querySelector("strong").textContent = entry.title || entry.id;
+  item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
+  item.querySelector("small span:last-child").textContent = detail;
+  item.addEventListener("click", () => {
+    for (const row of $("data-list").children) row.setAttribute("aria-pressed", String(row === item));
+    pick();
+  });
+  return item;
+}
+
+/** The Library's configs: one row per id (library.js shelf), its newest version on show. */
+async function listConfigs(mine, generation) {
+  try {
+    const rows = shelf(await api.configs(), NAMESPACES, mine);
+    if (generation !== dataGeneration) return;
+    answered();
+    $("data-list").replaceChildren(...rows.map((versions) => libraryRow(versions[0],
+      ` · follows ${versions[0].type?.id ?? "?"}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`,
+      () => showConfig(versions, mine))));
+    if (!rows.length) $("data-list").textContent = mine ? "No configs yet: + Add… one from a JSON or YAML file." : "No public configs yet.";
+  } catch (err) {
+    if (generation !== dataGeneration) return;
+    $("data-list").replaceChildren();
+    failed(err);
+  }
+}
+
+/** A config in the Library's detail pane: about it, its versions (the user's own can be withdrawn), the settings of
+ *  `picked` as an outline, and a way onto the canvas. */
+function showConfig(versions, mine, picked = versions[0]) {
+  datumGeneration += 1;                                     // a data detail still loading lands nowhere
+  const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const head = el("div");
+  head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
+              el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`,
+                       picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+  const list = el("ul", "", "results versions");
+  for (const v of versions) {
+    const li = el("li"), pick = Object.assign(el("button", v.version, "small"), { type: "button" });
+    pick.setAttribute("aria-pressed", String(v === picked));
+    pick.addEventListener("click", () => showConfig(versions, mine, v));
+    li.append(pick, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
+    if (mine) {
+      const withdraw = Object.assign(el("button", "Withdraw", "small danger"), { type: "button" });
+      withdraw.addEventListener("click", () => withdrawConfig(v, withdraw));
+      li.append(withdraw);
+    }
+    list.append(li);
+  }
+  const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
+  use.addEventListener("click", () => {
+    view("build");
+    if (placeData(picked)) say(`${picked.id}@${picked.version} is on the canvas: drag it to the input it feeds`);
+  });
+  const settings = el("div", "", "library-peek");
+  $("datum").replaceChildren(head, el("h5", "Versions"), list, el("h5", `Settings of ${picked.version}`), settings, use);
+  drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
+}
+
+/** Withdraws one of the user's config versions, after asking: it leaves listings, past runs keep it. */
+async function withdrawConfig(entry, button) {
+  if (!confirm(`Withdraw ${entry.id}@${entry.version}? It leaves the library and can't be picked for new runs; ` +
+               "pipelines and runs that name it keep it. Its version number can't be published again.")) return;
+  button.disabled = true;                                   // one withdrawal per click
+  try {
+    await api.withdraw(idParts(entry.id), entry.version);
+    answered();
+    say(`withdrew ${entry.id}@${entry.version}`);
+    $("datum").replaceChildren();
+    listLibrary();
+    refreshCatalogue();
+  } catch (err) {
+    failed(err, say, "it may be withdrawn already: Refresh shows");
+    button.disabled = false;
   }
 }
 
@@ -2019,7 +2102,7 @@ async function showDatum(entry, mine) {
         answered();
         say(deletedText(detail.id, detail.version, answer));
         if (generation === datumGeneration) box.replaceChildren();   // unless another entry is shown by now
-        listData();
+        listLibrary();
       } catch (err) {
         failed(err, say, "it may be deleted already; deleting again is safe");
         remove.disabled = false;
@@ -2029,11 +2112,51 @@ async function showDatum(entry, mine) {
   }
 }
 
-// ---- uploads: files straight to S3 with the keys /ogc hands out, then published as the user's data
+// ---- adding to the library (docs/design/library.md): data, files straight to S3 with the keys /ogc hands out, then
+// published as the user's data; a config, a JSON or YAML file read by config-text/ and published as an entry
 
 let chosen = { files: [], folder: false };   // from an input's Files (upload.js selection), never re-made from entries
 let written = null;                 // {key, uploadId, items, folder}: written to S3, its publish not accepted yet
 let uploading = false;              // while true the dialog stays open and its selection can't change
+let addKind = "data";               // what the Add dialog adds: "data" or "config"
+let configFile = null;              // the config file chosen in the Add dialog
+
+/** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
+function setAddKind(kind) {
+  addKind = kind;
+  for (const b of $("add-kind").children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+  for (const [k, id] of [["data", "add-data"], ["config", "add-config"]]) Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
+  $("upload-start").textContent = kind === "data" ? "Upload and publish" : "Publish";
+  $("upload-error").textContent = "";
+}
+
+/** Publishes the chosen file as a config: read as hydrowf-core reads a config upload, then checked by the registry. */
+async function addConfig(form) {
+  const error = $("upload-error"), fields = idFields(form);
+  const problem = (configFile ? null : "choose a JSON or YAML file")
+    ?? (configFile.size > MAX_CONFIG_FILE ? `${configFile.name} is ${size(configFile.size)}: a config is at most 256 KB as JSON` : null)
+    ?? (fields.schema ? null : "choose the schema it follows") ?? publishProblem(fields, "config");
+  if (problem) { error.textContent = problem; return; }
+  const start = $("upload-start");
+  start.disabled = true;                                    // one publish per click
+  error.textContent = "";
+  try {
+    const { value } = await api.configText(await configFile.text());
+    const valueProblem = configValueProblem(value);
+    if (valueProblem) { error.textContent = valueProblem; return; }
+    const stored = await api.publish(configEntry(fields, fields.schema, value));
+    answered();
+    $("upload-dialog").close();
+    say(`published ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
+        "it is under Mine in the library's Configs");
+    refreshCatalogue();
+    listLibrary();
+  } catch (err) {
+    failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
+  } finally {
+    start.disabled = false;
+  }
+}
 
 function showChosen() {
   const total = chosen.files.reduce((sum, f) => sum + f.size, 0);
@@ -2046,20 +2169,31 @@ function showChosen() {
 function busy(on) {
   uploading = on;
   for (const id of ["upload-start", "upload-cancel", "upload-files", "upload-folder"]) $(id).disabled = on;
+  for (const b of $("add-kind").children) b.disabled = on;
 }
 
-function openUpload() {
+/** The Add dialog, on `kind` ("data" or "config"). */
+function openUpload(kind) {
   const form = $("upload-form");
   form.reset();
   namespaced(form.elements.id, "", "my-data");
   chosen = selection([], false);
   showChosen();
+  configFile = null;
+  $("add-config-chosen").textContent = "";
+  const schemas = schemaChoices(state.dataSources);
+  $("add-config-schema").replaceChildren(...schemas.map((s) => new Option(`${s.title || s.id} (${P.key(s)})`, P.key(s))));
+  const configKind = $("add-kind").querySelector("[data-kind=config]");
+  configKind.disabled = !schemas.length;
+  configKind.title = schemas.length ? "" : "No schema to follow: a config needs one";
+  setAddKind(kind === "config" && schemas.length ? "config" : "data");
   $("upload-error").textContent = "";
   $("upload-progress").hidden = true;
   const types = uploadTypes(state.dataSources);
   $("upload-type").replaceChildren(...types.map((t) => new Option(`${t.title || t.id} (${t.id}@${t.version})`, P.key(t))));
   form.onsubmit = async (event) => {
     event.preventDefault();
+    if (addKind === "config") return addConfig(form);
     const error = $("upload-error");
     const picked = chosen;                                  // this submit's selection, whatever changes later
     const fields = idFields(form);
@@ -2097,7 +2231,7 @@ function openUpload() {
       busy(false);
       $("upload-dialog").close();
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
-      listData();
+      listLibrary();
     } catch (err) {
       const show = (text) => { error.textContent = text; };
       if (err instanceof ApiError) {
@@ -2234,8 +2368,20 @@ function wire() {
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
-  $("refresh-data").addEventListener("click", listData);
-  $("upload").addEventListener("click", openUpload);
+  $("refresh-data").addEventListener("click", listLibrary);
+  $("upload").addEventListener("click", () => openUpload(shelfKind === "configs" ? "config" : "data"));
+  const shelfTab = (kind) => { shelfKind = kind; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
+  $("shelf-data").addEventListener("click", () => shelfTab("data"));
+  $("shelf-configs").addEventListener("click", () => shelfTab("configs"));
+  $("lib-add").addEventListener("click", () => openUpload(libraryKind === "configs" ? "config" : "data"));
+  $("add-kind").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-kind]");
+    if (b && !b.disabled) setAddKind(b.dataset.kind);
+  });
+  $("add-config-file").addEventListener("change", (e) => {
+    configFile = e.target.files[0] ?? null;
+    $("add-config-chosen").textContent = configFile ? `${configFile.name}, ${size(configFile.size)}` : "";
+  });
   $("upload-cancel").addEventListener("click", () => { if (!uploading) $("upload-dialog").close(); });
   $("upload-dialog").addEventListener("cancel", (e) => { if (uploading) e.preventDefault(); });   // Escape mid-upload
   $("upload-dialog").addEventListener("close", () => { if (uploading) $("upload-dialog").showModal(); });   // a second Escape
@@ -2249,7 +2395,7 @@ function wire() {
     chosen = selection([...e.target.files], true);
     showChosen();
   });
-  const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listData(); };
+  const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
   $("data-mine").addEventListener("click", () => tab(true));
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
@@ -2325,4 +2471,4 @@ if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(state.d
 refreshCatalogue();
 document.fonts?.ready.then(() => { refit(); canvas(); });   // titles were trimmed with the fallback font
 listJobs();
-listData();
+listLibrary();

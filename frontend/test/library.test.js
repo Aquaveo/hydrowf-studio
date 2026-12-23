@@ -119,3 +119,17 @@ test("with a step selected, a config fits its open config input when the input l
   assert.equal(L.dataFits(fed, tools, "runner", configs).size, 0);                  // fed: no longer open
   assert.ok(L.matches(configs[0], "ngen-realization"));                               // found by the schema it follows
 });
+
+test("the Library lists one row per config id, its versions newest first, mine or the rest, by title", () => {
+  const configs = [
+    { id: "alice/basin", version: "0.1.0", title: "Basin" },
+    { id: "bob/zeta", version: "1.0.0", title: "Alpha (bob's)" },
+    { id: "alice/basin", version: "0.10.0", title: "Basin" },
+    { id: "alice/a-run", version: "2.0.0", title: "Zulu run" },
+    { id: "alice/basin", version: "0.2.0", title: "Basin" },
+  ];
+  const rows = L.shelf(configs, ["alice"], true);
+  assert.deepEqual(rows.map((versions) => versions.map((v) => `${v.id}@${v.version}`)),
+    [["alice/basin@0.10.0", "alice/basin@0.2.0", "alice/basin@0.1.0"], ["alice/a-run@2.0.0"]]);
+  assert.deepEqual(L.shelf(configs, ["alice"], false).map((versions) => versions[0].id), ["bob/zeta"]);
+});

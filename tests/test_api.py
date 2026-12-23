@@ -126,6 +126,7 @@ def test_the_calls_reach_the_right_service():
     api.step_log(clients, "j", "sim", None)
     api.step_log(clients, "j", "sim", "50")
     api.entries(clients, "")
+    assert api.withdraw(clients, "alice", "basin", "0.1.0") == {"withdrawn": "alice/basin@0.1.0"}
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
                          ("save_output_as_config", "j", "run-1", "realization", {"id": "alice/lstm"}),
@@ -135,7 +136,7 @@ def test_the_calls_reach_the_right_service():
                          ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
                          ("dismiss", "j"), ("resume", "j"), ("step_log", "j", "sim", 200), ("step_log", "j", "sim", 50)]
-    assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None)]
+    assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None), ("withdraw", "alice/basin", "0.1.0")]
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b'"x"'])

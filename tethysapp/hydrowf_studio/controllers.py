@@ -59,6 +59,11 @@ def entry(request, entry_id, version):
     return respond(request, {"GET": lambda c: api.entry(c, entry_id, version)})
 
 
+@controller(url="api/entries/{namespace}/{name}/{version}", login_required=False)
+def entry_version(request, namespace, name, version):
+    return respond(request, {"DELETE": lambda c: api.withdraw(c, namespace, name, version)})
+
+
 @controller(url="api/processes/{process_id}", regex=PROCESS_ID, login_required=False)
 def process(request, process_id):
     return respond(request, {"GET": lambda c: api.process(c, process_id)})
