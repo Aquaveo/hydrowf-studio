@@ -76,17 +76,10 @@
 					<div class="config-view-head"><button id="config-back" class="small">← Back to the pipeline</button>
 						<b id="config-view-title"></b><span id="config-view-id" class="muted num"></span>
 						<span id="config-layout" class="seg inline config-layout" role="group" aria-label="Show">
-							<button type="button" data-layout="text" aria-pressed="false">Text</button><button type="button" data-layout="both" aria-pressed="true">Both</button><button type="button" data-layout="view" aria-pressed="false" id="config-layout-view">Outline</button></span></div>
-					<div id="config-tabs" class="mode config-tabs" role="radiogroup" aria-label="Show the settings as" hidden>
-						<label class="chip"><input type="radio" name="config-tab" value="graph" checked><span id="config-graph-name">Graph</span></label>
-						<label class="chip"><input type="radio" name="config-tab" value="outline">Outline</label></div>
+							<button type="button" data-layout="text" aria-pressed="false">Text</button><button type="button" data-layout="both" aria-pressed="true">Both</button><button type="button" data-layout="view" aria-pressed="false">Outline</button></span></div>
 					<div id="config-view-text" class="config-view-text"></div>
 					<div id="config-outline" class="config-outline" role="region" aria-label="The settings as an outline"></div>
-					<svg id="config-graph" class="config-graph" role="group"></svg>
-					<div id="config-graph-detail" class="graph-detail" aria-live="polite" hidden></div>
 					<div class="config-view-foot"><span id="config-view-state" class="muted num" aria-live="polite"></span>
-						<span id="config-pan-hint" class="muted small">Drag to pan · wheel to zoom</span>
-						<span id="config-key" class="muted small graph-key" hidden></span>
 						<button id="config-expand" class="small">Expand all</button><button id="config-collapse" class="small">Collapse all</button></div>
 				</section>
 				<aside class="right">

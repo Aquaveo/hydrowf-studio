@@ -16,8 +16,8 @@ outline (indented rows, each object or list opening in place), side by side or o
 - The text pane is the existing JSON / YAML editor; the outline is drawn from the value it reads, so they never
   disagree with what Save publishes.
 - The outline is read-only: editing stays in the text (and in the Form tab for plain fields).
-- Generic: it draws any JSON value, with no knowledge of NextGen or any other model. A schema with `x-hydrowf-graph`
-  adds a graph (graph-tab.md), picked in the pane's corner.
+- Generic: it draws any JSON value, with no knowledge of NextGen or any other model. A schema's `x-hydrowf-graph`
+  is ignored: the graph tab it drew was removed on 2026-12-22, as its arrows needed a model catalog of every model.
 
 ## 2. What it looks like
 
@@ -25,9 +25,9 @@ outline (indented rows, each object or list opening in place), side by side or o
 ┌ hydrowf studio ── Build ─ Runs ─ Data ──────────────────────────────────────────────────────────────┐
 │ library │ ← Back   My LSTM setup  alice/my-lstm@0.2.0 · follows ngen-realization@2.0.0  [Text|Both|Outline] │
 │ (stays) ├───────────────────────────────┬─────────────────────────────────────────────────────────────┤
-│         │ { "global": {                 │ ⌄ global  {1 key}                       [Connections|Outline] │
-│         │     "formulations": [         │   ⌄ formulations  [1 item]       (the corner switch: only     │
-│         │       { "name": "bmi_multi",  │     ⌄ [0]  {2 keys}               when the schema has a graph) │
+│         │ { "global": {                 │ ⌄ global  {1 key}                                           │
+│         │     "formulations": [         │   ⌄ formulations  [1 item]                                  │
+│         │       { "name": "bmi_multi",  │     ⌄ [0]  {2 keys}                                         │
 │         │ …                             │         name  bmi_multi                                     │
 │         │ (the JSON / YAML editor)      │       › params  {8 keys}                                    │
 │         ├───────────────────────────────┴─────────────────────────────────────────────────────────────┤
@@ -69,10 +69,7 @@ line count and the format (JSON when the text starts with `{` or `[`, else YAML)
 ### 3.4 Layout: Text · Both · Outline
 
 A segmented switch in the view's header: **Text** (the editor alone, full width), **Both** (text on the left, the
-outline or graph on the right; the default) or the right pane alone, named after what it shows (**Outline**, or the
-graph's name). The choice holds while the page is open. When the schema has a graph, a small **graph · Outline**
-switch sits in the right pane's top-right corner: it picks what that pane shows, and the header's third button takes
-its name.
+outline on the right; the default) or **Outline** alone. The choice holds while the page is open.
 
 ### 3.5 Accessibility
 
@@ -97,10 +94,10 @@ extra code. The layout switch is buttons with `aria-pressed`.
 | Where | Change |
 |---|---|
 | `frontend/src/configs.js` | `outlineRows(node, path)` and `openTo(value, depth)` (pure, tested) |
-| `frontend/src/configview.js` | `drawOutline` (nested `<details>`); `GraphView`, the graph's SVG with pan and zoom |
-| `frontend/src/editor.js` | Its wheel zoom is an exported function the graph calls too; a second press on a block calls `onOpen` |
+| `frontend/src/configview.js` | `drawOutline` (nested `<details>`) |
+| `frontend/src/editor.js` | A second press on a block calls `onOpen` |
 | `frontend/src/main.js` | **Open full view** and the double-click; opening and closing; the text pane, layout switch and footer |
-| `templates/.../index.html`, `studio.css` | The view's box (text pane, outline, graph, footer) and its three layouts |
+| `templates/.../index.html`, `studio.css` | The view's box (text pane, outline, footer) and its three layouts |
 
 ## 6. Not in this change
 
@@ -113,5 +110,5 @@ extra code. The layout switch is buttons with `aria-pressed`.
 - `outlineRows` and `openTo`: rows for each kind of value; list keys; paths for objects and lists, none for empty
   ones; keys with dots and brackets; the 200-row cap; a plain root; the depth `openTo` opens.
 - Browser, against the stub server: open by the button and by double-clicking the block, Back and Escape return with
-  the block selected, Read redraws, a bad text keeps the outline, Text · Both · Outline, the graph's corner switch,
+  the block selected, Read redraws, a bad text keeps the outline, Text · Both · Outline,
   Expand / Collapse all, the largest realization config opens without lag.
