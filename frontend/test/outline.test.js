@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTLINE_ROWS, SEARCH_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, searchRows, valueAt, widenTo } from "../src/configs.js";
+import { OUTLINE_ROWS, SEARCH_ROWS, TABLE_COLUMNS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, pathLabel, searchRows, siblingTable, tableable, valueAt, widenTo } from "../src/configs.js";
 
 const VALUE = { models: ["sloth", "nom"], connections: [{ model: "cfe", from: "forcing" }], time: { step: 3600 },
                 none: null, on: true, empty: {}, list: [] };
@@ -111,4 +111,45 @@ test("widenTo draws each level of a path that sits past a list's first rows", ()
   const shown = widenTo(value, ["catchments", "cat-420", "modules", 250], new Map());
   assert.deepEqual([...shown], [['["catchments"]', OUTLINE_ROWS * 3], ['["catchments","cat-420","modules"]', OUTLINE_ROWS * 2]]);
   assert.deepEqual([...widenTo(value, ["catchments", "cat-3"], new Map())], [], "inside the first rows: nothing to raise");
+});
+
+const MODULES = [
+  { name: "bmi_c", params: { model_type_name: "PET", init_config: "./pet/{{id}}.ini", fixed_time_step: false } },
+  { name: "bmi_c", params: { model_type_name: "CFE", init_config: "./cfe/{{id}}.ini", fixed_time_step: false, map: { a: "b" } } },
+];
+const CATS = {
+  "cat-1": { formulations: [{ params: { init_config: "./cfe/cat-1.ini", step: 3600 } }] },
+  "cat-2": { formulations: [{ params: { init_config: "./cfe/cat-2.ini", step: 3600 } }] },
+  "cat-3": { formulations: [{ params: { init_config: "./cfe/cat-3.ini", step: 3600 } }] },
+};
+
+test("a table needs two or more children, each an object, with a key they all have", () => {
+  assert.deepEqual([MODULES, CATS, [MODULES[0]], ["a", "b"], [{ a: 1 }, [1]], {}, "x"].map(tableable), [true, true, false, false, false, false, false]);
+  assert.equal(tableable({ global: { formulations: [] }, catchments: { "cat-1": {} } }), false, "sections, not rows");
+});
+
+test("a table shows only the settings that differ, by their path from each row, and counts the rest", () => {
+  const t = siblingTable(MODULES);
+  assert.deepEqual(t.columns, [["params", "model_type_name"], ["params", "init_config"], ["params", "map", "a"]]);
+  assert.deepEqual(t.prefix, ["params"]);
+  assert.deepEqual(t.labels, ["model_type_name", "init_config", "map.a"]);
+  assert.deepEqual(t.rows.map((r) => [r.key, r.k, r.cells]), [["[0]", 0, ["PET", "./pet/{{id}}.ini", null]], ["[1]", 1, ["CFE", "./cfe/{{id}}.ini", "b"]]]);
+  assert.equal(t.same, 2, "name and fixed_time_step");
+  assert.equal(t.more, 0);
+});
+
+test("one differing setting: its shared start is shown once, the header is its last key", () => {
+  const t = siblingTable(CATS);
+  assert.deepEqual(t.labels, ["init_config"]);
+  assert.equal(pathLabel(t.prefix), "formulations[0].params");
+  assert.deepEqual(t.rows.map((r) => r.cells[0]), ["./cfe/cat-1.ini", "./cfe/cat-2.ini", "./cfe/cat-3.ini"]);
+  assert.equal(t.same, 1);
+});
+
+test("a table shows TABLE_COLUMNS columns and counts the rest", () => {
+  const wide = [0, 1].map((r) => Object.fromEntries(Array.from({ length: TABLE_COLUMNS + 5 }, (_, i) => [`k${i}`, r])));
+  const t = siblingTable(wide);
+  assert.equal(t.columns.length, TABLE_COLUMNS);
+  assert.equal(t.more, 5);
+  assert.deepEqual(t.prefix, []);
 });

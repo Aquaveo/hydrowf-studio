@@ -144,6 +144,24 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .outline-list li[aria-current] > details > summary, .outline-list li[aria-current]:not(:has(details)) { background: var(--node-head); }
 .outline-list li.outline-more-row { padding: 4px 6px 4px 22px; }
 .outline-more { padding: 3px 10px; font-size: 12.5px; color: var(--accent); }
+/* a list of similar objects as a table of what differs between them (configview.js) */
+.outline-list li.outline-mode { padding: 2px 6px 6px 22px; }
+.outline-mode .seg { display: inline-grid; margin: 0; }
+.outline-mode .seg button { padding: 3px 12px; font-size: 12.5px; }
+.outline-list li.outline-table-row { display: block; padding: 0 6px 6px 22px; }
+.table-note { margin: 0 0 6px; }
+.table-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
+.outline-table { border-collapse: collapse; font-size: 12.5px; }
+.outline-table th, .outline-table td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.outline-table thead th { position: sticky; top: 0; background: var(--panel); font-weight: 600; white-space: nowrap; }
+.outline-table tbody th { position: sticky; left: 0; background: var(--sheet); font-weight: 600; white-space: nowrap; }
+.outline-table thead th:first-child { left: 0; z-index: 1; }
+.outline-table td { font-family: var(--mono); color: #1f3d4a; white-space: nowrap; cursor: pointer; }
+.outline-table td.none { color: var(--muted); font-style: italic; cursor: default; }
+.outline-table tbody tr { cursor: pointer; }
+.outline-table tbody tr:hover > * { background: var(--field); }
+.outline-table [aria-current="true"], .outline-table tr[aria-current="true"] > * { background: var(--node-head); }
+.outline-table tbody tr:last-child > * { border-bottom: 0; }
 .o-key { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .o-value { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; color: #1f3d4a; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .o-size { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--muted); }

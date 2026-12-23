@@ -14,7 +14,7 @@ import * as P from "./pipeline.js";
 import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, widenTo, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
-import { caretLine, drawCrumbs, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
+import { caretLine, drawCrumbs, drawnAt, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
 import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
@@ -655,6 +655,7 @@ let crumbNav = null, outlineTree = null;                  // the outline pane: i
 let searchBox = null;                                     // the header's search: while it holds text, its matches show
 const searchAt = new Map();                               // block key -> what the search box holds
 const shownAt = new Map();                                // block key -> how many rows each long list draws (configview.js)
+const tablesAt = new Map();                               // block key -> the lists shown as a table (configview.js)
 
 function openConfigView(k) {
   viewing = k;
@@ -722,7 +723,9 @@ function drawView() {
   if (query.trim()) drawResults(outlineTree, searchRows(value, query), query, selected);
   else {
     if (!shownAt.has(viewing)) shownAt.set(viewing, new Map());
-    drawOutline(outlineTree, valueAt(value, focus), cardOpen.get(viewing), selected, focus, shownAt.get(viewing));
+    if (!tablesAt.has(viewing)) tablesAt.set(viewing, new Set());
+    drawOutline(outlineTree, valueAt(value, focus), { open: cardOpen.get(viewing), selected, root: focus,
+                                                       shown: shownAt.get(viewing), tables: tablesAt.get(viewing) });
   }
   drawCrumbs(crumbNav, crumbs(value, focus, selected && JSON.parse(selected)));
   if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
@@ -763,7 +766,7 @@ function reveal() {
     widenTo(configEdits.get(viewing).value, path, shownAt.get(viewing));   // past a long list's first rows too
   }
   drawView();
-  if (key) $("config-outline").querySelector(`li[data-at="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
+  if (key) drawnAt($("config-outline"), key)?.scrollIntoView({ block: "nearest" });
 }
 
 /** Whether the text reads as what the outline shows, its lines and its format. */
@@ -2284,7 +2287,7 @@ function wire() {
     $("config-outline").scrollTop = 0;
   });
   $("config-outline").addEventListener("click", (e) => {
-    const row = e.target.closest("li[data-at]");
+    const row = e.target.closest("[data-at]");          // an outline row, a search match, a table row or cell
     if (row) select(JSON.parse(row.dataset.at), "outline");
   });
   $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, EXPAND_DEPTH)); drawView(); });

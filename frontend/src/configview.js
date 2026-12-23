@@ -1,47 +1,98 @@
 // The config view's right pane (docs/design/config-view.md): the settings as an outline (nested <details>). Pure
 // drawing: main.js owns the value, the open set and the text pane.
-import { OUTLINE_ROWS, outlineRows } from "./configs.js";
+import { OUTLINE_ROWS, outlineRows, pathLabel, siblingTable, tableable } from "./configs.js";
 
 const watchers = new WeakMap();                      // an outline's box -> what presses its "show more" buttons
 
-/** The outline of `value` in `box`: a row per key, an object or list opening in place. `open` holds the open paths
- *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds).
- *  Each row carries its path (data-at, as JSON); the one at `selected` is marked (aria-current). `value` is the
- *  setting at `root` (a path): the outline may start from any branch. `shown` (a list's path as JSON -> how many of
- *  its rows to draw) grows when a list's "Show more" is pressed, which it is too once it scrolls into view. */
-export function drawOutline(box, value, open, selected = null, root = [], shown = new Map()) {
-  const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
+/** The outline of `value` in `box`: a row per key, an object or list opening in place. `value` is the setting at
+ *  `view.root` (a path), so the outline may start from any branch. A branch's rows are made when it is first opened
+ *  (a config may hold hundreds). Every row, table row and cell carries its path (data-at, as JSON); the one at
+ *  `view.selected` is marked (aria-current). The rest of `view` is kept up to date as it is used:
+ *  - open: the open paths (as JSON);
+ *  - shown: a list's path (as JSON) -> how many of its rows to draw; its "Show more" raises it, and is pressed for
+ *    you once it scrolls into view;
+ *  - tables: the lists (paths as JSON) shown as a table of what differs between their children (configs.js). */
+export function drawOutline(box, value, { open, selected = null, root = [], shown = new Map(), tables = new Set() }) {
+  const el = (tag, className, text) => Object.assign(document.createElement(tag), { className, ...(text === undefined ? {} : { textContent: text }) });
   watchers.get(box)?.disconnect();
   const watcher = new IntersectionObserver((seen) => { for (const s of seen) if (s.isIntersecting) s.target.click(); });
   watchers.set(box, watcher);
+  const at = (node, path) => {                         // a row's path on an element, and the mark when it is selected
+    node.dataset.at = JSON.stringify(path);
+    if (node.dataset.at === selected) node.setAttribute("aria-current", "true");
+    return node;
+  };
   const list = (node, path) => {
-    const ul = document.createElement("ul"), listAt = JSON.stringify(path), limit = shown.get(listAt) ?? OUTLINE_ROWS;
-    ul.className = path.length === root.length ? "outline-list outline-root" : "outline-list";
+    const ul = el("ul", path.length === root.length ? "outline-list outline-root" : "outline-list");
+    const listAt = JSON.stringify(path), limit = shown.get(listAt) ?? OUTLINE_ROWS;
+    const redraw = (focus) => { const next = list(node, path); ul.replaceWith(next); focus?.(next); };
+    const moreButton = (left, into) => {               // the last row: the next rows of this list (or table) alone
+      const more = el("button", "outline-more", `Show ${Math.min(left, OUTLINE_ROWS)} more · ${left} left`);
+      more.type = "button";
+      more.addEventListener("click", (e) => {
+        e.stopPropagation();                            // not a click on the branch's row: it selects nothing
+        watcher.unobserve(more);
+        shown.set(listAt, limit + OUTLINE_ROWS);
+        const keyboard = document.activeElement === more;
+        redraw((next) => { if (keyboard) into(next)?.querySelector("summary, button, th")?.focus(); });   // on to the first new row
+      }, { once: true });
+      watcher.observe(more);
+      return more;
+    };
+    if (tableable(node)) {                              // List | Table, as the first line inside the branch
+      const li = el("li", "outline-mode"), seg = el("span", "seg inline");
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "Show these as");
+      for (const [mode, name] of [["list", "List"], ["table", "Table"]]) {
+        const b = el("button", "", name);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(tables.has(listAt) === (mode === "table")));
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (mode === "table") tables.add(listAt); else tables.delete(listAt);
+          redraw((next) => next.querySelector(`.outline-mode button:nth-child(${mode === "table" ? 2 : 1})`)?.focus());
+        });
+        seg.append(b);
+      }
+      li.append(seg);
+      ul.append(li);
+      if (tables.has(listAt)) {
+        const li = el("li", "outline-table-row"), t = siblingTable(node);
+        const n = t.columns.length + t.more, under = t.prefix.length ? ` Columns are under ${pathLabel(t.prefix)}.` : "";
+        li.append(el("p", "muted small table-note", `${n} ${n === 1 ? "setting differs" : "settings differ"} between these; `
+          + `${t.same} ${t.same === 1 ? "is" : "are"} the same in every row.${under}` + (t.more ? ` The first ${t.columns.length} are shown.` : "")));
+        const table = el("table", "outline-table"), head = el("tr", ""), body = el("tbody", "");
+        head.append(el("th", "", ""), ...t.labels.map((name) => Object.assign(el("th", "", name), { scope: "col" })));
+        const thead = el("thead", "");
+        thead.append(head);
+        table.append(thead, body);
+        for (const row of t.rows.slice(0, limit)) {
+          const tr = at(el("tr", ""), [...path, row.k]);
+          tr.append(Object.assign(el("th", "", row.key), { scope: "row" }));
+          row.cells.forEach((cell, i) => tr.append(cell === null ? el("td", "none", "none") : at(el("td", "", cell), [...path, row.k, ...t.columns[i]])));
+          body.append(tr);
+        }
+        const scroll = el("div", "table-scroll");
+        scroll.append(table);
+        li.append(scroll);
+        if (t.rows.length > limit) li.append(moreButton(t.rows.length - limit, (next) => next.querySelectorAll("tbody tr")[limit]));
+        ul.append(li);
+        return ul;
+      }
+    }
     for (const row of outlineRows(node, path, limit)) {
-      const li = document.createElement("li");
-      if (row.more) {                                     // the list's last row: draw the next rows in this list alone
-        const more = Object.assign(document.createElement("button"), { type: "button", className: "outline-more" });
-        more.textContent = `Show ${Math.min(row.more, OUTLINE_ROWS)} more · ${row.more} left`;
-        more.addEventListener("click", (e) => {
-          e.stopPropagation();                            // not a click on the branch's row: it selects nothing
-          watcher.unobserve(more);
-          shown.set(listAt, limit + OUTLINE_ROWS);
-          const keyboard = document.activeElement === more, next = list(node, path);
-          ul.replaceWith(next);
-          if (keyboard) next.children[limit]?.querySelector("summary, button")?.focus();   // on to the first new row
-        }, { once: true });
-        watcher.observe(more);
+      const li = el("li", "");
+      if (row.more) {
         li.className = "outline-more-row";
-        li.append(more);
+        li.append(moreButton(row.more, (next) => next.querySelectorAll(":scope > li[data-at]")[limit]));
         ul.append(li);
         continue;
       }
-      const key = span("o-key", row.key), text = span(row.path ? "o-size" : "o-value", row.text);
+      const key = el("span", "o-key", row.key), text = el("span", row.path ? "o-size" : "o-value", row.text);
       ul.append(li);
-      if (row.at) li.dataset.at = JSON.stringify(row.at);
-      if (li.dataset.at === selected) li.setAttribute("aria-current", "true");
+      if (row.at) at(li, row.at);
       if (!row.path) { li.append(key, text); continue; }
-      const details = document.createElement("details"), summary = document.createElement("summary");
+      const details = el("details", ""), summary = el("summary", "");
       summary.append(key, text);
       details.append(summary);
       li.append(details);
@@ -58,11 +109,19 @@ export function drawOutline(box, value, open, selected = null, root = [], shown 
   box.replaceChildren(list(value, root));
 }
 
+/** What shows the setting at `key` (a path as JSON) in a drawn outline: its row or cell, else the nearest drawn
+ *  setting holding it (a table shows only what differs), or null. */
+export function drawnAt(box, key) {
+  for (let path = JSON.parse(key); ; path = path.slice(0, -1)) {
+    const found = box.querySelector(`[data-at="${CSS.escape(JSON.stringify(path))}"]`);
+    if (found || !path.length) return found;
+  }
+}
 
-/** Marks the row at `selected` (a path as JSON) in a drawn outline, in place: a redraw would lose a toggle in flight. */
+/** Marks what shows the setting at `selected` in a drawn outline, in place: a redraw would lose a toggle in flight. */
 export function markRow(box, selected) {
-  box.querySelector("li[aria-current]")?.removeAttribute("aria-current");
-  if (selected) box.querySelector(`li[data-at="${CSS.escape(selected)}"]`)?.setAttribute("aria-current", "true");
+  box.querySelector("[aria-current='true']")?.removeAttribute("aria-current");
+  if (selected) drawnAt(box, selected)?.setAttribute("aria-current", "true");
 }
 
 /** Line numbers beside `textarea` (which stops wrapping, so they stay level with its lines), and a band behind the

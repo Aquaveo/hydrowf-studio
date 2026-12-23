@@ -236,3 +236,43 @@ export function widenTo(value, path, shown) {
   }
   return shown;
 }
+
+export const TABLE_COLUMNS = 40;                           // columns a table shows: the rest are counted
+
+const plainObject = (v) => nested(v) && !Array.isArray(v);
+const label = (k) => (typeof k === "number" ? `[${k}]` : k);
+
+/** A relative path as it reads in a table's header: keys joined by dots, list places in brackets. */
+export const pathLabel = (path) => path.map((k, i) => (typeof k === "number" ? `[${k}]` : i ? `.${k}` : k)).join("");
+
+/** Whether `v` can show as a table: two or more children, each an object, with a key they all have (alike, not just
+ *  objects: a config's top-level sections aren't rows of one table). */
+export function tableable(v) {
+  const kids = nested(v) ? entriesOf(v).map(([, x]) => x) : [];
+  return kids.length >= 2 && kids.every(plainObject) && Object.keys(kids[0]).some((k) => kids.every((x) => k in x));
+}
+
+/** Every plain value under `v` (an empty object or list counts as one), with its path from `v`. */
+function leaves(v, rel = [], out = []) {
+  if (focusable(v)) for (const [k, x] of entriesOf(v)) leaves(x, [...rel, k], out);
+  else out.push([rel, rowText(v)]);
+  return out;
+}
+
+/** `node`'s children as a table of the settings that differ between them: {rows: [{key, k, cells}], columns (paths
+ *  from each child), prefix (the start every column shares, shown once), labels, same (settings equal in every row),
+ *  more (differing settings past TABLE_COLUMNS)}. A cell is the setting's text, or null where that child has none. */
+export function siblingTable(node) {
+  const children = entriesOf(node).map(([k, item]) => ({ k, cells: new Map(leaves(item).map(([rel, text]) => [JSON.stringify(rel), text])) }));
+  const order = [...new Set(children.flatMap((c) => [...c.cells.keys()]))];
+  const differs = order.filter((col) => new Set(children.map((c) => c.cells.get(col) ?? null)).size > 1);
+  const columns = differs.slice(0, TABLE_COLUMNS).map((col) => JSON.parse(col));
+  let shared = 0;                                          // leading keys every column has, each keeping its last
+  while (columns.length && columns.every((c) => shared < c.length - 1 && c[shared] === columns[0][shared])) shared++;
+  const prefix = columns.length ? columns[0].slice(0, shared) : [];
+  return {
+    rows: children.map((c) => ({ key: label(c.k), k: c.k, cells: columns.map((col) => c.cells.get(JSON.stringify(col)) ?? null) })),
+    columns, prefix, labels: columns.map((c) => pathLabel(c.slice(prefix.length))),
+    same: order.length - differs.length, more: differs.length - columns.length,
+  };
+}
