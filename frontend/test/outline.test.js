@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTLINE_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, valueAt } from "../src/configs.js";
+import { OUTLINE_ROWS, SEARCH_ROWS, crumbs, focusable, jsonLines, openTo, outlineRows, pathAtLine, searchRows, valueAt } from "../src/configs.js";
 
 const VALUE = { models: ["sloth", "nom"], connections: [{ model: "cfe", from: "forcing" }], time: { step: 3600 },
                 none: null, on: true, empty: {}, list: [] };
@@ -80,4 +80,20 @@ test("the breadcrumb is All and each level of the selection; the focus is the cu
     [["All", true, false], ["connections", true, true], ["[0]", true, false]]);
   assert.deepEqual(crumbs(VALUE, ["connections"], ["time"]).map((x) => x.label), ["All", "connections"], "a selection outside the focus: the focus's path");
   assert.deepEqual(crumbs(VALUE, [], null).map((x) => x.label), ["All"]);
+});
+
+test("search finds keys and plain values in any case, in the text's order, with their paths", () => {
+  const found = (q) => searchRows(VALUE, q).rows.map((r) => [r.at, r.key, r.text]);
+  assert.deepEqual(found("MODEL"), [[["models"], "models", "[2 items]"], [["connections", 0, "model"], "model", "cfe"]]);
+  assert.deepEqual(found("nom"), [[["models", 1], "[1]", "nom"]], "a list item matches by its value, not its place");
+  assert.deepEqual(found("3600"), [[["time", "step"], "step", "3600"]], "numbers are searched as written");
+  assert.deepEqual(found("  "), [], "a blank search finds nothing");
+  assert.deepEqual(searchRows("plain text", "TEXT").rows.map((r) => r.text), ["plain text"]);
+});
+
+test("search lists SEARCH_ROWS matches and counts the rest", () => {
+  const many = Object.fromEntries(Array.from({ length: SEARCH_ROWS + 30 }, (_, i) => [`cat-${i}`, { init_config: `./cat-${i}.ini` }]));
+  const { rows, total } = searchRows(many, "init_config");
+  assert.equal(rows.length, SEARCH_ROWS);
+  assert.equal(total, SEARCH_ROWS + 30);
 });

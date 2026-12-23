@@ -90,7 +90,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
   background: var(--panel); border-right: 1px solid var(--line); }
 .config-view-text textarea { flex: 1; min-height: 240px; resize: none; }
 /* line numbers beside the text, and a band behind the selected setting's lines (configview.js lineNumbers) */
-.config-lines { flex: 1; min-height: 240px; display: grid; grid-template-columns: auto 1fr; position: relative; overflow: hidden;
+.config-lines { flex: 1 1 0; min-height: 240px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: minmax(0, 1fr);
+  position: relative; overflow: hidden;   /* never as tall as its numbers: the textarea scrolls, not the pane */
   background: var(--sheet); border: 1px solid #b9c6c1; border-radius: 5px; }
 .config-lines:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .config-gutter { margin: 0; padding: 5px 8px 48px 10px; overflow: hidden; text-align: right; color: var(--muted); background: var(--panel);
@@ -98,7 +99,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view-text .config-lines textarea { position: relative; z-index: 1; min-height: 0; height: 100%; border: 0; border-radius: 0;
   background: transparent; line-height: 18px; white-space: pre; outline: none; }
 .config-band { position: absolute; left: 0; right: 0; background: rgb(215 230 225 / .7); pointer-events: none; }
-.config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .config-view-text button { align-self: flex-start; }
 #config-layout { margin-left: auto; flex: none; }
 .studio[data-view="build"][data-config] .config-view:is([data-layout="text"], [data-layout="view"]) { grid-template-columns: 1fr; }
@@ -106,10 +107,21 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view[data-layout="view"] .config-view-text { display: none; }
 .config-view[data-layout="view"] .config-outline { grid-column: 1; }
 /* the outline: a row per key, objects and lists opening in place; keys in the sans, values in the mono */
-.config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet); }
+.config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet);
+  scroll-padding-top: 100px; }   /* a row scrolled to stays clear of the sticky header */
 /* the outline's header (kept in sight while it scrolls): where you are, each level a way to show only that */
 .outline-head { position: sticky; top: -12px; z-index: 2; margin: -12px -16px 10px; padding: 9px 16px; background: var(--sheet);
   border-bottom: 1px solid var(--line); }
+.outline-search { display: block; width: 100%; margin-bottom: 8px; }
+/* the search's matches, in the outline's place: each a button with its path over its key and value */
+.search-note { margin: 0 0 6px; }
+.search-results { list-style: none; margin: 0; padding: 0; }
+.search-hit { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.search-hit:hover:not(:disabled) { background: var(--field); }
+.search-results li[aria-current] > .search-hit { background: var(--node-head); }
+.o-where { display: block; font-size: 12px; color: var(--muted); }
+.search-line { display: flex; gap: 8px; align-items: baseline; }
+.search-results mark { background: rgb(138 90 0 / .18); color: inherit; border-radius: 2px; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; font-size: 13px; }
 .crumbs .crumb { padding: 2px 7px; border: 0; border-radius: 4px; background: none; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .crumbs button.crumb { color: var(--accent); cursor: pointer; }

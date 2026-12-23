@@ -101,3 +101,34 @@ export function drawCrumbs(nav, items) {
     return crumb;
   }));
 }
+
+/** The search's matches (configs.js searchRows) in `box`, in place of the outline: each a button with its path, key
+ *  and value, the first match in each marked; the one at `selected` is marked like an outline row. */
+export function drawResults(box, { rows, total }, query, selected) {
+  const q = query.trim().toLowerCase();
+  const label = (k) => (typeof k === "number" ? `[${k}]` : k);
+  const marked = (className, text) => {
+    const span = Object.assign(document.createElement("span"), { className });
+    const i = text.toLowerCase().indexOf(q);
+    if (i < 0) span.textContent = text;
+    else span.append(text.slice(0, i), Object.assign(document.createElement("mark"), { textContent: text.slice(i, i + q.length) }), text.slice(i + q.length));
+    return span;
+  };
+  const list = Object.assign(document.createElement("ul"), { className: "search-results" });
+  for (const r of rows) {
+    const li = document.createElement("li"), hit = Object.assign(document.createElement("button"), { type: "button", className: "search-hit" });
+    li.dataset.at = JSON.stringify(r.at);
+    if (li.dataset.at === selected) li.setAttribute("aria-current", "true");
+    const line = Object.assign(document.createElement("span"), { className: "search-line" });
+    line.append(marked("o-key", r.key), marked(r.size ? "o-size" : "o-value", r.text));
+    hit.append(Object.assign(document.createElement("span"), { className: "o-where", textContent: r.at.slice(0, -1).map(label).join(" › ") || "top level" }), line);
+    li.append(hit);
+    list.append(li);
+  }
+  const shown = rows.length === 1 ? "1 match" : `${rows.length} matches`;
+  const note = Object.assign(document.createElement("p"), { className: "muted small search-note" });
+  note.setAttribute("aria-live", "polite");
+  note.textContent = !total ? `Nothing in the settings matches “${query.trim()}”.`
+    : total > rows.length ? `The first ${rows.length} of ${total} matches: add to the search to narrow it.` : shown;
+  box.replaceChildren(note, list);
+}

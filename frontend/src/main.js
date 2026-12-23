@@ -13,8 +13,8 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
-import { caretLine, drawCrumbs, drawOutline, lineNumbers, markRow, scrollToLine } from "./configview.js";
+import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
+import { caretLine, drawCrumbs, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
 import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
@@ -652,6 +652,8 @@ const spanCache = new WeakMap();                          // a value -> jsonLine
 let band = null;                                          // places the band behind the selected setting's lines
 const focusAt = new Map();                                // block key -> the outline's root (a path; [] is the whole config)
 let crumbNav = null, outlineTree = null;                  // the outline pane: its header's breadcrumb, then the tree
+let searchBox = null;                                     // the header's search: while it holds text, its matches show
+const searchAt = new Map();                               // block key -> what the search box holds
 
 function openConfigView(k) {
   viewing = k;
@@ -708,13 +710,16 @@ function drawView() {
   const pane = layout !== "text";
   $("config-view").dataset.layout = layout;
   for (const b of $("config-layout").children) b.setAttribute("aria-pressed", String(b.dataset.layout === layout));
-  for (const id of ["config-expand", "config-collapse"]) $(id).hidden = !pane;
+  const query = searchAt.get(viewing) ?? "";
+  for (const id of ["config-expand", "config-collapse"]) $(id).hidden = !pane || !!query.trim();
   if (!pane) return;                                       // text alone: nothing to draw
   const focused = document.activeElement?.closest?.("#config-outline details")?.dataset.path;   // a redraw keeps the keyboard on its row
   const value = configEdits.get(viewing).value, selected = selectedAt.get(viewing) ?? null;
   let focus = focusAt.get(viewing) ?? [];
   if (!focusable(valueAt(value, focus))) focusAt.set(viewing, (focus = []));   // gone after a Read: the whole config
-  drawOutline(outlineTree, valueAt(value, focus), cardOpen.get(viewing), selected, focus);
+  if (searchBox.value !== query) searchBox.value = query;
+  if (query.trim()) drawResults(outlineTree, searchRows(value, query), query, selected);
+  else drawOutline(outlineTree, valueAt(value, focus), cardOpen.get(viewing), selected, focus);
   drawCrumbs(crumbNav, crumbs(value, focus, selected && JSON.parse(selected)));
   if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
 }
@@ -731,12 +736,8 @@ function spansOf(value) {
 function select(path, from) {
   const key = JSON.stringify(path), work = configEdits.get(viewing), outline = $("config-outline");
   selectedAt.set(viewing, key);
-  if (from === "text") {
-    if (!(focusAt.get(viewing) ?? []).every((k, i) => path[i] === k)) focusAt.set(viewing, []);   // outside the focus
-    for (let i = 0; i < path.length; i++) cardOpen.get(viewing).add(JSON.stringify(path.slice(0, i)));
-    if (layout !== "text") drawView();
-    outline.querySelector(`li[data-at="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
-  } else {
+  if (from === "text") reveal();
+  else {
     markRow(outline, key);
     drawCrumbs(crumbNav, crumbs(work.value, focusAt.get(viewing) ?? [], path));
   }
@@ -744,6 +745,19 @@ function select(path, from) {
   band?.(lines ?? null);
   const text = $("config-view-text").querySelector("textarea");
   if (lines && from !== "text" && text) scrollToLine(text, lines[0]);
+}
+
+/** Draws the outline open down to the selected setting and scrolls to its row (a focus it is outside of goes back
+ *  to All); with nothing selected, just draws it. */
+function reveal() {
+  const key = selectedAt.get(viewing);
+  if (key) {
+    const path = JSON.parse(key);
+    if (!(focusAt.get(viewing) ?? []).every((k, i) => path[i] === k)) focusAt.set(viewing, []);
+    for (let i = 0; i < path.length; i++) cardOpen.get(viewing).add(JSON.stringify(path.slice(0, i)));
+  }
+  drawView();
+  if (key) $("config-outline").querySelector(`li[data-at="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 /** Whether the text reads as what the outline shows, its lines and its format. */
@@ -2239,7 +2253,21 @@ function wire() {
   const outlineHead = Object.assign(document.createElement("div"), { className: "outline-head" });
   crumbNav = Object.assign(document.createElement("nav"), { className: "crumbs" });
   crumbNav.setAttribute("aria-label", "Where you are in the settings");
-  outlineHead.append(crumbNav);
+  searchBox = Object.assign(document.createElement("input"), { type: "search", className: "outline-search",
+    placeholder: "Find a key or value" });
+  searchBox.setAttribute("aria-label", "Find a key or value in the settings");
+  searchBox.addEventListener("input", () => {             // a cleared search shows the outline at the selection
+    searchAt.set(viewing, searchBox.value);
+    if (searchBox.value.trim()) drawView(); else reveal();
+  });
+  searchBox.addEventListener("keydown", (e) => {          // Escape clears the search before it closes the view
+    if (e.key !== "Escape" || !searchBox.value) return;
+    e.preventDefault();
+    e.stopPropagation();
+    searchAt.set(viewing, "");
+    reveal();
+  });
+  outlineHead.append(searchBox, crumbNav);
   outlineTree = document.createElement("div");
   $("config-outline").append(outlineHead, outlineTree);
   crumbNav.addEventListener("click", (e) => {

@@ -203,3 +203,23 @@ export function crumbs(value, focus, selected) {
     path: p, focusable: focusable(valueAt(value, p)), current: p.length === focus.length,
   }));
 }
+
+export const SEARCH_ROWS = 200;                            // matches listed: the rest are counted
+
+/** The settings whose key or plain value holds `query` (any case), in the text's order: {rows: [{at, key, text,
+ *  size}], total}, `size` when the text is an object's or list's size. A list item's key is its place ([0]) and isn't searched; an object or list matches by its key alone. */
+export function searchRows(value, query) {
+  const q = query.trim().toLowerCase(), rows = [];
+  let total = 0;
+  const walk = (v, path) => {
+    for (const [k, item] of entriesOf(v)) {
+      const at = [...path, k], text = rowText(item);
+      const hit = (typeof k === "string" && k.toLowerCase().includes(q)) || (!nested(item) && text.toLowerCase().includes(q));
+      if (hit && total++ < SEARCH_ROWS) rows.push({ at, key: typeof k === "number" ? `[${k}]` : k, text, size: nested(item) });
+      if (nested(item)) walk(item, at);
+    }
+  };
+  if (q && nested(value)) walk(value, []);
+  else if (q && rowText(value).toLowerCase().includes(q)) rows.push({ at: [], key: "value", text: rowText(value), size: false }), total = 1;
+  return { rows, total };
+}
