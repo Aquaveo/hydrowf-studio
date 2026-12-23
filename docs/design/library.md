@@ -21,8 +21,8 @@ model knowledge.
 
 | Stage | What | Status |
 |---|---|---|
-| 1 | The shared dialog with **Data** (moved from Upload) and **Config** (a JSON/YAML file and the schema it follows). **+ Add…** in Build's library (Data and Configs tabs) and in the Data view | this change |
-| 2 | Data view → **Library**: tabs Data · Configs (later Tools, Pipelines); a config's detail pane (its versions, the full view, withdraw a version) | next |
+| 1 | The shared dialog with **Data** (moved from Upload) and **Config** (a JSON/YAML file and the schema it follows). **+ Add…** in Build's library (Data and Configs tabs) and in the Data view | done |
+| 2 | Data view → **Library**: tabs Data · Configs (later Tools, Pipelines); a config's detail pane (its versions, its settings, withdraw a version, use in the pipeline) | done (§3.1) |
 | 3 | **Tool** as a source in the dialog and a tool detail pane. How a tool carries its image (a registry reference or a pushed image) is a platform decision first | later |
 
 ## 3. The dialog (stage 1)
@@ -52,6 +52,19 @@ model knowledge.
 - After a config is published the catalogue refreshes: it is under **Mine** in Build's Configs tab.
 - Opening: **+ Add…** in the Data view opens it on Data; in Build's library it opens on the tab's kind and reads
   "+ Add data…" or "+ Add a config…" (hidden on Tools and Pipelines until they can be added).
+
+### 3.1 The Library view (stage 2)
+
+- The header's **Data** view is named **Library**: **Data | Configs** beside **Mine | Public**, **Refresh** and
+  **+ Add…** (on the kind on show). The internal view name stays `data`.
+- **Configs** lists one row per config id (`library.js` `shelf`): its newest version's title and id, the schema it
+  follows, how many versions. Mine are the ones in the user's namespaces.
+- A config's pane: about it; **Versions**, newest first, each pickable, the user's own with **Withdraw** (asked
+  first: the version leaves listings and new references, pipelines and runs naming it keep it, its number is never
+  reused); the picked version's **settings** as the config view's outline (read-only); **Use in the pipeline**
+  (Build, the block placed as Build's library places it; a published pipeline refuses, saying why).
+- Withdrawing is the registry's `DELETE /entries/{ns}/{name}/{version}`, through hydrowf-py's
+  `RegistryClient.withdraw` and the studio's `DELETE api/entries/{namespace}/{name}/{version}`.
 
 ## 4. Edge cases
 

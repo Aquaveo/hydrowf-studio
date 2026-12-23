@@ -72,6 +72,10 @@ export class Api {
   deleteData([namespace, name], version) {
     return this.call("DELETE", `data/${part(namespace)}/${part(name)}/${part(version)}/`);
   }
+  /** Withdraws one of the user's entry versions (a config): out of listings and new references, kept for past runs. */
+  withdraw([namespace, name], version) {
+    return this.call("DELETE", `entries/${part(namespace)}/${part(name)}/${part(version)}/`);
+  }
   usage() { return this.call("GET", "data/usage/"); }
   startUpload() { return this.call("POST", "uploads/"); }
   saveOutputAsConfig(job, step, output, body) {

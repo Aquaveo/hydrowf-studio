@@ -84,3 +84,14 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
 
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
+
+/** The configs as the Library view lists them: one row per id, its versions newest first ([newest, …]), only the
+ *  user's own (`mine`, in one of their namespaces) or only the rest, by the newest version's title or id. */
+export function shelf(entries, namespaces, mine) {
+  const byId = new Map();
+  for (const e of entries) byId.set(e.id, [...(byId.get(e.id) ?? []), e]);
+  const name = (versions) => (versions[0].title || versions[0].id).toLowerCase();
+  return [...byId.values()].map((versions) => versions.sort((a, b) => P.byVersion(b, a)))
+    .filter((versions) => namespaces.includes(namespace(versions[0])) === mine)
+    .sort((a, b) => name(a).localeCompare(name(b)));
+}

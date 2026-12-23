@@ -30,7 +30,7 @@
 				<nav class="views" aria-label="Views">
 					<button id="view-build" aria-current="page">Build</button>
 					<button id="view-runs">Runs <span id="runs-count" class="num"></span></button>
-					<button id="view-data">Data</button>
+					<button id="view-data">Library</button>
 				</nav>
 				<span class="spacer"></span>
 				<span class="quota" title="Your storage: runs, kept outputs, data and uploads">
@@ -89,9 +89,10 @@
 						<div id="job" class="job-view"><p class="muted">Pick a run to see its steps; they show on the canvas while its pipeline is open.</p></div>
 					</div>
 				</aside>
-				<section class="data-view data-only" aria-label="Data">
+				<section class="data-view data-only" aria-label="Library">
 					<div class="data-list-box">
-						<h3>Data
+						<h3>Library
+							<span class="seg inline" role="group" aria-label="Kind"><button id="shelf-data" aria-pressed="true">Data</button><button id="shelf-configs" aria-pressed="false">Configs</button></span>
 							<span class="seg inline" role="group" aria-label="Show"><button id="data-mine" aria-pressed="true">Mine</button><button id="data-public" aria-pressed="false">Public</button></span>
 							<button id="refresh-data" class="small">Refresh</button>
 							<button id="upload" class="small primary">+ Add…</button>
@@ -99,7 +100,7 @@
 						<p id="usage" class="muted small"></p>
 						<div id="data-list" class="job-list"></div>
 					</div>
-					<div id="datum" class="job-view"><p class="muted">Pick data to see its files and links.</p></div>
+					<div id="datum" class="job-view"><p class="muted">Pick an entry to see it.</p></div>
 				</section>
 			</main>
 			<dialog id="run-dialog">

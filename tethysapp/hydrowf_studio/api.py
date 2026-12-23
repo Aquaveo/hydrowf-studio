@@ -132,6 +132,12 @@ def entry(c: Clients, entry_id: str, version: str) -> dict:
     return c.registry.entry(entry_id, version)
 
 
+def withdraw(c: Clients, namespace: str, name: str, version: str) -> dict:
+    """Withdraw one of the user's entry versions (a config): out of listings and new references, kept for past runs."""
+    c.registry.withdraw(f"{namespace}/{name}", version)
+    return {"withdrawn": f"{namespace}/{name}@{version}"}
+
+
 def publish(c: Clients, raw: bytes) -> dict:
     return c.registry.publish(entry_body(raw)).model_dump(mode="json")
 

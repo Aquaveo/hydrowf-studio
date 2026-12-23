@@ -407,3 +407,9 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .add-part { border: 0; border-top: 1px solid var(--line); margin: 12px 0 0; padding: 6px 0 0; min-width: 0; }
 .add-part legend { padding: 0 8px 0 0; font-weight: 600; color: var(--slate); }
 .lib-add { display: block; width: 100%; margin: 8px 0 2px; }
+
+/* a config in the Library view (docs/design/library.md): its versions and its settings */
+.results.versions li { display: flex; align-items: center; gap: 10px; }
+.results.versions li .danger { margin-left: auto; }
+.results.versions button[aria-pressed="true"] { background: var(--slate); color: #fff; }
+.library-peek { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
