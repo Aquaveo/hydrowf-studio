@@ -11,6 +11,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from tethys_sdk.routing import controller
 
 from . import api
+from .assets import asset_version
 from .app import App
 from .tokens import PROVIDER, page_namespaces, token_for
 
@@ -24,7 +25,7 @@ def home(request):
     mine = page_namespaces(token_for(request.user))
     return App.render(request, "index.html", {"poll_seconds": App.get_custom_setting("poll_seconds"),
                                               "stac_browser_url": App.get_custom_setting("stac_browser_url") or "",
-                                              "namespaces": " ".join(mine)})
+                                              "namespaces": " ".join(mine), "asset_version": asset_version()})
 
 
 def respond(request, methods: dict, ok: int = 200) -> JsonResponse:

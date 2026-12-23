@@ -6,7 +6,7 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<link rel="shortcut icon" href="{% if site_globals.favicon and 'http' in site_globals.favicon %}{{ site_globals.favicon }}{% elif site_globals.favicon %}{% static site_globals.favicon %}{% else %}{% static 'tethys_portal/images/default_favicon.png' %}{% endif %}" />
 		<title>{{ tethys_app.name }}</title>
-		<link rel="stylesheet" href="{% static tethys_app|public:'css/studio.css' %}" />
+		<link rel="stylesheet" href="{% static tethys_app|public:'css/studio.css' %}?v={{ asset_version }}" />
 	</head>
 	<body>
 		<noscript>The studio needs JavaScript.</noscript>
@@ -167,6 +167,6 @@
 				</form>
 			</dialog>
 		</div>
-		<script src="{% static tethys_app|public:'frontend/studio.js' %}"></script>
+		<script src="{% static tethys_app|public:'frontend/studio.js' %}?v={{ asset_version }}"></script>
 	</body>
 </html>
