@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTLINE_ROWS, openTo, outlineRows } from "../src/configs.js";
+import { OUTLINE_ROWS, jsonLines, openTo, outlineRows, pathAtLine } from "../src/configs.js";
 
 const VALUE = { models: ["sloth", "nom"], connections: [{ model: "cfe", from: "forcing" }], time: { step: 3600 },
                 none: null, on: true, empty: {}, list: [] };
@@ -33,4 +33,35 @@ test("a plain root is one row; a long one stops at OUTLINE_ROWS and says how man
   assert.deepEqual(shown([rows.at(-1)]), [["…", "20 more (in the text)", null]]);
   const opened = openTo(many, Infinity);                                       // only what is drawn is opened
   assert.ok(opened.has(JSON.stringify([`cat-${OUTLINE_ROWS - 1}`])) && !opened.has(JSON.stringify([`cat-${OUTLINE_ROWS}`])));
+});
+
+test("each row has its own path, a plain value's too; a plain root is at the root", () => {
+  assert.deepEqual(outlineRows(VALUE.connections[0], ["connections", 0]).map((r) => r.at), [["connections", 0, "model"], ["connections", 0, "from"]]);
+  assert.deepEqual(outlineRows("plain")[0].at, []);
+});
+
+test("jsonLines puts each setting on the lines JSON.stringify(value, null, 2) writes it on", () => {
+  const lines = JSON.stringify(VALUE, null, 2).split("\n");
+  const spans = jsonLines(VALUE);
+  assert.deepEqual(spans.get("[]"), [1, lines.length]);
+  for (const [key, [first, last]] of spans) {
+    const path = JSON.parse(key);
+    if (!path.length) continue;
+    const k = path.at(-1);
+    const opening = typeof k === "number" ? lines[first - 1].trim() : lines[first - 1].trim().replace(/^"[^"]*": /, "");
+    const value = path.reduce((v, step) => v[step], VALUE);
+    if (typeof k === "string") assert.ok(lines[first - 1].trim().startsWith(JSON.stringify(k) + ":"), `${key} starts on its key`);
+    assert.equal(opening.replace(/,$/, ""), (JSON.stringify(value, null, 2).split("\n")[0]), `${key} starts with its value`);
+    assert.equal(last - first + 1, JSON.stringify(value, null, 2).split("\n").length, `${key} spans its lines`);
+  }
+});
+
+test("pathAtLine finds the innermost setting a line belongs to, its closing bracket included", () => {
+  const spans = jsonLines(VALUE);
+  const lineOf = (path) => spans.get(JSON.stringify(path));
+  assert.deepEqual(pathAtLine(spans, lineOf(["connections", 0, "from"])[0]), ["connections", 0, "from"]);
+  assert.deepEqual(pathAtLine(spans, lineOf(["connections", 0])[1]), ["connections", 0]);   // its "}"
+  assert.deepEqual(pathAtLine(spans, lineOf(["time"])[0]), ["time"]);
+  assert.deepEqual(pathAtLine(spans, 1), []);
+  assert.deepEqual(pathAtLine(jsonLines("plain"), 1), []);
 });

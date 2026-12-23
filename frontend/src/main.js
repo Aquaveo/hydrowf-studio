@@ -13,8 +13,8 @@ import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure,
 import * as P from "./pipeline.js";
 import { composeId, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
-import { fieldText, fieldValue, newRow, nextVersion, openTo, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
-import { drawOutline } from "./configview.js";
+import { fieldText, fieldValue, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, tableHolds, tableValue, withCell, withField } from "./configs.js";
+import { caretLine, drawOutline, lineNumbers, markRow, scrollToLine } from "./configview.js";
 import * as H from "./history.js";
 import { applyPreset, nextMajor, presetChoices, presetNames, presetPlan, presetSchema, presetValueProblem, presetValues } from "./presets.js";
 
@@ -647,6 +647,9 @@ let viewing = null;                                       // the config block th
 const cardOpen = new Map();                               // block key -> the outline's open paths (as JSON)
 const OUTLINE_DEPTH = 3;                                  // a config opens this deep: enough to see its shape
 let layout = "both";                                      // what the view shows: "text", "both" or "view" (kept while open)
+const selectedAt = new Map();                             // block key -> the selected setting's path (as JSON), or none
+const spanCache = new WeakMap();                          // a value -> jsonLines(value): where each setting is in its text
+let band = null;                                          // places the band behind the selected setting's lines
 
 function openConfigView(k) {
   viewing = k;
@@ -682,6 +685,13 @@ function configView() {
     const inside = pane.contains(document.activeElement);
     pane.replaceChildren(textEditor(work, schema));
     pane.dataset.key = k;
+    const text = pane.querySelector("textarea");
+    band = lineNumbers(text);
+    const follow = () => { if (configEdits.get(viewing).text === null) select(pathAtLine(spansOf(work.value), caretLine(text)), "text"); };
+    text.addEventListener("click", follow);
+    text.addEventListener("keyup", (e) => { if (e.key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(e.key)) follow(); });
+    const kept = selectedAt.get(k);                       // a new text (Read): the band finds the selection's new lines
+    if (kept && work.text === null) band(spansOf(work.value).get(kept) ?? null);
     for (const path of openTo(work.value, OUTLINE_DEPTH)) cardOpen.get(k).add(path);   // a new value opens as at first
     if (inside) pane.querySelector("button").focus();     // Read was pressed: focus stays on it
   }
@@ -699,8 +709,31 @@ function drawView() {
   for (const id of ["config-expand", "config-collapse"]) $(id).hidden = !pane;
   if (!pane) return;                                       // text alone: nothing to draw
   const focused = document.activeElement?.closest?.("#config-outline details")?.dataset.path;   // a redraw keeps the keyboard on its row
-  drawOutline($("config-outline"), configEdits.get(viewing).value, cardOpen.get(viewing));
+  drawOutline($("config-outline"), configEdits.get(viewing).value, cardOpen.get(viewing), selectedAt.get(viewing) ?? null);
   if (focused) $("config-outline").querySelector(`details[data-path="${CSS.escape(focused)}"] > summary`)?.focus();
+}
+
+/** Where each setting of `value` is in the text the view shows once it reads (cached: a config may hold thousands). */
+function spansOf(value) {
+  if (typeof value !== "object" || value === null) return jsonLines(value);
+  if (!spanCache.has(value)) spanCache.set(value, jsonLines(value));
+  return spanCache.get(value);
+}
+
+/** Selects the setting at `path`: from the outline, the text scrolls to its lines; from the text (the caret), the
+ *  outline opens down to its row and scrolls to it. The text follows only while it reads as the outline's value. */
+function select(path, from) {
+  const key = JSON.stringify(path), work = configEdits.get(viewing), outline = $("config-outline");
+  selectedAt.set(viewing, key);
+  if (from === "text") {
+    for (let i = 0; i < path.length; i++) cardOpen.get(viewing).add(JSON.stringify(path.slice(0, i)));
+    if (layout !== "text") drawView();
+    outline.querySelector(`li[data-at="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
+  } else markRow(outline, key);
+  const lines = work.text === null ? spansOf(work.value).get(key) : null;
+  band?.(lines ?? null);
+  const text = $("config-view-text").querySelector("textarea");
+  if (lines && from !== "text" && text) scrollToLine(text, lines[0]);
 }
 
 /** Whether the text reads as what the outline shows, its lines and its format. */
@@ -2192,7 +2225,11 @@ function wire() {
   $("config-cancel").addEventListener("click", () => $("config-dialog").close());
   menu("delete-draft", () => deleteDraft(state.current));
   $("config-back").addEventListener("click", closeConfigView);
-  $("config-view-text").addEventListener("input", viewFooter);
+  $("config-view-text").addEventListener("input", () => { viewFooter(); band?.(null); });   // changed text: its lines no longer match
+  $("config-outline").addEventListener("click", (e) => {
+    const row = e.target.closest("li[data-at]");
+    if (row) select(JSON.parse(row.dataset.at), "outline");
+  });
   $("config-expand").addEventListener("click", () => { cardOpen.set(viewing, openTo(configEdits.get(viewing).value, EXPAND_DEPTH)); drawView(); });
   $("config-collapse").addEventListener("click", () => { cardOpen.set(viewing, new Set()); drawView(); });
   $("config-layout").addEventListener("click", (e) => {

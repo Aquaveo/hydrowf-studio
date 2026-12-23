@@ -3,8 +3,9 @@
 import { outlineRows } from "./configs.js";
 
 /** The outline of `value` in `box`: a row per key, an object or list opening in place. `open` holds the open paths
- *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds). */
-export function drawOutline(box, value, open) {
+ *  (as JSON) and is kept up to date; a branch's rows are made when it is first opened (a config may hold hundreds).
+ *  Each row carries its path (data-at, as JSON); the one at `selected` is marked (aria-current). */
+export function drawOutline(box, value, open, selected = null) {
   const span = (className, text) => Object.assign(document.createElement("span"), { className, textContent: text });
   const list = (node, path) => {
     const ul = document.createElement("ul");
@@ -13,6 +14,8 @@ export function drawOutline(box, value, open) {
       const li = document.createElement("li");
       const key = span("o-key", row.key), text = span(row.path ? "o-size" : "o-value", row.text);
       ul.append(li);
+      if (row.at) li.dataset.at = JSON.stringify(row.at);
+      if (li.dataset.at === selected) li.setAttribute("aria-current", "true");
       if (!row.path) { li.append(key, text); continue; }
       const details = document.createElement("details"), summary = document.createElement("summary");
       summary.append(key, text);
@@ -31,3 +34,51 @@ export function drawOutline(box, value, open) {
   box.replaceChildren(list(value, []));
 }
 
+
+/** Marks the row at `selected` (a path as JSON) in a drawn outline, in place: a redraw would lose a toggle in flight. */
+export function markRow(box, selected) {
+  box.querySelector("li[aria-current]")?.removeAttribute("aria-current");
+  if (selected) box.querySelector(`li[data-at="${CSS.escape(selected)}"]`)?.setAttribute("aria-current", "true");
+}
+
+/** Line numbers beside `textarea` (which stops wrapping, so they stay level with its lines), and a band behind the
+ *  lines of the selected setting: returns band([first, last]) to place it, or band(null) to hide it. */
+export function lineNumbers(textarea) {
+  const box = Object.assign(document.createElement("div"), { className: "config-lines" });
+  const gutter = Object.assign(document.createElement("pre"), { className: "config-gutter num" });
+  const strip = Object.assign(document.createElement("div"), { className: "config-band", hidden: true });
+  gutter.setAttribute("aria-hidden", "true");
+  textarea.replaceWith(box);
+  box.append(gutter, strip, textarea);
+  textarea.wrap = "off";
+  let count = 0, span = null;
+  const place = () => {
+    strip.hidden = !span;
+    if (!span) return;
+    const style = getComputedStyle(textarea), height = parseFloat(style.lineHeight);
+    const top = parseFloat(style.paddingTop) + (span[0] - 1) * height - textarea.scrollTop;
+    strip.style.top = `${top}px`;
+    strip.style.height = `${(span[1] - span[0] + 1) * height}px`;
+  };
+  const numbers = () => {
+    const n = textarea.value.split("\n").length;
+    if (n !== count) gutter.textContent = Array.from({ length: (count = n) }, (_, i) => i + 1).join("\n");
+  };
+  textarea.addEventListener("input", numbers);
+  textarea.addEventListener("scroll", () => { gutter.scrollTop = textarea.scrollTop; place(); });
+  numbers();
+  return (lines) => { span = lines; place(); };
+}
+
+/** Scrolls `textarea` so line `line` (from 1) sits a third of the way down. */
+export function scrollToLine(textarea, line) {
+  const height = parseFloat(getComputedStyle(textarea).lineHeight);
+  textarea.scrollTop = Math.max(0, (line - 1) * height - textarea.clientHeight / 3);
+}
+
+/** The line (from 1) the caret is on. */
+export function caretLine(textarea) {
+  let line = 1;
+  for (let i = textarea.value.indexOf("\n"); i !== -1 && i < textarea.selectionStart; i = textarea.value.indexOf("\n", i + 1)) line++;
+  return line;
+}

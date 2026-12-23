@@ -145,16 +145,42 @@ export function openTo(value, depth, path = [], open = new Set()) {
   return open;
 }
 
-/** The outline's rows for `node` (at `path` in the config): [{key, text, value, path}], a plain value as it is and an
- *  object or list by its size. `path` (an array: a key holding a dot or bracket is never split) is null when there is
- *  nothing to open. A plain root is one row; at most OUTLINE_ROWS rows, then one saying how many more. */
+/** The outline's rows for `node` (at `path` in the config): [{key, text, value, path, at}], a plain value as it is
+ *  and an object or list by its size. `at` is the row's own path (an array: a key holding a dot or bracket is never
+ *  split); `path` is the same when there is something to open, else null. A plain root is one row, at []; at most
+ *  OUTLINE_ROWS rows, then one saying how many more. */
 export function outlineRows(node, path = []) {
   const items = nested(node) ? entriesOf(node) : [["value", node]];
   const rows = items.slice(0, OUTLINE_ROWS).map(([k, item]) => {
-    const text = rowText(item);
-    return { key: typeof k === "number" ? `[${k}]` : k, text, value: item,
-             path: nested(item) && text !== "[]" && text !== "{}" ? [...path, k] : null };
+    const text = rowText(item), at = nested(node) ? [...path, k] : path;
+    return { key: typeof k === "number" ? `[${k}]` : k, text, value: item, at,
+             path: nested(item) && text !== "[]" && text !== "{}" ? at : null };
   });
   if (items.length > OUTLINE_ROWS) rows.push({ key: "…", text: `${items.length - OUTLINE_ROWS} more (in the text)`, value: null, path: null });
   return rows;
+}
+
+/** Where each setting is in JSON.stringify(value, null, 2), the text the view shows once it reads: a Map of the path
+ *  (as JSON) to its [first, last] line, counted from 1. A key's first line is the one its value starts on; an object
+ *  or list ends on its closing bracket. */
+export function jsonLines(value) {
+  const spans = new Map();
+  const walk = (v, path, first) => {
+    let last = first;
+    if (nested(v) && entriesOf(v).length) {
+      for (const [k, item] of entriesOf(v)) last = walk(item, [...path, k], last + 1);
+      last += 1;                                           // the closing bracket
+    }
+    spans.set(JSON.stringify(path), [first, last]);
+    return last;
+  };
+  walk(value, [], 1);
+  return spans;
+}
+
+/** The setting a line of that text belongs to: the innermost path whose lines hold it ([] for the root). */
+export function pathAtLine(spans, line) {
+  let best = "[]", start = 0;
+  for (const [key, [first, last]] of spans) if (first <= line && line <= last && first >= start) [best, start] = [key, first];
+  return JSON.parse(best);
 }
