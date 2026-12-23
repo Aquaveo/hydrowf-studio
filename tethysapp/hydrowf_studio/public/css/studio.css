@@ -155,6 +155,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .outline-table th, .outline-table td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
 .outline-table thead th { position: sticky; top: 0; background: var(--panel); font-weight: 600; white-space: nowrap; }
 .outline-table tbody th { position: sticky; left: 0; background: var(--sheet); font-weight: 600; white-space: nowrap; }
+.outline-table .row-name { border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .outline-table thead th:first-child { left: 0; z-index: 1; }
 .outline-table td { font-family: var(--mono); color: #1f3d4a; white-space: nowrap; cursor: pointer; }
 .outline-table td.none { color: var(--muted); font-style: italic; cursor: default; }

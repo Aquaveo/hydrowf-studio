@@ -30,8 +30,7 @@ test("a plain root is one row; a long one stops at OUTLINE_ROWS and says how man
   const many = Object.fromEntries(Array.from({ length: OUTLINE_ROWS + 20 }, (_, i) => [`cat-${i}`, { k: i }]));
   const rows = outlineRows(many);
   assert.equal(rows.length, OUTLINE_ROWS + 1);
-  assert.deepEqual(shown([rows.at(-1)]), [["…", "20 more", null]]);
-  assert.equal(rows.at(-1).more, 20);
+  assert.deepEqual(rows.at(-1), { more: 20 }, "how many are left, and nothing else");
   const opened = openTo(many, Infinity);                                       // only what is drawn is opened
   assert.ok(opened.has(JSON.stringify([`cat-${OUTLINE_ROWS - 1}`])) && !opened.has(JSON.stringify([`cat-${OUTLINE_ROWS}`])));
 });

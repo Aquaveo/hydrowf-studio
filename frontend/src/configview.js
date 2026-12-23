@@ -1,6 +1,6 @@
 // The config view's right pane (docs/design/config-view.md): the settings as an outline (nested <details>). Pure
 // drawing: main.js owns the value, the open set and the text pane.
-import { OUTLINE_ROWS, outlineRows, pathLabel, siblingTable, tableable } from "./configs.js";
+import { OUTLINE_ROWS, label, outlineRows, pathLabel, siblingTable, tableable } from "./configs.js";
 
 const watchers = new WeakMap();                      // an outline's box -> what presses its "show more" buttons
 
@@ -34,7 +34,7 @@ export function drawOutline(box, value, { open, selected = null, root = [], show
         watcher.unobserve(more);
         shown.set(listAt, limit + OUTLINE_ROWS);
         const keyboard = document.activeElement === more;
-        redraw((next) => { if (keyboard) into(next)?.querySelector("summary, button, th")?.focus(); });   // on to the first new row
+        redraw((next) => { if (keyboard) into(next)?.querySelector("summary, button")?.focus(); });   // on to the first new row
       }, { once: true });
       watcher.observe(more);
       return more;
@@ -68,7 +68,9 @@ export function drawOutline(box, value, { open, selected = null, root = [], show
         table.append(thead, body);
         for (const row of t.rows.slice(0, limit)) {
           const tr = at(el("tr", ""), [...path, row.k]);
-          tr.append(Object.assign(el("th", "", row.key), { scope: "row" }));
+          const name = Object.assign(el("th", ""), { scope: "row" });   // a button: the row is reached and chosen by keyboard
+          name.append(Object.assign(el("button", "row-name", row.key), { type: "button" }));
+          tr.append(name);
           row.cells.forEach((cell, i) => tr.append(cell === null ? el("td", "none", "none") : at(el("td", "", cell), [...path, row.k, ...t.columns[i]])));
           body.append(tr);
         }
@@ -188,7 +190,6 @@ export function drawCrumbs(nav, items) {
  *  and value, the first match in each marked; the one at `selected` is marked like an outline row. */
 export function drawResults(box, { rows, total }, query, selected) {
   const q = query.trim().toLowerCase();
-  const label = (k) => (typeof k === "number" ? `[${k}]` : k);
   const marked = (className, text) => {
     const span = Object.assign(document.createElement("span"), { className });
     const i = text.toLowerCase().indexOf(q);
