@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem, runBody } from "../src/outputs.js";
+import { MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices, publishBody, publishProblem, runBody,
+  schemaChoices } from "../src/outputs.js";
 
 const TOOLS = {
   "hydrowf/ngiab-run@2.1.0": { id: "hydrowf/ngiab-run", version: "2.1.0",
@@ -104,4 +105,31 @@ test("tags typed in a publish form are checked and sent as a list; none sends no
   assert.deepEqual(publishBody({ ...OK, tags: "NextGen my-basin" }).tags, ["nextgen", "my-basin"]);
   assert.equal("tags" in publishBody({ ...OK, tags: " " }), false);
   assert.deepEqual(configBody({ ...OK, tags: "lstm" }, "hydrowf/x@1.0.0").tags, ["lstm"]);
+});
+
+const SCHEMAS = [
+  { kind: "schema", id: "hydrowf/ngen-realization", version: "1.0.0" },
+  { kind: "config", id: "alice/basin", version: "0.1.0" },
+  { kind: "schema", id: "alice/my-tool-preset", version: "1.0.0" },
+  { kind: "schema", id: "hydrowf/ngen-realization", version: "2.0.0" },
+  { kind: "schema", id: "hydrowf/ngen-realization", version: "10.0.0" },
+];
+
+test("a config can follow any schema version the user sees, by id, newest version first", () => {
+  assert.deepEqual(schemaChoices(SCHEMAS).map((e) => `${e.id}@${e.version}`),
+    ["alice/my-tool-preset@1.0.0", "hydrowf/ngen-realization@10.0.0", "hydrowf/ngen-realization@2.0.0", "hydrowf/ngen-realization@1.0.0"]);
+});
+
+test("a config read from a file is an object of settings", () => {
+  assert.equal(configValueProblem({ global: {} }), null);
+  assert.equal(configValueProblem({}), null);
+  for (const v of [[1, 2], "text", 3, null]) assert.match(configValueProblem(v), /an object of settings/);
+});
+
+test("a config from a file is published with the shared fields and the schema it follows as {id, version}", () => {
+  const fields = { id: " alice/basin ", version: "0.1.0", title: " Basin ", visibility: "owner", tags: "nextgen", description: "" };
+  assert.deepEqual(configEntry(fields, "hydrowf/ngen-realization@2.0.0", { a: 1 }), {
+    kind: "config", id: "alice/basin", version: "0.1.0", title: "Basin", visibility: "owner", tags: ["nextgen"],
+    type: { id: "hydrowf/ngen-realization", version: "2.0.0" }, value: { a: 1 },
+  });
 });

@@ -60,6 +60,7 @@
 							<details id="tag-menu" class="tag-menu" hidden><summary>Tags <span id="tags-picked" class="num"></span></summary>
 								<div><div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged"></div>
 								<button id="tags-clear" type="button" class="small">Clear tags</button></div></details></div>
+						<button id="lib-add" type="button" class="small lib-add" hidden></button>
 						<label id="fits-box" class="fits" hidden><input id="fits" type="checkbox"> Only what fits <b id="fits-step"></b></label>
 						<div id="tools" class="library-list"></div>
 					</section>
@@ -93,7 +94,7 @@
 						<h3>Data
 							<span class="seg inline" role="group" aria-label="Show"><button id="data-mine" aria-pressed="true">Mine</button><button id="data-public" aria-pressed="false">Public</button></span>
 							<button id="refresh-data" class="small">Refresh</button>
-							<button id="upload" class="small primary">Upload…</button>
+							<button id="upload" class="small primary">+ Add…</button>
 						</h3>
 						<p id="usage" class="muted small"></p>
 						<div id="data-list" class="job-list"></div>
@@ -116,21 +117,38 @@
 			</dialog>
 			<dialog id="upload-dialog">
 				<form id="upload-form" method="dialog">
-					<h3>Upload data</h3>
-					<p class="muted small">Files go straight to storage, then are published as your data. An upload not published goes after a day or two.</p>
-					<label class="field"><span class="field-title">files</span><input id="upload-files" type="file" multiple></label>
-					<label class="field"><span class="field-title">or a folder</span><input id="upload-folder" type="file" webkitdirectory></label>
-					<p id="upload-chosen" class="muted small"></p>
-					<label class="field"><span class="field-title">type *</span><select name="type" id="upload-type"></select></label>
-					<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-data" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
-					<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="1.0.0"></label>
-					<label class="field"><span class="field-title">title *</span><input name="title"></label>
-					<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
-					<label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin" title="Words that help find it: lower-case letters, digits and dashes, commas or spaces between"></label>
-					<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public (in the catalog)</option></select></label>
-					<p class="muted small">Period (optional): public data says when it is; without one, a manifest.json in a folder gives it.</p>
-					<label class="field"><span class="field-title">from</span><input name="start" type="date"></label>
-					<label class="field"><span class="field-title">to</span><input name="end" type="date"></label>
+					<h3>Add to the library</h3>
+					<div id="add-kind" class="seg add-kind" role="group" aria-label="What is it?">
+						<button type="button" data-kind="data" aria-pressed="true">Data</button>
+						<button type="button" data-kind="config" aria-pressed="false">Config</button>
+					</div>
+					<fieldset id="add-data" class="add-part">
+						<legend>Source</legend>
+						<p class="muted small">Files go straight to storage, then are published as your data. An upload not published goes after a day or two.</p>
+						<label class="field"><span class="field-title">files</span><input id="upload-files" type="file" multiple></label>
+						<label class="field"><span class="field-title">or a folder</span><input id="upload-folder" type="file" webkitdirectory></label>
+						<p id="upload-chosen" class="muted small"></p>
+						<label class="field"><span class="field-title">type *</span><select name="type" id="upload-type"></select></label>
+						<p class="muted small">Period (optional): public data says when it is; without one, a manifest.json in a folder gives it.</p>
+						<label class="field"><span class="field-title">from</span><input name="start" type="date"></label>
+						<label class="field"><span class="field-title">to</span><input name="end" type="date"></label>
+					</fieldset>
+					<fieldset id="add-config" class="add-part" disabled hidden>
+						<legend>Source</legend>
+						<p class="muted small">A JSON or YAML file of settings, published as your config. The registry checks it against the schema it follows.</p>
+						<label class="field"><span class="field-title">file *</span><input id="add-config-file" type="file" accept=".json,.yaml,.yml,application/json,application/yaml"></label>
+						<p id="add-config-chosen" class="muted small"></p>
+						<label class="field"><span class="field-title">follows *</span><select name="schema" id="add-config-schema"></select></label>
+					</fieldset>
+					<fieldset class="add-part">
+						<legend>About it</legend>
+						<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-data" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
+						<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="1.0.0"></label>
+						<label class="field"><span class="field-title">title *</span><input name="title"></label>
+						<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
+						<label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin" title="Words that help find it: lower-case letters, digits and dashes, commas or spaces between"></label>
+						<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public (in the catalog)</option></select></label>
+					</fieldset>
 					<progress id="upload-progress" value="0" max="1" hidden></progress>
 					<p id="upload-error" class="field-problem" role="alert"></p>
 					<menu><button type="button" id="upload-cancel">Cancel</button><button type="submit" id="upload-start" class="primary">Upload and publish</button></menu>

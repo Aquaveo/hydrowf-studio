@@ -401,3 +401,9 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .slot-title { fill: var(--ink); font-size: 11px; pointer-events: none; }
 .slot-kept { fill: var(--ink); pointer-events: none; }
 .slot-node.filled .slot-kept { fill: #fff; }
+
+/* the Add dialog (docs/design/library.md): a kind, its source, then what every entry has */
+.add-kind { margin: 4px 0 2px; }
+.add-part { border: 0; border-top: 1px solid var(--line); margin: 12px 0 0; padding: 6px 0 0; min-width: 0; }
+.add-part legend { padding: 0 8px 0 0; font-weight: 600; color: var(--slate); }
+.lib-add { display: block; width: 100%; margin: 8px 0 2px; }

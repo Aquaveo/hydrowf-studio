@@ -7,7 +7,8 @@ import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { dataFits, groups, matches, stepsUsing, tagChoices, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
-import { MAX_KEEP, configBody, configResults, keepChoices, publishBody, publishProblem } from "./outputs.js";
+import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices, publishBody, publishProblem,
+  schemaChoices } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
@@ -1064,6 +1065,8 @@ function palette() {
     $(`${kind}-count`).textContent = shownOf[kind].length;
     $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
   }
+  const addable = { data: "+ Add data…", configs: "+ Add a config…" }[libraryKind];   // tools and pipelines: not yet
+  Object.assign($("lib-add"), { hidden: !addable, textContent: addable ?? "" });
   const shown = shownOf[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
@@ -2029,11 +2032,50 @@ async function showDatum(entry, mine) {
   }
 }
 
-// ---- uploads: files straight to S3 with the keys /ogc hands out, then published as the user's data
+// ---- adding to the library (docs/design/library.md): data, files straight to S3 with the keys /ogc hands out, then
+// published as the user's data; a config, a JSON or YAML file read by config-text/ and published as an entry
 
 let chosen = { files: [], folder: false };   // from an input's Files (upload.js selection), never re-made from entries
 let written = null;                 // {key, uploadId, items, folder}: written to S3, its publish not accepted yet
 let uploading = false;              // while true the dialog stays open and its selection can't change
+let addKind = "data";               // what the Add dialog adds: "data" or "config"
+let configFile = null;              // the config file chosen in the Add dialog
+
+/** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
+function setAddKind(kind) {
+  addKind = kind;
+  for (const b of $("add-kind").children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+  for (const [k, id] of [["data", "add-data"], ["config", "add-config"]]) Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
+  $("upload-start").textContent = kind === "data" ? "Upload and publish" : "Publish";
+  $("upload-error").textContent = "";
+}
+
+/** Publishes the chosen file as a config: read as hydrowf-core reads a config upload, then checked by the registry. */
+async function addConfig(form) {
+  const error = $("upload-error"), fields = idFields(form);
+  const problem = (configFile ? null : "choose a JSON or YAML file")
+    ?? (configFile.size > MAX_CONFIG_FILE ? `${configFile.name} is ${size(configFile.size)}: a config is at most 256 KB as JSON` : null)
+    ?? (fields.schema ? null : "choose the schema it follows") ?? publishProblem(fields, "config");
+  if (problem) { error.textContent = problem; return; }
+  const start = $("upload-start");
+  start.disabled = true;                                    // one publish per click
+  error.textContent = "";
+  try {
+    const { value } = await api.configText(await configFile.text());
+    const valueProblem = configValueProblem(value);
+    if (valueProblem) { error.textContent = valueProblem; return; }
+    const stored = await api.publish(configEntry(fields, fields.schema, value));
+    answered();
+    $("upload-dialog").close();
+    say(`published ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
+        "it is under Mine in the library's Configs");
+    refreshCatalogue();
+  } catch (err) {
+    failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
+  } finally {
+    start.disabled = false;
+  }
+}
 
 function showChosen() {
   const total = chosen.files.reduce((sum, f) => sum + f.size, 0);
@@ -2046,20 +2088,31 @@ function showChosen() {
 function busy(on) {
   uploading = on;
   for (const id of ["upload-start", "upload-cancel", "upload-files", "upload-folder"]) $(id).disabled = on;
+  for (const b of $("add-kind").children) b.disabled = on;
 }
 
-function openUpload() {
+/** The Add dialog, on `kind` ("data" or "config"). */
+function openUpload(kind) {
   const form = $("upload-form");
   form.reset();
   namespaced(form.elements.id, "", "my-data");
   chosen = selection([], false);
   showChosen();
+  configFile = null;
+  $("add-config-chosen").textContent = "";
+  const schemas = schemaChoices(state.dataSources);
+  $("add-config-schema").replaceChildren(...schemas.map((s) => new Option(`${s.title || s.id} (${P.key(s)})`, P.key(s))));
+  const configKind = $("add-kind").querySelector("[data-kind=config]");
+  configKind.disabled = !schemas.length;
+  configKind.title = schemas.length ? "" : "No schema to follow: a config needs one";
+  setAddKind(kind === "config" && schemas.length ? "config" : "data");
   $("upload-error").textContent = "";
   $("upload-progress").hidden = true;
   const types = uploadTypes(state.dataSources);
   $("upload-type").replaceChildren(...types.map((t) => new Option(`${t.title || t.id} (${t.id}@${t.version})`, P.key(t))));
   form.onsubmit = async (event) => {
     event.preventDefault();
+    if (addKind === "config") return addConfig(form);
     const error = $("upload-error");
     const picked = chosen;                                  // this submit's selection, whatever changes later
     const fields = idFields(form);
@@ -2235,7 +2288,16 @@ function wire() {
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listData);
-  $("upload").addEventListener("click", openUpload);
+  $("upload").addEventListener("click", () => openUpload("data"));
+  $("lib-add").addEventListener("click", () => openUpload(libraryKind === "configs" ? "config" : "data"));
+  $("add-kind").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-kind]");
+    if (b && !b.disabled) setAddKind(b.dataset.kind);
+  });
+  $("add-config-file").addEventListener("change", (e) => {
+    configFile = e.target.files[0] ?? null;
+    $("add-config-chosen").textContent = configFile ? `${configFile.name}, ${size(configFile.size)}` : "";
+  });
   $("upload-cancel").addEventListener("click", () => { if (!uploading) $("upload-dialog").close(); });
   $("upload-dialog").addEventListener("cancel", (e) => { if (uploading) e.preventDefault(); });   // Escape mid-upload
   $("upload-dialog").addEventListener("close", () => { if (uploading) $("upload-dialog").showModal(); });   // a second Escape
