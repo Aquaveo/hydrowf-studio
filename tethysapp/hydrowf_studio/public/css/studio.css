@@ -83,13 +83,23 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view { display: none; }
 .studio[data-view="build"][data-config] :is(.canvas-box, .right) { display: none; }
 .studio[data-view="build"][data-config] .config-view { display: grid; grid-column: 2 / 4; min-height: 0;
-  grid-template-columns: minmax(320px, 2fr) 3fr; grid-template-rows: auto 1fr auto; }
+  grid-template-columns: minmax(360px, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr auto; }   /* the text no longer wraps: an even split */
 .config-view-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; padding: 10px 16px;
   border-bottom: 1px solid var(--line); background: var(--panel); }
 .config-view-text { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; min-height: 0; overflow: auto;
   background: var(--panel); border-right: 1px solid var(--line); }
 .config-view-text textarea { flex: 1; min-height: 240px; resize: none; }
-.config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+/* line numbers beside the text, and a band behind the selected setting's lines (configview.js lineNumbers) */
+.config-lines { flex: 1 1 0; min-height: 240px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: minmax(0, 1fr);
+  position: relative; overflow: hidden;   /* never as tall as its numbers: the textarea scrolls, not the pane */
+  background: var(--sheet); border: 1px solid #b9c6c1; border-radius: 5px; }
+.config-lines:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.config-gutter { margin: 0; padding: 5px 8px 48px 10px; overflow: hidden; text-align: right; color: var(--muted); background: var(--panel);
+  border-right: 1px solid var(--line); line-height: 18px; user-select: none; }
+.config-view-text .config-lines textarea { position: relative; z-index: 1; min-height: 0; height: 100%; border: 0; border-radius: 0;
+  background: transparent; line-height: 18px; white-space: pre; outline: none; }
+.config-band { position: absolute; left: 0; right: 0; background: rgb(215 230 225 / .7); pointer-events: none; }
+.config-view-text > div { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .config-view-text button { align-self: flex-start; }
 #config-layout { margin-left: auto; flex: none; }
 .studio[data-view="build"][data-config] .config-view:is([data-layout="text"], [data-layout="view"]) { grid-template-columns: 1fr; }
@@ -97,7 +107,29 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .config-view[data-layout="view"] .config-view-text { display: none; }
 .config-view[data-layout="view"] .config-outline { grid-column: 1; }
 /* the outline: a row per key, objects and lists opening in place; keys in the sans, values in the mono */
-.config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet); }
+.config-outline { grid-column: 2; grid-row: 2; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--sheet);
+  scroll-padding-top: 100px; }   /* a row scrolled to stays clear of the sticky header */
+/* the outline's header (kept in sight while it scrolls): where you are, each level a way to show only that */
+.outline-head { position: sticky; top: -12px; z-index: 2; margin: -12px -16px 10px; padding: 9px 16px; background: var(--sheet);
+  border-bottom: 1px solid var(--line); }
+.outline-search { display: block; width: 100%; margin-bottom: 8px; }
+/* the search's matches, in the outline's place: each a button with its path over its key and value */
+.search-note { margin: 0 0 6px; }
+.search-results { list-style: none; margin: 0; padding: 0; }
+.search-hit { display: block; width: 100%; padding: 5px 8px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.search-hit:hover:not(:disabled) { background: var(--field); }
+.search-results li[aria-current] > .search-hit { background: var(--node-head); }
+.o-where { display: block; font-size: 12px; color: var(--muted); }
+.search-line { display: flex; gap: 8px; align-items: baseline; }
+.search-results mark { background: rgb(138 90 0 / .18); color: inherit; border-radius: 2px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; font-size: 13px; }
+.crumbs .crumb { padding: 2px 7px; border: 0; border-radius: 4px; background: none; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.crumbs button.crumb { color: var(--accent); cursor: pointer; }
+.crumbs button.crumb:hover { background: var(--field); text-decoration: underline; text-underline-offset: 3px; }
+.crumbs .crumb[aria-current] { background: var(--slate); color: var(--slate-ink); }
+.crumbs .crumb + .crumb { position: relative; margin-left: 16px; }
+.crumbs .crumb + .crumb::before { content: ""; position: absolute; left: -11px; top: 50%; width: 5px; height: 5px; margin-top: -3px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .outline-list { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 1px solid var(--line); }
 .outline-root { padding-left: 0; border-left: 0; }
 .outline-list li { margin: 0; }
@@ -109,6 +141,27 @@ a { color: var(--accent); text-underline-offset: 2px; }
   border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s ease-out; color: var(--muted); }
 .outline-list details[open] > summary::before { transform: rotate(45deg); }
 .outline-list summary:hover { background: var(--field); }
+.outline-list li[aria-current] > details > summary, .outline-list li[aria-current]:not(:has(details)) { background: var(--node-head); }
+.outline-list li.outline-more-row { padding: 4px 6px 4px 22px; }
+.outline-more { padding: 3px 10px; font-size: 12.5px; color: var(--accent); }
+/* a list of similar objects as a table of what differs between them (configview.js) */
+.outline-list li.outline-mode { padding: 2px 6px 6px 22px; }
+.outline-mode .seg { display: inline-grid; margin: 0; }
+.outline-mode .seg button { padding: 3px 12px; font-size: 12.5px; }
+.outline-list li.outline-table-row { display: block; padding: 0 6px 6px 22px; }
+.table-note { margin: 0 0 6px; }
+.table-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; }
+.outline-table { border-collapse: collapse; font-size: 12.5px; }
+.outline-table th, .outline-table td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+.outline-table thead th { position: sticky; top: 0; background: var(--panel); font-weight: 600; white-space: nowrap; }
+.outline-table tbody th { position: sticky; left: 0; background: var(--sheet); font-weight: 600; white-space: nowrap; }
+.outline-table thead th:first-child { left: 0; z-index: 1; }
+.outline-table td { font-family: var(--mono); color: #1f3d4a; white-space: nowrap; cursor: pointer; }
+.outline-table td.none { color: var(--muted); font-style: italic; cursor: default; }
+.outline-table tbody tr { cursor: pointer; }
+.outline-table tbody tr:hover > * { background: var(--field); }
+.outline-table [aria-current="true"], .outline-table tr[aria-current="true"] > * { background: var(--node-head); }
+.outline-table tbody tr:last-child > * { border-bottom: 0; }
 .o-key { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .o-value { font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; color: #1f3d4a; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .o-size { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--muted); }

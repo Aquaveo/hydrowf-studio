@@ -124,7 +124,7 @@ export function nextVersion(version) {
 
 // ---- the config view's outline (docs/design/config-view.md): a value as rows, each object or list opening in place
 
-export const OUTLINE_ROWS = 200;                           // rows under one key in the outline: the rest are in the text
+export const OUTLINE_ROWS = 200;                           // rows under one key in the outline at first: more on request
 
 const nested = (v) => typeof v === "object" && v !== null;
 const entriesOf = (v) => (Array.isArray(v) ? v.map((item, i) => [i, item]) : Object.entries(v));
@@ -145,16 +145,134 @@ export function openTo(value, depth, path = [], open = new Set()) {
   return open;
 }
 
-/** The outline's rows for `node` (at `path` in the config): [{key, text, value, path}], a plain value as it is and an
- *  object or list by its size. `path` (an array: a key holding a dot or bracket is never split) is null when there is
- *  nothing to open. A plain root is one row; at most OUTLINE_ROWS rows, then one saying how many more. */
-export function outlineRows(node, path = []) {
+/** The outline's rows for `node` (at `path` in the config): [{key, text, value, path, at}], a plain value as it is
+ *  and an object or list by its size. `at` is the row's own path (an array: a key holding a dot or bracket is never
+ *  split); `path` is the same when there is something to open, else null. A plain root is one row, at []; at most
+ *  `limit` rows, then one ({more}) saying how many are left. */
+export function outlineRows(node, path = [], limit = OUTLINE_ROWS) {
   const items = nested(node) ? entriesOf(node) : [["value", node]];
-  const rows = items.slice(0, OUTLINE_ROWS).map(([k, item]) => {
-    const text = rowText(item);
-    return { key: typeof k === "number" ? `[${k}]` : k, text, value: item,
-             path: nested(item) && text !== "[]" && text !== "{}" ? [...path, k] : null };
+  const rows = items.slice(0, limit).map(([k, item]) => {
+    const text = rowText(item), at = nested(node) ? [...path, k] : path;
+    return { key: typeof k === "number" ? `[${k}]` : k, text, value: item, at,
+             path: nested(item) && text !== "[]" && text !== "{}" ? at : null };
   });
-  if (items.length > OUTLINE_ROWS) rows.push({ key: "…", text: `${items.length - OUTLINE_ROWS} more (in the text)`, value: null, path: null });
+  if (items.length > limit) rows.push({ key: "…", text: `${items.length - limit} more`, more: items.length - limit, value: null, path: null, at: null });
   return rows;
+}
+
+/** Where each setting is in JSON.stringify(value, null, 2), the text the view shows once it reads: a Map of the path
+ *  (as JSON) to its [first, last] line, counted from 1. A key's first line is the one its value starts on; an object
+ *  or list ends on its closing bracket. */
+export function jsonLines(value) {
+  const spans = new Map();
+  const walk = (v, path, first) => {
+    let last = first;
+    if (nested(v) && entriesOf(v).length) {
+      for (const [k, item] of entriesOf(v)) last = walk(item, [...path, k], last + 1);
+      last += 1;                                           // the closing bracket
+    }
+    spans.set(JSON.stringify(path), [first, last]);
+    return last;
+  };
+  walk(value, [], 1);
+  return spans;
+}
+
+/** The setting a line of that text belongs to: the innermost path whose lines hold it ([] for the root). */
+export function pathAtLine(spans, line) {
+  let best = "[]", start = 0;
+  for (const [key, [first, last]] of spans) if (first <= line && line <= last && first >= start) [best, start] = [key, first];
+  return JSON.parse(best);
+}
+
+/** The value at `path` in `value`, or undefined when there is none. */
+export function valueAt(value, path) {
+  return path.reduce((v, k) => (nested(v) ? v[k] : undefined), value);
+}
+
+/** Whether `v` can be the outline's root: an object or list with something in it. */
+export const focusable = (v) => nested(v) && entriesOf(v).length > 0;
+
+/** The breadcrumb over the outline: All, then each level of the selected setting's path (or of the focus, when
+ *  nothing inside it is selected). [{label, path, focusable, current}]: `current` is the outline's root. */
+export function crumbs(value, focus, selected) {
+  const inside = selected && focus.every((k, i) => selected[i] === k);
+  const path = inside ? selected : focus;
+  return [[], ...path.map((_, i) => path.slice(0, i + 1))].map((p) => ({
+    label: p.length ? (typeof p.at(-1) === "number" ? `[${p.at(-1)}]` : p.at(-1)) : "All",
+    path: p, focusable: focusable(valueAt(value, p)), current: p.length === focus.length,
+  }));
+}
+
+export const SEARCH_ROWS = 200;                            // matches listed: the rest are counted
+
+/** The settings whose key or plain value holds `query` (any case), in the text's order: {rows: [{at, key, text,
+ *  size}], total}, `size` when the text is an object's or list's size. A list item's key is its place ([0]) and isn't searched; an object or list matches by its key alone. */
+export function searchRows(value, query) {
+  const q = query.trim().toLowerCase(), rows = [];
+  let total = 0;
+  const walk = (v, path) => {
+    for (const [k, item] of entriesOf(v)) {
+      const at = [...path, k], text = rowText(item);
+      const hit = (typeof k === "string" && k.toLowerCase().includes(q)) || (!nested(item) && text.toLowerCase().includes(q));
+      if (hit && total++ < SEARCH_ROWS) rows.push({ at, key: typeof k === "number" ? `[${k}]` : k, text, size: nested(item) });
+      if (nested(item)) walk(item, at);
+    }
+  };
+  if (q && nested(value)) walk(value, []);
+  else if (q && rowText(value).toLowerCase().includes(q)) rows.push({ at: [], key: "value", text: rowText(value), size: false }), total = 1;
+  return { rows, total };
+}
+
+/** Raises `shown` (a list's path, as JSON -> how many of its rows are drawn) so each level of `path` in `value` is
+ *  drawn: a setting chosen from the text or the search may sit past a list's first OUTLINE_ROWS rows. */
+export function widenTo(value, path, shown) {
+  for (let i = 0; i < path.length; i++) {
+    const parent = valueAt(value, path.slice(0, i)), key = JSON.stringify(path.slice(0, i));
+    if (!nested(parent)) return shown;
+    const index = Array.isArray(parent) ? path[i] : Object.keys(parent).indexOf(path[i]);
+    const needed = Math.ceil((index + 1) / OUTLINE_ROWS) * OUTLINE_ROWS;
+    if (needed > (shown.get(key) ?? OUTLINE_ROWS)) shown.set(key, needed);
+  }
+  return shown;
+}
+
+export const TABLE_COLUMNS = 40;                           // columns a table shows: the rest are counted
+
+const plainObject = (v) => nested(v) && !Array.isArray(v);
+const label = (k) => (typeof k === "number" ? `[${k}]` : k);
+
+/** A relative path as it reads in a table's header: keys joined by dots, list places in brackets. */
+export const pathLabel = (path) => path.map((k, i) => (typeof k === "number" ? `[${k}]` : i ? `.${k}` : k)).join("");
+
+/** Whether `v` can show as a table: two or more children, each an object, with a key they all have (alike, not just
+ *  objects: a config's top-level sections aren't rows of one table). */
+export function tableable(v) {
+  const kids = nested(v) ? entriesOf(v).map(([, x]) => x) : [];
+  return kids.length >= 2 && kids.every(plainObject) && Object.keys(kids[0]).some((k) => kids.every((x) => k in x));
+}
+
+/** Every plain value under `v` (an empty object or list counts as one), with its path from `v`. */
+function leaves(v, rel = [], out = []) {
+  if (focusable(v)) for (const [k, x] of entriesOf(v)) leaves(x, [...rel, k], out);
+  else out.push([rel, rowText(v)]);
+  return out;
+}
+
+/** `node`'s children as a table of the settings that differ between them: {rows: [{key, k, cells}], columns (paths
+ *  from each child), prefix (the start every column shares, shown once), labels, same (settings equal in every row),
+ *  more (differing settings past TABLE_COLUMNS)}. A cell is the setting's text, or null where that child has none. */
+export function siblingTable(node) {
+  const children = entriesOf(node).map(([k, item]) => ({ k, cells: new Map(leaves(item).map(([rel, text]) => [JSON.stringify(rel), text])) }));
+  const order = [...new Set(children.flatMap((c) => [...c.cells.keys()]))];
+  const differs = order.filter((col) => new Set(children.map((c) => c.cells.get(col) ?? null)).size > 1);
+  const columns = differs.slice(0, TABLE_COLUMNS).map((col) => JSON.parse(col));
+  let shared = 0;                                          // leading keys every column has, each keeping its last
+  while (columns.length && columns.every((c) => shared < c.length - 1 && c[shared] === columns[0][shared])) shared++;
+  const prefix = columns.length ? columns[0].slice(0, shared) : [];
+  return {
+    rows: children.map((c) => ({ key: label(c.k), k: c.k, cells: columns.map((col) => c.cells.get(JSON.stringify(col)) ?? null) })),
+    columns, prefix, labels: columns.map((c) => pathLabel(c.slice(prefix.length))),
+    same: order.length - differs.length, more: differs.length - columns.length,
+  };
 }
