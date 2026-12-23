@@ -47,5 +47,5 @@ def test_every_element_main_js_looks_up_is_in_the_template_once():
 def test_each_form_has_one_field_per_name():
     page = parsed()
     assert page.forms["publish-form"] == Counter(
-        {"id": 1, "version": 1, "title": 1, "description": 1, "visibility": 1, "start": 1, "end": 1})
+        {"id": 1, "version": 1, "title": 1, "description": 1, "tags": 1, "visibility": 1, "start": 1, "end": 1})
     assert all(n == 1 for form in page.forms.values() for n in form.values())
