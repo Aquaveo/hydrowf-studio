@@ -32,12 +32,14 @@ const handled = new Map();
 const handledOf = (jobId) => handled.get(jobId) ?? handled.set(jobId, { published: new Set(), deleted: new Set() }).get(jobId);
 const $ = (id) => document.getElementById(id);
 
+const PUBLISHED = "published";   // the one slot for a published pipeline on show: never listed, forgotten when left
+
 const state = {
   tools: {},                 // "id@version" -> tool (every version the user may see)
   dataSources: [],             // data sources, datatypes, configs and schemas (pipeline.js tells them apart by kind)
   pipelines: [],             // the newest version of each pipeline the user may see: templates
   pipelineVersions: null,    // every version of them (a run's canvas); null until the registry answers
-  drafts: load(),            // key -> draft
+  drafts: load(),            // key -> draft; PUBLISHED holds the published pipeline on show, if any
   current: null,             // the open draft's key
   selected: null,
   job: null,                 // {id, generation, record, steps, results}: the job shown
@@ -45,12 +47,15 @@ const state = {
 let pollTimer = null;
 let generation = 0;          // which job view a poll belongs to: a late answer for an older one is dropped
 
-/** The stored drafts that still read as drafts; the rest are dropped, so one bad draft can't stop the page. */
+
+/** The stored drafts that still read as drafts; the rest are dropped, so one bad draft can't stop the page. A
+ *  published pipeline is kept only in its slot (older pages stored each one opened as a draft: nothing typed). */
 function load() {
   let stored = {};
   try { stored = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { return {}; }
   const drafts = {};
   for (const [key, raw] of Object.entries(stored && typeof stored === "object" ? stored : {})) {
+    if (raw?.readOnly && key !== PUBLISHED) continue;
     try { drafts[key] = P.normalizeDraft(raw); } catch { /* dropped */ }
   }
   return drafts;
@@ -199,7 +204,9 @@ function canvas() {
   $("undo").disabled = !history.past.length;
   $("redo").disabled = !history.future.length;
   $("draft-name").textContent = d.title || d.id || "untitled";
-  $("draft-id").textContent = d.id ? `${d.id}@${d.version}` : "not published";
+  $("draft-id").textContent = d.id ? `${d.id}@${d.version}${d.readOnly ? " · published" : ""}` : "not published";
+  $("export").textContent = d.readOnly ? "Export this pipeline" : "Export this draft";
+  $("delete-draft").hidden = Boolean(d.readOnly);         // nothing of the user's to delete
 }
 
 function show() {
@@ -887,10 +894,11 @@ function settingsForm(d) {
 /** A published pipeline as it is, read-only: Run takes it as published (its shape is the published one), Copy to
  *  edit makes a draft of the user's from it. Opened again, the same one comes back. */
 function openPublished(p) {
-  const again = Object.entries(state.drafts).find(([, d]) => d.readOnly && d.id === p.id && d.version === p.version);
-  if (again) return open(again[0]);
-  const d = { ...P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools)), readOnly: true, owner: p.owner };
-  newDraft(d);
+  const shown = state.drafts[PUBLISHED];
+  if (!(shown?.id === p.id && shown.version === p.version)) {   // a version never changes: the one on show is it
+    state.drafts[PUBLISHED] = { ...P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools)), readOnly: true, owner: p.owner };
+  }
+  open(PUBLISHED);
 }
 
 /** The open read-only pipeline as a draft of the user's: no id yet (its id is its owner's), to change and publish. */
@@ -908,6 +916,7 @@ function newDraft(d = P.emptyDraft()) {
 
 function open(key) {
   closeConfigView();                                      // the view shows a block of the draft being left
+  if (key !== PUBLISHED) delete state.drafts[PUBLISHED];  // a published pipeline is on show only until left
   state.current = key;
   state.selected = null;
   editor.select(null);
@@ -919,7 +928,13 @@ function open(key) {
 
 /** The drafts in the pipeline menu: picking one opens it; its ✕ deletes it, open or not. */
 function draftList() {
-  $("drafts").replaceChildren(...Object.entries(state.drafts).map(([key, d]) => {
+  const drafts = Object.entries(state.drafts).filter(([key]) => key !== PUBLISHED);
+  if (!drafts.length) {
+    $("drafts").replaceChildren(Object.assign(document.createElement("p"), { className: "menu-empty",
+      textContent: "No drafts yet: start a blank pipeline, or Copy to edit a published one." }));
+    return;
+  }
+  $("drafts").replaceChildren(...drafts.map(([key, d]) => {
     const name = d.title || d.id || "untitled";
     const item = document.createElement("button");
     item.innerHTML = "<span></span><small class='num'></small>";
@@ -957,7 +972,7 @@ function deleteDraft(key) {
     document.querySelector("#drafts .menu-draft-delete")?.focus();
     return;
   }
-  const keys = Object.keys(state.drafts);
+  const keys = Object.keys(state.drafts).filter((k) => k !== PUBLISHED);
   if (keys.length) open(keys[0]); else newDraft();
   sayUndo(said, restore);
 }
@@ -2467,7 +2482,8 @@ function wire() {
 }
 
 wire();
-if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(state.drafts)[0]);
+if (state.drafts[PUBLISHED]) open(PUBLISHED);              // the published pipeline on show before the reload
+else if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(state.drafts)[0]);
 refreshCatalogue();
 document.fonts?.ready.then(() => { refit(); canvas(); });   // titles were trimmed with the fallback font
 listJobs();
