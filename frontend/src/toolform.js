@@ -215,7 +215,8 @@ export function toolProblems(contract, known = { datatypes: null, schemas: null 
       if (port.default != null && (port.type !== "enum" || port.symbols?.length)) {
         const problem = valueProblem({ symbols: [], ...port, pattern: null }, port.default);
         const pattern = !problem && valueProblem({ symbols: [], ...port }, port.default);
-        if (problem || pattern) say(`${at}.default`, `${who}: default ${problem || pattern}`, !problem);
+        const unmatched = pattern && `${JSON.stringify(port.default)} doesn't match ${port.pattern}`;   // the author's own pattern
+        if (problem || pattern) say(`${at}.default`, `${who}: default ${problem || unmatched}`, !problem);
       }
     });
   }

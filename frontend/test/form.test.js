@@ -57,6 +57,7 @@ test("the filter matches an input's name, description, type or datatype, ignorin
   assert.ok(fieldMatches(run, "ngen-run"));
   assert.ok(!fieldMatches(run, "hydrofabric"));
   assert.ok(!fieldMatches(field({ name: "k", type: "int" }), "speed"));  // no description or datatype
+  assert.ok(fieldMatches(field({ name: "k", type: "int" }), "whole num"));     // the type as the form says it
 });
 
 test("outputs show their format choice and whether they're kept", () => {
@@ -101,12 +102,11 @@ test("a run field's value is checked like /ogc will", () => {
   assert.match(runProblem(field({ type: "number", kind: "integer", value: "9007199254740993" })), /too large/);
   assert.equal(runProblem(field({ value: "gage-1", pattern: "^(gage)-[0-9]+$" })), null);
   assert.match(runProblem(field({ value: "{{workflow.name}}" })), /can't hold/);           // Argo would read it
-  assert.match(runProblem(field({ value: "xgage-1", pattern: "(gage)-[0-9]+" })), /doesn't match/);   // the whole value
+  assert.equal(runProblem(field({ value: "xgage-1", pattern: "(gage)-[0-9]+" })), "x isn't in the form this input takes");   // the whole value
   const file = { pattern: "^s3://[^/]+/.+", patterns: ["^(?:.+\\.gpkg)$"] };          // a file input: s3, then allOf
   assert.equal(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_nextgen.gpkg" })), null);
-  assert.match(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_igraph_network.gpickle" })),
-               /doesn't match \^\(\?:\.\+\\\.gpkg\)\$/);
-  assert.match(runProblem(field({ ...file, value: "https://x/conus_nextgen.gpkg" })), /doesn't match \^s3/);
+  assert.match(runProblem(field({ ...file, value: "s3://b/hydrofabric/conus_igraph_network.gpickle" })), /isn't in the form/);   // allOf's
+  assert.match(runProblem(field({ ...file, value: "https://x/conus_nextgen.gpkg" })), /isn't in the form/);                    // its own
 });
 
 

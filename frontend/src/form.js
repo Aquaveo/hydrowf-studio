@@ -50,7 +50,8 @@ export function groupFields(fields) {
 export function fieldMatches(field, text) {
   const wanted = text.trim().toLowerCase();
   const { port } = field;
-  return !wanted || [port.name, port.description, port.type, port.data].some((t) => t?.toLowerCase().includes(wanted));
+  return !wanted || [port.name, port.description, port.type, TYPE_WORD[port.type], port.data]
+    .some((t) => t?.toLowerCase().includes(wanted));
 }
 
 export function outputsFor(step, tool, draft) {
@@ -114,7 +115,7 @@ export function runProblem(field) {
   for (const pattern of [field.pattern, ...(field.patterns ?? [])].filter(Boolean)) {   // its own, then allOf's
     let re = null;
     try { re = new RegExp(`^(?:${pattern.replace(/^\^/, "").replace(/\$$/, "")})$`); } catch { /* /ogc checks */ }
-    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) return `${field.name} doesn't match ${pattern}`;
+    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) return `${field.name} isn't in the form this input takes`;
   }
   return null;
 }
@@ -185,7 +186,8 @@ function valueControl(field, readOnly, onSource) {
 
 /** A field's problem, the pattern it must match as its tooltip: for tool authors, not in the words. */
 function problemLine(field) {
-  return el("small", { class: "field-problem", title: field.problem && field.port.pattern ? `pattern: ${field.port.pattern}` : "" },
+  const fromPattern = /isn't in the form|^needs a value$/.test(field.problem ?? "");   // valueProblem's pattern words
+  return el("small", { class: "field-problem", title: fromPattern && field.port.pattern ? `pattern: ${field.port.pattern}` : "" },
             field.problem ?? "");
 }
 
@@ -279,7 +281,7 @@ function inputRow(field, readOnly, onSource, titleOf) {
   const kind = TYPE_WORD[port.type] ?? port.type;
   const title = el("span", { class: "field-title" }, port.name, field.required ? " *" : "",
                    el("small", { class: "muted", title: port.data ? `${full} · ${port.data}` : "" },
-                      ` ${port.many ? `list of ${kind}s` : kind}${carries ? ` · ${carries}` : ""}`));
+                      ` ${port.many ? `${kind} list` : kind}${carries ? ` · ${carries}` : ""}`));
   const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
   if (port.description) row.append(el("small", { class: "field-help" }, port.description));
   const group = `source-${port.name}-${++sourceGroups}`;      // one radio group per row, even if the panel redraws
