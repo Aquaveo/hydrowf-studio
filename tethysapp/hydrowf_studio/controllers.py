@@ -13,7 +13,7 @@ from tethys_sdk.routing import controller
 from . import api
 from .assets import asset_version
 from .app import App
-from .tokens import PROVIDER, page_namespaces, token_for
+from .tokens import PROVIDER, may_add_tools, page_namespaces, token_for
 
 PROCESS_ID = r"[0-9A-Za-z._-]+(?::[0-9A-Za-z._-]+)?(?:@[0-9A-Za-z._-]+)?"   # [<ns>:]<name>[@<version>]: /ogc's ids
 
@@ -52,6 +52,16 @@ def entries(request):
 @controller(url="api/config-text", login_required=False)
 def config_text(request):
     return respond(request, {"POST": lambda c: api.config_text(c, request.body)})
+
+
+@controller(url="api/images", login_required=False)
+def image(request):
+    """Read an image's pin and tool label (the Add dialog's Tool). Tool-authors only, from the user's own access
+    token, which the portal got from Keycloak (never from the browser)."""
+    token = token_for(request.user)
+    return respond(request, {"GET": lambda c: api.image(request.GET.get("ref"),
+                                                        App.get_custom_setting("images_dev_registry") or None,
+                                                        may_add_tools(token()))})
 
 
 @controller(url="api/entries/{entry_id}/{version}", login_required=False)

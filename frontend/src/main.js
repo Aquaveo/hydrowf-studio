@@ -4,11 +4,11 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { dataFits, groups, matches, shelf, stepsUsing, tagChoices, toolFits } from "./library.js";
+import { PLATFORM, dataFits, groups, matches, shelf, stepsUsing, tagChoices, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
-import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices, publishBody, publishProblem,
-  schemaChoices } from "./outputs.js";
+import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices,
+  publishBody, publishProblem, schemaChoices, toolBody } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
@@ -2133,14 +2133,19 @@ async function showDatum(entry, mine) {
 let chosen = { files: [], folder: false };   // from an input's Files (upload.js selection), never re-made from entries
 let written = null;                 // {key, uploadId, items, folder}: written to S3, its publish not accepted yet
 let uploading = false;              // while true the dialog stays open and its selection can't change
-let addKind = "data";               // what the Add dialog adds: "data" or "config"
+let addKind = "data";               // what the Add dialog adds: "data", "config" or "tool"
 let configFile = null;              // the config file chosen in the Add dialog
+let pinnedImage = null;             // the tool image Read pinned; editing the image field clears it
+let readTurn = 0;                   // bumped by an edit or a new dialog: a Read answering after that is dropped
+let labelText = "";                 // the contract box as the last label filled it
 
 /** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
 function setAddKind(kind) {
   addKind = kind;
   for (const b of $("add-kind").children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
-  for (const [k, id] of [["data", "add-data"], ["config", "add-config"]]) Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
+  for (const [k, id] of [["data", "add-data"], ["config", "add-config"], ["tool", "add-tool"]]) {
+    Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
+  }
   $("upload-start").textContent = kind === "data" ? "Upload and publish" : "Publish";
   $("upload-error").textContent = "";
 }
@@ -2173,6 +2178,66 @@ async function addConfig(form) {
   }
 }
 
+/** Read: pins the image and fills the contract box from its label, and the About fields it gives defaults for. */
+async function readImage() {
+  const form = $("upload-form"), error = $("upload-error"), note = $("add-tool-pinned");
+  const ref = $("add-tool-image").value.trim(), turn = ++readTurn;
+  if (!ref) { error.textContent = "name an image to read"; return; }
+  const button = $("add-tool-read");
+  button.disabled = true;
+  error.textContent = "";
+  note.textContent = `reading ${ref}…`;
+  try {
+    const found = await api.image(ref);
+    if (turn !== readTurn) return;                         // the image was edited, or the dialog reopened
+    pinnedImage = found.image;
+    const box = $("add-tool-contract");
+    if (found.contract) labelText = box.value = JSON.stringify(found.contract, null, 2);
+    else if (box.value === labelText) labelText = box.value = "";   // another image's label, untouched: not this one's
+    const ignored = found.ignored.length ? ` (its ${found.ignored.join(", ")} ignored: the studio sets them)` : "";
+    const entry = found.entrypoint ? ` Its entrypoint, run when command is left out: ${JSON.stringify(found.entrypoint)}.` : "";
+    note.textContent = `pinned: ${found.image}. ` + (found.contract ? `How it runs comes from its label${ignored}.`
+      : `${found.label_problem ?? "It has no org.hydrowf.tool label: describe how it runs below."}${entry}`);
+    const fill = (name, value) => { if (value && !form.elements[name].value.trim()) form.elements[name].value = value; };
+    fill("id", ref.split("@")[0].split("/").pop().split(":")[0].toLowerCase().replace(/[^a-z0-9-]+/g, "-"));
+    fill("title", found.title);
+    fill("description", found.description);
+    fill("tags", found.tags.join(", "));
+    const version = form.elements.version;                 // starts at 1.0.0: replaced only while untouched
+    if (found.version && version.value === version.defaultValue) version.value = found.version;
+  } catch (err) {
+    if (turn !== readTurn) return;
+    note.textContent = "";
+    failed(err, (text) => { error.textContent = text; });
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/** Publishes the pinned image with the box's contract as a tool; the registry checks it with hydrowf-core's Tool. */
+async function addTool(form) {
+  const error = $("upload-error"), fields = idFields(form), text = $("add-tool-contract").value, image = pinnedImage;
+  const problem = (image ? null : "read the image first: publishing pins it to a digest")
+    ?? (text.trim() ? null : "describe how the tool runs (JSON or YAML)") ?? publishProblem(fields, "tool");
+  if (problem) { error.textContent = problem; return; }
+  const start = $("upload-start");
+  start.disabled = true;                                    // one publish per click
+  error.textContent = "";
+  try {
+    const { value } = await api.configText(text);      // refuses anything but an object (keys and values)
+    const stored = await api.publish(toolBody(fields, image, value));
+    answered();
+    $("upload-dialog").close();
+    say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
+        "it is in Build's Tools");
+    refreshCatalogue();
+  } catch (err) {
+    failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
+  } finally {
+    start.disabled = false;
+  }
+}
+
 function showChosen() {
   const total = chosen.files.reduce((sum, f) => sum + f.size, 0);
   const again = chosen.files.length && !nextStep(chosen, written).write;
@@ -2187,7 +2252,7 @@ function busy(on) {
   for (const b of $("add-kind").children) b.disabled = on;
 }
 
-/** The Add dialog, on `kind` ("data" or "config"). */
+/** The Add dialog, on `kind` ("data", "config", or "tool" for tool-authors: the Library's Tools tab, step 4). */
 function openUpload(kind) {
   const form = $("upload-form");
   form.reset();
@@ -2201,7 +2266,12 @@ function openUpload(kind) {
   const configKind = $("add-kind").querySelector("[data-kind=config]");
   configKind.disabled = !schemas.length;
   configKind.title = schemas.length ? "" : "No schema to follow: a config needs one";
-  setAddKind(kind === "config" && schemas.length ? "config" : "data");
+  const toolKind = $("add-kind").querySelector("[data-kind=tool]");
+  toolKind.hidden = !NAMESPACES.includes(PLATFORM);   // a hint: tool-authors; the registry decides
+  pinnedImage = null;
+  readTurn++;
+  $("add-tool-pinned").textContent = "";
+  setAddKind(kind === "config" && schemas.length ? "config" : kind === "tool" && !toolKind.hidden ? "tool" : "data");
   $("upload-error").textContent = "";
   $("upload-progress").hidden = true;
   const types = uploadTypes(state.dataSources);
@@ -2209,6 +2279,7 @@ function openUpload(kind) {
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (addKind === "config") return addConfig(form);
+    if (addKind === "tool") return addTool(form);
     const error = $("upload-error");
     const picked = chosen;                                  // this submit's selection, whatever changes later
     const fields = idFields(form);
@@ -2392,6 +2463,12 @@ function wire() {
   $("add-kind").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-kind]");
     if (b && !b.disabled) setAddKind(b.dataset.kind);
+  });
+  $("add-tool-read").addEventListener("click", readImage);
+  $("add-tool-image").addEventListener("input", () => {   // another image: Publish needs a fresh Read; the box stays
+    readTurn++;                                           // and drops a Read still on its way ("reading…" too)
+    $("add-tool-pinned").textContent = pinnedImage ? "changed: Read it again to pin it" : "";
+    pinnedImage = null;
   });
   $("add-config-file").addEventListener("change", (e) => {
     configFile = e.target.files[0] ?? null;

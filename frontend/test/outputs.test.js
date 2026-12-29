@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices, publishBody, publishProblem, runBody,
+import { MAX_KEEP, SET_BY_STUDIO, configBody, configEntry, toolBody, configResults, configValueProblem, keepChoices, publishBody, publishProblem, runBody,
   schemaChoices } from "../src/outputs.js";
 
 const TOOLS = {
@@ -132,4 +132,15 @@ test("a config from a file is published with the shared fields and the schema it
     kind: "config", id: "alice/basin", version: "0.1.0", title: "Basin", visibility: "owner", tags: ["nextgen"],
     type: { id: "hydrowf/ngen-realization", version: "2.0.0" }, value: { a: 1 },
   });
+});
+
+test("a tool entry is the contract with the About fields and the pin, which win over the contract's", () => {
+  const fields = { id: " me/clip ", version: "1.0.0", title: "Clip", description: "", tags: "gis", visibility: "owner" };
+  const contract = { command: ["/clip"], inputs: [{ name: "gpkg", type: "file" }], id: "evil/x", image: "evil:1",
+                     kind: "pipeline", version: "9.9.9", visibility: "public", owner: "eve", title: "T", tags: ["x"] };
+  assert.deepEqual(toolBody(fields, "ghcr.io/me/clip@sha256:ab", contract), {
+    command: ["/clip"], inputs: [{ name: "gpkg", type: "file" }], kind: "tool", id: "me/clip", version: "1.0.0",
+    title: "Clip", visibility: "owner", tags: ["gis"], image: "ghcr.io/me/clip@sha256:ab",
+  });
+  assert.deepEqual(SET_BY_STUDIO, ["id", "image", "kind", "version", "visibility", "owner"]);
 });

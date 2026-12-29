@@ -128,8 +128,9 @@ Generic: the label names datatypes and schemas by registry id; no model knowledg
 
 ### 6.3 Reading an image (hydrowf-py)
 
-`hydrowf.images.read(ref) -> (image, config)` in hydrowf-py, standard library only (`urllib`), so the studio's
-server and later the CLI share it. The OCI distribution API, as the prototype ran it from the portal container
+`hydrowf.images.read(ref) -> (image, config)` in hydrowf-py, on the standard library's `http.client` over a socket
+it connects itself (to the address it checked; TLS verified against `requests`' CA bundle; a watchdog bounds each
+request), so the studio's server and later the CLI share it. The OCI distribution API, as the prototype ran it from the portal container
 against ghcr.io and Docker Hub (2026-12-28):
 
 1. Split `ref`: a first part with `.` or `:` is the host, else Docker Hub (`registry-1.docker.io`, `library/` for
@@ -158,7 +159,7 @@ The portal fetches URLs from a host the user typed (and a token realm that host 
 - Only tool-authors may call the route (the token's groups; the same hint, enforced here because the route makes
   outbound requests on the user's behalf).
 - Nothing is pulled or run: only JSON is read.
-- Dev only: `HYDROWF_IMAGES_DEV_REGISTRY=<host:port>` names one registry exempt from the https and public-address
+- Dev only: the studio's `images_dev_registry` app setting (`<host:port>`, passed as `dev_registry=`) names one registry exempt from the https and public-address
   rules (kind's local registry, `localhost:5001`). Unset by default and in every deployed portal; it widens the
   guard for that one host:port only.
 
@@ -270,5 +271,6 @@ form and text are): paste a contract there, or copy one out.
   refused contract.
 - Live check, no outward step: a local registry (`registry:2` joined to kind's network, kind's local-registry
   setup, so the portal and the cluster pull the same `localhost:5001/...@sha256:` reference) with
-  `HYDROWF_IMAGES_DEV_REGISTRY` set. Test image: `ngen-owp-only` (NOAA-OWP ngen, no routing), which already carries
+  `images_dev_registry` set. Core's `Tool.image` pattern refuses a `host:port` image today: widen it, or serve
+  the registry on port 80, before this check. Test image: `ngen-owp-only` (NOAA-OWP ngen, no routing), which already carries
   the label and ran in a pipeline on 2026-12-28 as `hydrowf/ngen-run-owp` (published then by hand, from its label).

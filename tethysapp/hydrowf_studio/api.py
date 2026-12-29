@@ -13,9 +13,11 @@ What a failure becomes for the browser (always {"error": <text>}):
 - Unavailable: 503; OutcomeUnknown: 502 with "outcome": "unknown"; any other ServiceError: 502
 """
 import json
+import re
 from contextlib import contextmanager
 from typing import Any, Callable
 
+from hydrowf import images
 from hydrowf.ogc import OgcClient
 from hydrowf_core.config_text import ConfigTextError, load_config_text
 from hydrowf.registry import RegistryClient
@@ -230,3 +232,53 @@ def results(c: Clients, job_id: str) -> dict:
 def dismiss(c: Clients, job_id: str) -> dict:
     c.ogc.dismiss(job_id)
     return {"jobID": job_id, "status": "dismissed"}
+
+
+TOOL_LABEL = "org.hydrowf.tool"
+SET_BY_STUDIO = ("id", "image", "kind", "version", "visibility", "owner")   # never the label's (design library.md 6.2)
+ABOUT = ("title", "description", "tags")                                    # the label's, as the About fields' defaults
+SEMVER = re.compile(r"\d+\.\d+\.\d+")
+
+
+def no_constant(name: str):
+    raise ValueError(f"{name} isn't JSON")
+
+
+def image(ref: str | None, dev_registry: str | None, may_add_tools: bool, read=images.read) -> dict:
+    """What the Add dialog's Read shows for an image: its pin, the contract its label holds (null without one), the
+    About fields' defaults and its entrypoint (the hint for an empty command). Only tool-authors: the portal makes
+    requests to a host the user typed (hydrowf.images guards them)."""
+    if not may_add_tools:
+        raise Refused(403, "adding a tool needs the tool-authors group")
+    if not isinstance(ref, str) or not ref.strip():
+        raise BadRequest("name an image: ?ref=<image>")
+    try:
+        pinned, config = read(ref, dev_registry=dev_registry)
+    except Refused as err:   # an image registry's status, never the studio's own (a 401 here means "log in again")
+        status = 404 if err.status in (401, 403, 404) else err.status if err.status in (400, 413) else 502
+        raise Refused(status, str(err)) from None
+    labels = config.get("Labels") if isinstance(config.get("Labels"), dict) else {}
+    contract, about, problem, ignored = None, {}, None, []
+    if TOOL_LABEL in labels:
+        try:
+            value = json.loads(labels[TOOL_LABEL], parse_constant=no_constant)   # NaN isn't JSON a browser reads
+        except (TypeError, ValueError, RecursionError):
+            value = None
+        if isinstance(value, dict):
+            ignored = sorted(k for k in value if k in SET_BY_STUDIO)
+            about = {k: value[k] for k in ABOUT if k in value}
+            contract = {k: v for k, v in value.items() if k not in SET_BY_STUDIO + ABOUT}
+        else:
+            problem = f"the image's {TOOL_LABEL} label isn't a JSON object: describe the tool below instead"
+
+    def text(value) -> str:
+        return value if isinstance(value, str) else ""
+
+    version = text(labels.get("org.opencontainers.image.version"))
+    tags = about.get("tags")
+    return {"image": pinned, "contract": contract, "label_problem": problem, "ignored": ignored,
+            "title": text(about.get("title")) or text(labels.get("org.opencontainers.image.title")),
+            "description": text(about.get("description")) or text(labels.get("org.opencontainers.image.description")),
+            "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else [],
+            "version": version if SEMVER.fullmatch(version) else "",
+            "entrypoint": config.get("Entrypoint"), "cmd": config.get("Cmd"), "workdir": text(config.get("WorkingDir"))}

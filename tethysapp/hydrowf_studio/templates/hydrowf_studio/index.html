@@ -122,6 +122,7 @@
 					<div id="add-kind" class="seg add-kind" role="group" aria-label="What is it?">
 						<button type="button" data-kind="data" aria-pressed="true">Data</button>
 						<button type="button" data-kind="config" aria-pressed="false">Config</button>
+						<button type="button" data-kind="tool" aria-pressed="false" hidden>Tool</button>
 					</div>
 					<fieldset id="add-data" class="add-part">
 						<legend>Source</legend>
@@ -140,6 +141,16 @@
 						<label class="field"><span class="field-title">file *</span><input id="add-config-file" type="file" accept=".json,.yaml,.yml,application/json,application/yaml"></label>
 						<p id="add-config-chosen" class="muted small"></p>
 						<label class="field"><span class="field-title">follows *</span><select name="schema" id="add-config-schema"></select></label>
+					</fieldset>
+					<fieldset id="add-tool" class="add-part" disabled hidden>
+						<legend>Image</legend>
+						<p class="muted small">A public container image. Read pins it to its linux/amd64 digest and fills in how it runs from its <code>org.hydrowf.tool</code> label, if it has one.</p>
+						<div class="field-row">
+							<label class="field"><span class="field-title">image *</span><input id="add-tool-image" spellcheck="false" placeholder="ghcr.io/you/clip-basin:1.0.0"></label>
+							<button type="button" id="add-tool-read">Read</button>
+						</div>
+						<p id="add-tool-pinned" class="muted small" aria-live="polite"></p>
+						<label class="field"><span class="field-title">how it runs * <span class="muted">(JSON or YAML: command, args, inputs, outputs, cpu, ram_mb...)</span></span><textarea id="add-tool-contract" rows="10" spellcheck="false" class="mono"></textarea></label>
 					</fieldset>
 					<fieldset class="add-part">
 						<legend>About it</legend>

@@ -8,7 +8,7 @@ from hydrowf.service import Unauthorized, Unavailable
 import base64
 import json
 
-from tethysapp.hydrowf_studio.tokens import namespaces, page_namespaces, refreshed
+from tethysapp.hydrowf_studio.tokens import may_add_tools, namespaces, page_namespaces, refreshed
 
 
 class Social:
@@ -79,6 +79,8 @@ def jwt(claims) -> str:
 @pytest.mark.parametrize("claims, expected", [
     ({"preferred_username": "Alice", "groups": ["studio-a", "/nested/team", "tool-authors"]},
      ["alice", "studio-a", "hydrowf"]),                                        # own, top-level groups, the platform
+    ({"preferred_username": "studio-a", "groups": ["/tool-authors", "/usu-hydrology", "/usu-hydrology/lab"]},
+     ["studio-a", "usu-hydrology", "hydrowf"]),                                # Keycloak's full group paths
     ({"preferred_username": "bob", "groups": ["hydrowf", "users", "team"]}, ["bob", "team"]),   # the registry refuses
     ({"preferred_username": "alice@example.org", "groups": ["studio-a"]}, ["studio-a"]),   # an e-mail is no namespace
     ({"preferred_username": "users"}, []),                                     # reserved
@@ -88,6 +90,14 @@ def jwt(claims) -> str:
 ])
 def test_namespaces_are_read_from_the_token_as_the_registry_reads_them(claims, expected):
     assert namespaces(jwt(claims)) == expected
+
+
+@pytest.mark.parametrize("token, may", [
+    (jwt({"groups": ["/tool-authors"]}), True), (jwt({"groups": ["tool-authors"]}), True),
+    (jwt({"groups": ["/other/tool-authors", "hydrowf"]}), False), (jwt({}), False), ("no-dots", False), (None, False),
+])
+def test_only_the_tool_authors_group_may_add_tools(token, may):
+    assert may_add_tools(token) is may
 
 
 @pytest.mark.parametrize("token", ["", "no-dots", "a.!!!.c", jwt(["a", "list"]), None])

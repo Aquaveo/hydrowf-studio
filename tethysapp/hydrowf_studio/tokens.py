@@ -10,6 +10,7 @@ import re
 
 import requests
 from hydrowf_core.models.entries import NAMESPACE, RESERVED_NAMESPACES
+from hydrowf_core.auth import groups_from
 from social_core import exceptions as social_errors
 from social_core.exceptions import AuthException
 
@@ -65,24 +66,38 @@ def refreshed(social, load_strategy) -> str:
 
 
 @sensitive_variables("access")
-def namespaces(access: str) -> list[str]:
-    """The namespaces the user may publish under, read from their access token's claims as the registry reads
-    them (hydrowf-registry store.Publisher): their username when it can be a namespace, their top-level groups,
-    and the platform's for tool-authors. Unverified: a hint that prefills the page's id fields, never a
-    permission (the registry checks every publish). [] when the token can't be read."""
+def claims_of(access: str) -> dict:
+    """An access token's claims, unverified: the portal got the token from Keycloak's token endpoint itself, never
+    from the browser. {} when it can't be read."""
     try:
         payload = access.split(".")[1]
         claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
     except (AttributeError, IndexError, ValueError):
-        return []
-    if not isinstance(claims, dict):
+        return {}
+    return claims if isinstance(claims, dict) else {}
+
+
+@sensitive_variables("access")
+def may_add_tools(access: str) -> bool:
+    """Whether the user is a tool-author: the studio's own gate on reading images, which makes the portal call a
+    host the user typed (the registry still checks every tool published)."""
+    return TOOL_AUTHORS in groups_from(claims_of(access))
+
+
+@sensitive_variables("access")
+def namespaces(access: str) -> list[str]:
+    """The namespaces the user may publish under, read from their access token's claims as the registry reads
+    them (hydrowf-registry store.Publisher): their username when it can be a namespace, their top-level groups,
+    and the platform's for tool-authors. A hint that prefills the page's id fields, never a permission (the
+    registry checks every publish; may_add_tools is the image reader's gate). [] when the token can't be read."""
+    claims = claims_of(access)
+    if not claims:
         return []
     username = claims.get("preferred_username")
     name = username.lower() if isinstance(username, str) and username.isascii() else ""
     ok = NAMESPACE_RULE.fullmatch(name) and name not in RESERVED_NAMESPACES and name != PLATFORM_NAMESPACE
     own = [name] if ok else []
-    raw = claims.get("groups")
-    groups = [g for g in raw if isinstance(g, str)] if isinstance(raw, list) else []
+    groups = groups_from(claims)            # as the registry reads them: "/tool-authors" (full path) is tool-authors
     # the registry also accepts a "tool-authors/" namespace; offered as the platform's instead, which is what's meant
     refused = {*own, *RESERVED_NAMESPACES, PLATFORM_NAMESPACE, TOOL_AUTHORS}
     top = sorted(g for g in groups if "/" not in g and NAMESPACE_RULE.fullmatch(g) and g not in refused)
