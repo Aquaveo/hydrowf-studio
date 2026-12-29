@@ -196,10 +196,14 @@ function canvas() {
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
   $("publish").hidden = Boolean(d.readOnly);
+  const blocking = d.readOnly ? [] : P.problems(d, state.tools, state.dataSources);
+  $("publish").setAttribute("aria-disabled", String(blocking.length > 0));   // still focusable: a click shows the problem
+  $("publish").title = blocking.length ? `Not yet: ${blocking[0]}` : "Publish this version: check it first in the next step";
   const waiting = readying.has(`${d.id}@${d.version}`);    // just published: /ogc runs it within a minute
   $("run").disabled = waiting;
   $("run").textContent = waiting ? "Publishing…" : "Run…";
-  $("run").title = waiting ? "Published: Run turns on when the run service has it, within a minute" : "";
+  $("run").title = waiting ? "Published: Run turns on when the run service has it, within a minute"
+    : !d.readOnly && !d.published ? "A run uses a published version: publish the pipeline first" : "";
   $("copy-to-edit").hidden = !d.readOnly;
   const history = histories.get(state.current) ?? H.empty();
   $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
@@ -1233,11 +1237,40 @@ const BLOCK_LEFT = 300;                                     // a new block's off
 
 // ---- publish and run
 
-async function publish() {
+function publish() {
   const d = draft();
   if (d.readOnly) return say(`${d.id}@${d.version} is published: Copy to edit to publish your own`, "error");
   const problems = P.problems(d, state.tools, state.dataSources);
-  if (problems.length) return say(`not yet: ${problems[0]}`, "error");
+  if (problems.length) {
+    showProblem(d, problems[0]);
+    return say(`not yet: ${problems[0]}`, "error");
+  }
+  const pipeline = P.toPipeline(d, state.tools, state.dataSources);
+  const row = (term, detail) => [Object.assign(document.createElement("dt"), { textContent: term }),
+                                 Object.assign(document.createElement("dd"), { textContent: detail })];
+  $("publish-pipeline-title").textContent = `Publish ${d.id}@${d.version}?`;
+  $("publish-pipeline-summary").replaceChildren(
+    ...row("title", d.title),
+    ...row("who can see it", "only you: you can run it, and share it later"),
+    ...row(`steps (${d.steps.length})`, d.steps.map((s) => s.name).join(", ")),
+    ...row("run inputs", pipeline.inputs.map((i) => (i.default === undefined ? `${i.name} (asked)`
+      : `${i.name} = ${Array.isArray(i.default) ? i.default.join(" ") : i.default}`)).join(", ") || "none"));
+  $("publish-pipeline-start").textContent = `Publish ${d.version}`;
+  $("publish-pipeline-dialog").showModal();
+}
+
+/** Takes the user to where `problem` is: the step it names (problems about a step start with its name), else the
+ *  pipeline's own fields. */
+function showProblem(d, problem) {
+  const step = d.steps.find((s) => P.stepProblems([problem], s.name).length);
+  if (step) editor.select({ kind: "step", id: step.name });
+  else editor.select(null);
+}
+
+/** Publishes the draft as it is now, once the user said yes in the Publish dialog. */
+async function publishConfirmed() {
+  const d = draft();
+  if (d.readOnly || P.problems(d, state.tools, state.dataSources).length) return;   // changed under the dialog: ask again
   const key = state.current;
   const shape = P.pipelineShape(d, state.tools, state.dataSources);
   try {
@@ -2750,6 +2783,8 @@ function wire() {
   $("arrange").addEventListener("click", () => arrangeBy(false));
   $("arrange-down").addEventListener("click", () => arrangeBy(true));
   $("publish").addEventListener("click", publish);
+  $("publish-pipeline-cancel").addEventListener("click", () => $("publish-pipeline-dialog").close());
+  $("publish-pipeline-form").addEventListener("submit", () => { publishConfirmed(); });   // method=dialog closes it
   $("copy-to-edit").addEventListener("click", copyToEdit);
   $("run").addEventListener("click", openRun);
   $("import").addEventListener("change", (e) => {
