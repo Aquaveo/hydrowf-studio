@@ -58,7 +58,8 @@ model knowledge.
 - The header's **Data** view is named **Library**: **Data | Configs** beside **Mine | Public**, **Refresh** and
   **+ Add…** (on the kind on show). The internal view name stays `data`.
 - **Configs** lists one row per config id (`library.js` `shelf`): its newest version's title and id, the schema it
-  follows, how many versions. Mine are the ones in the user's namespaces.
+  follows, how many versions. Mine are the ones in the user's namespaces; Public is the rest, and always the
+  platform's (`hydrowf`) entries, so a tool-author finds them in both.
 - A config's pane: about it; **Versions**, newest first, each pickable, the user's own with **Withdraw** (asked
   first: the version leaves listings and new references, pipelines and runs naming it keep it, its number is never
   reused); the picked version's **settings** as the config view's outline (read-only); **Use in the pipeline**

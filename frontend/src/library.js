@@ -86,13 +86,15 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
 
 /** The configs or tools as the Library view lists them: one row per id, its versions newest first ([newest, …]), only the
- *  user's own (`mine`, in one of their namespaces) or only the rest, by the newest version's title or id. */
+ *  user's own (`mine`, in one of their namespaces) or the rest, by the newest version's title or id. The platform's
+ *  entries are in the rest too, so a tool-author (whose namespaces hold PLATFORM) still finds them under Public. */
 export function shelf(entries, namespaces, mine) {
   const byId = new Map();
   for (const e of entries) byId.set(e.id, [...(byId.get(e.id) ?? []), e]);
   const name = (versions) => (versions[0].title || versions[0].id).toLowerCase();
   return [...byId.values()].map((versions) => versions.sort((a, b) => P.byVersion(b, a)))
-    .filter((versions) => namespaces.includes(namespace(versions[0])) === mine)
+    .filter((versions) => (mine ? namespaces.includes(namespace(versions[0]))
+      : !namespaces.includes(namespace(versions[0])) || namespace(versions[0]) === PLATFORM))
     .sort((a, b) => name(a).localeCompare(name(b)));
 }
 
