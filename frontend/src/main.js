@@ -2835,9 +2835,9 @@ async function refreshCatalogue() {
     state.dataSources = [...dataSources, ...datatypes, ...configs, ...schemas];
     state.pipelineVersions = pipelines;                     // every version: a run's canvas draws the one it ran
     state.pipelines = newest(pipelines);
+    state.catalogueFailed = false;                          // before show(): its palette() reads it
     show();
     if (state.job?.results && $("studio").dataset.view === "runs") jobPanel();   // its results' Save as config buttons
-    state.catalogueFailed = false;
   } catch (err) {
     state.catalogueFailed = !state.pipelineVersions;          // never read: the list says so after the bar clears
     failed(err);
