@@ -59,6 +59,8 @@ export class Api {
   schemas() { return this.call("GET", "entries/?kind=schema"); }
   /** A config's value from JSON or YAML text, read as hydrowf-core reads an upload: {value}, or a 422 saying why not. */
   configText(text) { return this.call("POST", "config-text/", { text }); }
+  /** An image's pin, its tool label's contract (null without one) and the About fields' defaults (tool-authors only). */
+  image(ref) { return this.call("GET", `images/?ref=${encodeURIComponent(ref)}`); }
   pipelines() { return this.call("GET", "entries/?kind=pipeline"); }
   publish(pipeline) { return this.call("POST", "entries/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }

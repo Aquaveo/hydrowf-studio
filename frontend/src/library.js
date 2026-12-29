@@ -4,7 +4,7 @@
 import * as P from "./pipeline.js";
 
 const namespace = (entry) => String(entry.id).split("/")[0];
-const PLATFORM = "hydrowf";                                // the platform's namespace: its tags are the official ones
+export const PLATFORM = "hydrowf";                              // the platform's namespace: its tags are the official ones
 
 /** The datatypes an entry is about: a tool's ports (their `data` and output `formats`), a data source's type. */
 function datatypes(entry) {

@@ -41,6 +41,13 @@ class App(TethysAppBase):
                 default="10",
             ),
             CustomSetting(
+                name="images_dev_registry",
+                type=CustomSetting.TYPE_STRING,
+                description="Development only: one registry host:port (a local one) the Add dialog's Read may reach "
+                            "over http and at a private address. Leave empty everywhere else",
+                required=False,
+            ),
+            CustomSetting(
                 name="stac_browser_url",
                 type=CustomSetting.TYPE_STRING,
                 description="A STAC Browser pointed at /ogc's catalog (/ogc/stac), for the data panel's link; optional",

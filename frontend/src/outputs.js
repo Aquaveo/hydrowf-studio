@@ -112,6 +112,16 @@ export function configValueProblem(value) {
     : "a config is an object of settings ({…}), not a list or a single value";
 }
 
+export const SET_BY_STUDIO = ["id", "image", "kind", "version", "visibility", "owner"];   // never the contract's
+const ABOUT = ["title", "description", "tags"];                                             // the About fields'
+
+/** A tool entry: the contract (how it runs) with the About fields and the pinned image, which win over anything
+ *  the contract holds of theirs. The registry checks it with hydrowf-core's Tool. */
+export function toolBody(fields, image, contract) {
+  const rest = Object.entries(contract).filter(([key]) => !SET_BY_STUDIO.includes(key) && !ABOUT.includes(key));
+  return { ...Object.fromEntries(rest), kind: "tool", ...publishBody(fields), image };
+}
+
 /** The entry publishing a config read from a file: the fields publishProblem(fields, "config") accepted, as data's
  *  are sent, and the schema it follows ("<id>@<version>") as {id, version}. */
 export function configEntry(fields, schema, value) {

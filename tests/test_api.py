@@ -216,3 +216,77 @@ def test_an_entry_hydrowf_core_refuses_is_a_422_naming_each_problem():
 def test_an_entry_without_a_kind_is_a_422_that_says_so():
     status, body = api.answer(lambda: ENTRY.validate_python({"id": "me/x"}))      # no kind: pydantic's loc is ()
     assert status == 422 and body["error"].startswith("Unable to extract tag")
+
+
+PIN = "ghcr.io/alice/clip@sha256:" + "a" * 64
+
+
+def reading(labels=None, **config):
+    """A stand-in for hydrowf.images.read: the pin and an image config holding `labels`."""
+    def read(ref, dev_registry=None):
+        read.asked = (ref, dev_registry)
+        return PIN, {"Labels": labels, **config}
+    return read
+
+
+def test_an_image_label_is_the_contract_and_the_about_fields_defaults():
+    label = {"title": "Clip a basin", "description": "Cuts it out", "tags": ["gis", 3], "command": ["/clip"],
+             "inputs": [{"name": "gpkg", "type": "file"}], "id": "evil/x", "image": "evil", "version": "9.9.9"}
+    read = reading({api.TOOL_LABEL: json.dumps(label), "org.opencontainers.image.version": "1.2.0"},
+                   Entrypoint=["/clip"], Cmd=None, WorkingDir="/work")
+    answer = api.image(" ghcr.io/alice/clip:1.2.0", "localhost:5001", True, read=read)
+    assert read.asked == (" ghcr.io/alice/clip:1.2.0", "localhost:5001")
+    assert answer == {"image": PIN, "contract": {"command": ["/clip"], "inputs": [{"name": "gpkg", "type": "file"}]},
+                      "label_problem": None, "ignored": ["id", "image", "version"], "title": "Clip a basin",
+                      "description": "Cuts it out", "tags": ["gis"], "version": "1.2.0", "entrypoint": ["/clip"],
+                      "cmd": None, "workdir": "/work"}
+
+
+def test_an_image_without_a_label_has_no_contract_and_oci_defaults():
+    read = reading({"org.opencontainers.image.title": "uv", "org.opencontainers.image.version": "latest"},
+                   Entrypoint=["/uv"])
+    answer = api.image("ghcr.io/astral-sh/uv", None, True, read=read)
+    assert (answer["contract"], answer["label_problem"], answer["title"], answer["version"]) == (None, None, "uv", "")
+    assert api.image("ubuntu", None, True, read=reading(None))["contract"] is None     # no Labels at all
+
+
+@pytest.mark.parametrize("label", ["not json", "[1, 2]", '"text"', "null", 5, '{"cpu": NaN}', "[" * 100_000])
+def test_a_label_that_isnt_a_json_object_says_so(label):
+    answer = api.image("x", None, True, read=reading({api.TOOL_LABEL: label}))
+    assert answer["contract"] is None and "isn't a JSON object" in answer["label_problem"]
+
+
+@pytest.mark.parametrize("labels, about", [
+    (["org.hydrowf.tool"], {}),                                                    # Labels not an object: none
+    ({api.TOOL_LABEL: '{"tags": "one", "title": 3}'}, {"tags": [], "title": ""}),  # wrong About types: no defaults
+])
+def test_odd_labels_give_no_contract_and_no_defaults(labels, about):
+    answer = api.image("x", None, True, read=reading(labels))
+    assert {key: answer[key] for key in about} == about
+
+
+def test_a_registry_that_cant_answer_is_a_503():
+    def down(ref, dev_registry=None):
+        raise Unavailable("ghcr.io didn't answer (timeout)")
+    assert api.answer(lambda: api.image("x", None, True, read=down))[0] == 503
+
+
+def test_only_tool_authors_read_images():
+    def never(ref, dev_registry=None):
+        raise AssertionError("read without the group")
+    status, body = api.answer(lambda: api.image("ubuntu", None, False, read=never))
+    assert (status, body) == (403, {"error": "adding a tool needs the tool-authors group"})
+
+
+@pytest.mark.parametrize("ref", [None, "", "  "])
+def test_an_image_needs_a_ref(ref):
+    assert api.answer(lambda: api.image(ref, None, True, read=reading()))[0] == 400
+
+
+@pytest.mark.parametrize("status, answered", [(401, 404), (403, 404), (404, 404), (413, 413), (400, 400),
+                                              (302, 502), (405, 502), (451, 502)])          # a third party's oddities
+def test_the_readers_refusal_is_the_answer_never_a_studio_login_401(status, answered):
+    def refusing(ref, dev_registry=None):
+        raise Refused(status, "the image is private or doesn't exist")
+    assert api.answer(lambda: api.image("x", None, True, read=refusing)) == (
+        answered, {"error": "the image is private or doesn't exist"})
