@@ -134,6 +134,14 @@ test("the Library lists one row per config id, its versions newest first, mine o
   assert.deepEqual(L.shelf(configs, ["alice"], false).map((versions) => versions[0].id), ["bob/zeta"]);
 });
 
+test("the platform's entries are public for everyone, a tool-author too, and theirs as well", () => {
+  const tools = [{ id: "hydrowf/subset", version: "0.1.0" }, { id: "alice/mine", version: "1.0.0" }, { id: "bob/x", version: "1.0.0" }];
+  const ids = (rows) => rows.map((versions) => versions[0].id);
+  assert.deepEqual(ids(L.shelf(tools, ["alice", "hydrowf"], true)), ["alice/mine", "hydrowf/subset"]);
+  assert.deepEqual(ids(L.shelf(tools, ["alice", "hydrowf"], false)), ["bob/x", "hydrowf/subset"]);
+  assert.deepEqual(ids(L.shelf(tools, ["alice"], false)), ["bob/x", "hydrowf/subset"]);
+});
+
 test("a tool's row reads its inputs → outputs, and says nothing for none", () => {
   assert.equal(L.toolFlow({ inputs: [{ name: "gpkg" }, { name: "basin_id" }], outputs: [{ name: "clipped" }] }), "gpkg, basin_id → clipped");
   assert.equal(L.toolFlow({ command: ["/uv"] }), "nothing → nothing");
