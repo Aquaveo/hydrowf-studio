@@ -41,7 +41,7 @@ Generic: nothing here knows a model; kinds, tags and datatypes come from the reg
 - **Mine / Public:** Build's collapsible groups stay (Mine first). They show both at once, which building needs (your
   own config next to the public tool that reads it). This differs from the mockup's toggle on purpose; the groups
   already remember which is closed.
-- **Add ▾** sits on the kinds' row. Its menu is a `popover` with buttons, like the pipeline menu. The menu offers
+- **Add ▾** sits beside the search box (Build) and the Refresh button (the Library, until step 4). Its menu is a `popover` with buttons, like the pipeline menu. The menu offers
   every kind, whatever tab is on show; Tool shows only for tool-authors (a hint: the registry decides).
 - **Search box:** `#tool-filter` becomes a box holding the picked tag chips and the text input. Typing offers up to 8
   matching tags of the kind on show (official ones first) under the box; Enter or a click picks one, Backspace in an
@@ -73,7 +73,7 @@ A published pipeline on show (not editable) shows entry details too; Add to pipe
 
 | Today | New |
 |---|---|
-| Withdraw (button, confirm, messages) | Remove; confirm: "Remove id@version? It leaves every list and new pipelines can't use it. Past runs keep it, and its version number can't be published again." |
+| Withdraw (button, confirm, messages) | Remove; confirm: "Remove id@version? It leaves every list and new pipelines can't use it (a tool: the registry refuses while a pipeline uses it; a config: pipelines and runs that name it keep it). Its version number can't be published again." |
 | Use in the pipeline | Add to pipeline |
 | Only what fits | Only what connects to <step> |
 | "+ Add data…", "+ Add a config…", "+ Add a tool…", "+ Add…" | Add ▾ → Data… / Config… / Tool… |

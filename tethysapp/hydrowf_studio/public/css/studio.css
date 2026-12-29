@@ -420,7 +420,6 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .slot-node.filled .slot-kept { fill: #fff; }
 
 /* the Add dialog (docs/design/library.md): a kind, its source, then what every entry has */
-.add-kind { margin: 4px 0 2px; }
 .add-part { border: 0; border-top: 1px solid var(--line); margin: 12px 0 0; padding: 6px 0 0; min-width: 0; }
 .add-part legend { padding: 0 8px 0 0; font-weight: 600; color: var(--slate); }
 .field-row { display: flex; gap: 8px; align-items: flex-end; }
@@ -441,7 +440,9 @@ textarea.mono { font: 12px/1.45 var(--mono); }
 .tool-chips button { font: 11px var(--mono); padding: 1px 6px; }
 .tool-check { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
 #add-tool-form [aria-invalid="true"] { border-color: var(--danger, #b3261e); }
-.lib-add { display: block; width: 100%; margin: 8px 0 2px; }
+.add-button { display: flex; align-items: center; gap: 4px; flex: none; }
+.add-menu { width: 260px; }
+.pipeline-menu.add-menu button { flex-direction: column; justify-content: flex-start; gap: 0; }
 
 /* a config in the Library view (docs/design/library.md): its versions and its settings */
 .results.versions li { display: flex; align-items: center; gap: 10px; }

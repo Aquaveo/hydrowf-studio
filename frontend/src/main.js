@@ -373,7 +373,7 @@ function blockPanel(d, k) {
   form.querySelector(".num").textContent = k;
   form.querySelector(".small").textContent = data
     ? [data.description, data.type && `${data.type.id}@${data.type.version}`].filter(Boolean).join(" · ")
-    : "Not in the registry (withdrawn, or not yours to use): the inputs it feeds can't run.";
+    : "Not in the registry (removed, or not yours to use): the inputs it feeds can't run.";
   const fed = P.dataLinks(d).filter((l) => l.from === k);
   form.querySelector("ul").append(...(fed.length ? fed.map((l) => `${l.to.step}.${l.to.port}`) : ["nothing yet"]).map((text) => {
     const li = document.createElement("li");
@@ -1136,9 +1136,6 @@ function palette() {
     $(`${kind}-count`).textContent = shownOf[kind].length;
     $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
   }
-  const addable = { data: "+ Add data…", configs: "+ Add a config…",
-    tools: NAMESPACES.includes(PLATFORM) ? "+ Add a tool…" : null }[libraryKind];   // tools: tool-authors (a hint; the registry decides)
-  Object.assign($("lib-add"), { hidden: !addable, textContent: addable ?? "" });
   const shown = shownOf[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
@@ -1148,7 +1145,7 @@ function palette() {
   if (!shown.length) {
     $("tools").textContent = state.catalogueFailed ? "The library couldn't be read: reload the page to try again."
       : !state.pipelineVersions ? "Loading the library…"   // not read yet: not empty
-      : only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
+      : only ? `Nothing here connects to ${step}: clear "Only what connects to ${step}" to see everything.`
       : searching ? "Nothing matches the search and tags." : `No ${libraryKind} yet.`;
   }
 }
@@ -2141,7 +2138,6 @@ async function listLibrary() {
   $("data-mine").setAttribute("aria-pressed", String(mine));
   $("data-public").setAttribute("aria-pressed", String(!mine));
   for (const kind of ["data", "configs", "tools"]) $(`shelf-${kind}`).setAttribute("aria-pressed", String(shelfKind === kind));
-  $("upload").hidden = shelfKind === "tools" && !NAMESPACES.includes(PLATFORM);   // tools: tool-authors add them
   $("usage").hidden = shelfKind !== "data";
   if (shelfKind === "configs") return listConfigs(mine, generation);
   if (shelfKind === "tools") return listTools(mine, generation);
@@ -2194,7 +2190,7 @@ async function listConfigs(mine, generation) {
     $("data-list").replaceChildren(...rows.map((versions) => libraryRow(versions[0],
       ` · follows ${versions[0].type?.id ?? "?"}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`,
       () => showConfig(versions, mine))));
-    if (!rows.length) $("data-list").textContent = mine ? "No configs yet: + Add… one from a JSON or YAML file." : "No public configs yet.";
+    if (!rows.length) $("data-list").textContent = mine ? "No configs yet: Add › Config… adds one from a JSON or YAML file." : "No public configs yet.";
   } catch (err) {
     if (generation !== dataGeneration) return;
     $("data-list").replaceChildren();
@@ -2212,7 +2208,7 @@ async function listTools(mine, generation) {
       ` · ${toolFlow(versions[0])}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`, () => showTool(versions, mine))));
     if (!rows.length) {
       $("data-list").textContent = !mine ? "No public tools yet."
-        : NAMESPACES.includes(PLATFORM) ? "No tools of yours yet: + Add… one from a container image." : "Tools are added by tool-authors.";
+        : NAMESPACES.includes(PLATFORM) ? "No tools of yours yet: Add › Tool… adds one from a container image." : "Tools are added by tool-authors.";
     }
   } catch (err) {
     if (generation !== dataGeneration) return;
@@ -2242,7 +2238,7 @@ function showTool(versions, mine, picked = versions[0]) {
   const runs = [`cpu ${picked.cpu ?? DEFAULTS.cpu}`, `${picked.ram_mb ?? DEFAULTS.ram_mb} MB`, picked.network && "reads the internet",
     picked.memoizable && "same inputs give the same outputs",
     NAMESPACES.includes(PLATFORM) && `runs on ${(picked.runs_on ?? DEFAULTS.runs_on).join(" and ") || "nothing"}`];   // tool-authors
-  const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
+  const use = Object.assign(el("button", "Add to pipeline", "primary"), { type: "button" });
   use.addEventListener("click", () => {
     view("build");
     if (placeTool(picked)) say(`${picked.id}@${picked.version} is on the canvas: link its inputs and outputs`);
@@ -2262,7 +2258,7 @@ function versionList(versions, mine, picked, show) {
     pick.addEventListener("click", () => show(versions, mine, v));
     li.append(pick, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
     if (mine) {
-      const withdraw = Object.assign(el("button", "Withdraw", "small danger"), { type: "button" });
+      const withdraw = Object.assign(el("button", "Remove", "small danger"), { type: "button" });
       withdraw.addEventListener("click", () => withdrawEntry(v, withdraw));
       li.append(withdraw);
     }
@@ -2281,7 +2277,7 @@ function showConfig(versions, mine, picked = versions[0]) {
               el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`,
                        picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
   const list = versionList(versions, mine, picked, showConfig);
-  const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
+  const use = Object.assign(el("button", "Add to pipeline", "primary"), { type: "button" });
   use.addEventListener("click", () => {
     view("build");
     if (placeData(picked)) say(`${picked.id}@${picked.version} is on the canvas: drag it to the input it feeds`);
@@ -2294,20 +2290,20 @@ function showConfig(versions, mine, picked = versions[0]) {
 /** Withdraws one of the user's config or tool versions, after asking: it leaves listings, past runs keep it. */
 async function withdrawEntry(entry, button) {
   const what = entry.kind === "tool"
-    ? "It leaves the library and new pipelines can't use it; the registry refuses while a pipeline uses it."
-    : "It leaves the library and can't be picked for new runs; pipelines and runs that name it keep it.";
-  if (!confirm(`Withdraw ${entry.id}@${entry.version}? ${what} Its version number can't be published again.`)) return;
+    ? "It leaves every list and new pipelines can't use it; the registry refuses while a pipeline uses it."
+    : "It leaves every list and can't be picked for new runs; pipelines and runs that name it keep it.";
+  if (!confirm(`Remove ${entry.id}@${entry.version}? ${what} Its version number can't be published again.`)) return;
   button.disabled = true;                                   // one withdrawal per click
   const generation = datumGeneration;
   try {
     await api.withdraw(idParts(entry.id), entry.version);
     answered();
-    say(`withdrew ${entry.id}@${entry.version}`);
+    say(`removed ${entry.id}@${entry.version}`);
     if (generation === datumGeneration) $("datum").replaceChildren();   // not another entry opened meanwhile
     listLibrary();
     refreshCatalogue();
   } catch (err) {
-    failed(err, say, "it may be withdrawn already: Refresh shows");
+    failed(err, say, "it may be removed already: Refresh shows");
     button.disabled = false;
   }
 }
@@ -2350,7 +2346,7 @@ async function showDatum(entry, mine) {
   head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
                                          detail.visibility === "owner" ? "only you" : detail.visibility].filter(Boolean).join(" · ");
   const actions = Object.assign(document.createElement("menu"), { className: "actions" });   // beside what they act on
-  const use = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Use in the pipeline" });
+  const use = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Add to pipeline" });
   use.addEventListener("click", () => {
     view("build");
     if (placeData(state.dataSources.find((e) => P.key(e) === P.key(detail)) ?? detail)) say(`${detail.id}@${detail.version} is on the canvas`);
@@ -2392,7 +2388,7 @@ async function showDatum(entry, mine) {
     remove.className = "danger";
     remove.textContent = "Delete this data";
     remove.addEventListener("click", async () => {
-      if (!confirm(`Delete ${detail.id}@${detail.version}? It is withdrawn (runs naming it are refused) and its files ` +
+      if (!confirm(`Delete ${detail.id}@${detail.version}? It is removed (runs naming it are refused) and its files ` +
                    "are deleted. This can't be undone.")) return;
       remove.disabled = true;                               // one delete per click
       try {
@@ -2427,7 +2423,7 @@ let toolImage = null;               // what Read found: the entrypoint, command'
 /** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
 function setAddKind(kind) {
   addKind = kind;
-  for (const b of $("add-kind").children) b.setAttribute("aria-pressed", String(b.dataset.kind === kind));
+  $("add-title").textContent = { data: "Add data", config: "Add a config", tool: "Add a tool" }[kind];
   for (const [k, id] of [["data", "add-data"], ["config", "add-config"], ["tool", "add-tool"]]) {
     Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
   }
@@ -2794,25 +2790,31 @@ function showChosen() {
 function busy(on) {
   uploading = on;
   for (const id of ["upload-start", "upload-cancel", "upload-files", "upload-folder"]) $(id).disabled = on;
-  for (const b of $("add-kind").children) b.disabled = on;
 }
 
-/** The Add dialog, on `kind` ("data", "config", or "tool" for tool-authors: the Library's Tools tab, step 4). */
+/** Readies the Add menu under `button`, before its popovertarget opens it: Config needs a schema to follow, and Tool
+ *  is offered to tool-authors (a hint; the registry decides). */
+function placeAddMenu(button) {
+  const menu = $("add-menu"), schemas = schemaChoices(state.dataSources).length > 0;
+  const config = menu.querySelector("[data-add=config]");
+  config.disabled = !schemas;                              // the reason is shown, not a tooltip: a disabled button gets no focus
+  config.querySelector("small").textContent = schemas ? "From a JSON or YAML file" : "Needs a schema to follow: none yet";
+  menu.querySelector("[data-add=tool]").hidden = !NAMESPACES.includes(PLATFORM);
+  const at = button.getBoundingClientRect();
+  Object.assign(menu.style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, innerWidth - 268))}px` });
+}
+
+/** The Add dialog, on `kind` ("data", "config", or "tool" for tool-authors). */
 function openUpload(kind) {
   const form = $("upload-form");
   form.reset();
-  namespaced(form.elements.id, "", "my-data");
+  namespaced(form.elements.id, "", { config: "my-config", tool: "my-tool" }[kind] ?? "my-data");
   chosen = selection([], false);
   showChosen();
   configFile = null;
   $("add-config-chosen").textContent = "";
   const schemas = schemaChoices(state.dataSources);
   $("add-config-schema").replaceChildren(...schemas.map((s) => new Option(`${s.title || s.id} (${P.key(s)})`, P.key(s))));
-  const configKind = $("add-kind").querySelector("[data-kind=config]");
-  configKind.disabled = !schemas.length;
-  configKind.title = schemas.length ? "" : "No schema to follow: a config needs one";
-  const toolKind = $("add-kind").querySelector("[data-kind=tool]");
-  toolKind.hidden = !NAMESPACES.includes(PLATFORM);   // a hint: tool-authors; the registry decides
   pinnedImage = null;
   toolImage = null;
   $("add-tool-use-label").hidden = true;
@@ -2821,7 +2823,7 @@ function openUpload(kind) {
   drawTool();
   readTurn++;
   $("add-tool-pinned").textContent = "";
-  setAddKind(kind === "config" && schemas.length ? "config" : kind === "tool" && !toolKind.hidden ? "tool" : "data");
+  setAddKind(kind === "config" && schemas.length ? "config" : kind === "tool" && NAMESPACES.includes(PLATFORM) ? "tool" : "data");
   $("upload-error").textContent = "";
   $("upload-progress").hidden = true;
   const types = uploadTypes(state.dataSources);
@@ -3035,15 +3037,16 @@ function wire() {
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
   $("refresh-data").addEventListener("click", listLibrary);
-  $("upload").addEventListener("click", () => openUpload({ configs: "config", tools: "tool" }[shelfKind] ?? "data"));
   const shelfTab = (kind) => { shelfKind = kind; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
   $("shelf-data").addEventListener("click", () => shelfTab("data"));
   $("shelf-configs").addEventListener("click", () => shelfTab("configs"));
   $("shelf-tools").addEventListener("click", () => shelfTab("tools"));
-  $("lib-add").addEventListener("click", () => openUpload({ configs: "config", tools: "tool" }[libraryKind] ?? "data"));
-  $("add-kind").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-kind]");
-    if (b && !b.disabled) setAddKind(b.dataset.kind);
+  for (const id of ["lib-add", "upload"]) $(id).addEventListener("click", (e) => placeAddMenu(e.currentTarget));
+  $("add-menu").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-add]");
+    if (!b || b.disabled) return;
+    $("add-menu").hidePopover();
+    openUpload(b.dataset.add);
   });
   $("add-tool-read").addEventListener("click", readImage);
   $("add-tool-copy").addEventListener("click", copyLabel);

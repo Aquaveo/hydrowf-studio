@@ -47,7 +47,7 @@ export const sharedOrPublic = (entries) => entries.filter((entry) => entry.visib
 /** What deleting said: the files deleted, or kept because other data of the user's still uses them. */
 export function deletedText(id, version, answer) {
   const kept = Array.isArray(answer?.kept_for) ? answer.kept_for : [];
-  if (kept.length) return `withdrew ${id}@${version}; its files stay, since ${kept.join(", ")} still use them`;
+  if (kept.length) return `removed ${id}@${version}; its files stay, since ${kept.join(", ")} still use them`;
   return `deleted ${id}@${version} (${answer?.deleted ?? 0} files)`;
 }
 
