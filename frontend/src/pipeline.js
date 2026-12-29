@@ -95,7 +95,9 @@ function itemProblem(port, value) {
   if (port.pattern != null) {
     let re = null;
     try { re = new RegExp(`^(?:${port.pattern})$`); } catch { /* left to the registry */ }
-    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) return `${JSON.stringify(value)} does not match ${port.pattern}`;
+    if (re && (!/^[\x00-\x7f]*$/.test(value) || !re.test(value))) {   // the pattern itself: the field's tooltip
+      return value === "" ? "needs a value" : `${JSON.stringify(value)} isn't in the form this input takes`;
+    }
   }
   return null;
 }

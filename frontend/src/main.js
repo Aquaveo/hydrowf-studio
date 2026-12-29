@@ -2103,7 +2103,8 @@ function showTool(versions, mine, picked = versions[0]) {
     return ul;
   };
   const runs = [`cpu ${picked.cpu ?? DEFAULTS.cpu}`, `${picked.ram_mb ?? DEFAULTS.ram_mb} MB`, picked.network && "reads the internet",
-    picked.memoizable && "same inputs give the same outputs", `runs on ${(picked.runs_on ?? DEFAULTS.runs_on).join(" and ") || "nothing"}`];
+    picked.memoizable && "same inputs give the same outputs",
+    NAMESPACES.includes(PLATFORM) && `runs on ${(picked.runs_on ?? DEFAULTS.runs_on).join(" and ") || "nothing"}`];   // tool-authors
   const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
   use.addEventListener("click", () => {
     view("build");

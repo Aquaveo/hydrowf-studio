@@ -23,6 +23,7 @@ button, .button { background: var(--sheet); border: 1px solid #b9c6c1; border-ra
 button:hover:not(:disabled), .button:hover { border-color: var(--rule); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .bar > button[aria-disabled="true"] { opacity: .55; }     /* Publish with problems: focusable, says why, shows where */
+.field-help { display: block; color: var(--muted); font-size: 12px; margin: 1px 0 4px; max-width: 60ch; }
 dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 12px; }
 dl.summary dt { color: var(--muted); }
 dl.summary dd { margin: 0; overflow-wrap: anywhere; }
