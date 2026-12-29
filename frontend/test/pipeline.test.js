@@ -185,6 +185,30 @@ test("Run runs a version as published by its id, anything else as a draft", () =
   assert.equal(P.runsAs({ ...d, id: "" }, shape), "draft");                                    // no id: Run asks for one
 });
 
+test("a draft opened from a run names it once published unchanged, defaults included", () => {
+  const d = { ...P.setSource(chain(), "ngiab-to-cng", "configuration_name", { value: "lstm" }), id: "alice/my-flow", version: "0.1.0" };
+  const full = P.pipelineShape(d, TOOLS, [], { defaults: true });
+  assert.equal(P.pipelineShape(d, TOOLS), P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "cfe" }), TOOLS));
+  assert.notEqual(P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "cfe" }), TOOLS, [], { defaults: true }), full);
+  assert.equal(P.pipelineShape({ ...d, title: "renamed", version: "0.2.0" }, TOOLS, [], { defaults: true }), full);   // not what ran
+  const stored = P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, fromRun: { job: "job-1", shape: full },
+    published: { id: d.id, version: "0.1.1", shape: "s", ran: "job-1" } })));
+  assert.deepEqual(stored.fromRun, { job: "job-1", shape: full });
+  assert.equal(stored.published.ran, "job-1");
+  assert.equal("fromRun" in P.normalizeDraft({ ...d, fromRun: { job: 1, shape: full } }), false);
+  assert.equal("ran" in P.normalizeDraft({ ...d, published: { id: d.id, version: "0.1.0", shape: "s", ran: "" } }).published, false);
+  assert.deepEqual(P.ranAs({ a: d, b: stored }, "job-1"), { id: "alice/my-flow", version: "0.1.1" });
+  assert.equal(P.ranAs({ a: d, b: stored }, "job-2"), null);
+});
+
+test("what ran is published at its own version, or the patch after the newest one taken", () => {
+  const pipelines = [{ id: "alice/flow", version: "0.1.0" }, { id: "alice/flow", version: "0.2.3" }, { id: "bob/flow", version: "0.3.0" }];
+  assert.equal(P.nextVersion("alice/flow", "0.1.5", pipelines), "0.1.5");      // free
+  assert.equal(P.nextVersion("alice/flow", "0.1.0", pipelines), "0.2.4");      // taken: after the newest
+  assert.equal(P.nextVersion("bob/flow", "0.3.0", pipelines), "0.3.1");
+  assert.equal(P.nextVersion("carol/flow", "0.1.0"), "0.1.0");
+});
+
 test("a run's step shows what fed each input: recorded values, else the published default, said so", () => {
   let d = P.setSource(chain(), "ngiab-to-cng", "configuration_name", { value: "lstm" });
   d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });

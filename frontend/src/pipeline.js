@@ -475,11 +475,13 @@ export function runValues(draft, tools) {
 }
 
 /** What a run needs published: steps, links, blocks, inputs and outputs, without the inputs' defaults (values a
- *  run sends), titles or labels. Equal shapes run alike given the same answers. */
-export function pipelineShape(draft, tools, dataSources = []) {
+ *  run sends), titles or labels. Equal shapes run alike given the same answers. With `defaults`, the defaults too:
+ *  equal when hydrowf-core's run_hash is (what a draft run recorded). */
+export function pipelineShape(draft, tools, dataSources = [], { defaults = false } = {}) {
   const { inputs, steps, outputs } = toPipeline(draft, tools, dataSources);
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));   // not set order
-  return JSON.stringify({ inputs: inputs.map(({ default: _, ...spec }) => spec).sort((a, b) => (a.name < b.name ? -1 : 1)),
+  const spec = ({ default: value, ...rest }) => (defaults && value !== undefined ? { ...rest, default: value } : rest);
+  return JSON.stringify({ inputs: inputs.map(spec).sort((a, b) => (a.name < b.name ? -1 : 1)),
                           steps: steps.map((s) => ({ ...s, inputs: sorted(s.inputs) })), outputs: sorted(outputs) });
 }
 
@@ -489,6 +491,22 @@ export function pipelineShape(draft, tools, dataSources = []) {
 export function runsAs(draft, shape) {
   const p = draft.published;
   return draft.readOnly || (p?.id === draft.id && p.version === draft.version && p.shape === shape) ? "published" : "draft";
+}
+
+/** `version` of pipeline `id`, or, when `pipelines` (the registry's) already hold it, the patch after the newest
+ *  version of `id` there: a version Publish can take. */
+export function nextVersion(id, version, pipelines = []) {
+  const mine = pipelines.filter((p) => p.id === id);
+  if (!mine.some((p) => p.version === version)) return version;
+  const [major, minor, patch] = [...mine].sort(byVersion).at(-1).version.split(".").map(Number);
+  return `${major}.${minor}.${patch + 1}`;
+}
+
+/** The pipeline published from here that runs what job `jobId` (a draft run) ran, as {id, version}: a draft
+ *  opened from that run and published unchanged (published.ran, set by Publish); null when there is none. */
+export function ranAs(drafts, jobId) {
+  const d = Object.values(drafts).find((x) => x?.published?.ran === jobId);
+  return d ? { id: d.published.id, version: d.published.version } : null;
 }
 
 /** What fed each input of a run's step, from the draft of the version it ran (fromPipeline) and the values the run
@@ -598,11 +616,15 @@ export function normalizeDraft(raw) {
   const labels = isObject(raw.labels) ? Object.fromEntries(Object.entries(raw.labels).filter(([k, v]) =>
     /^[^@]+@[^@]+$/.test(k) && typeof v === "string" && v.trim() === v && v && !labelProblem(v))) : {};
   const published = isObject(raw.published) && ["id", "version", "shape"].every((f) => typeof raw.published[f] === "string")
-    ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape } : undefined;
+    ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape,
+        ...(typeof raw.published.ran === "string" && raw.published.ran ? { ran: raw.published.ran } : {}) } : undefined;
+  const fromRun = isObject(raw.fromRun) && typeof raw.fromRun.job === "string" && raw.fromRun.job && typeof raw.fromRun.shape === "string"
+    ? { job: raw.fromRun.job, shape: raw.fromRun.shape } : undefined;    // opened from a draft run: Publish names it
   // as the tags field reads them (lower case, each once); one core refuses stays, for problems() to say
   const tags = Array.isArray(raw.tags) ? readTags(raw.tags.filter((t) => typeof t === "string").join(" ")).tags : [];
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
            tags, steps, inputs: isObject(raw.inputs) ? raw.inputs : {}, layout, results, data, labels, ...(published ? { published } : {}),
+           ...(fromRun ? { fromRun } : {}),
            ...(raw.readOnly === true ? { readOnly: true, ...(typeof raw.owner === "string" ? { owner: raw.owner } : {}) } : {}) };
 }
 
