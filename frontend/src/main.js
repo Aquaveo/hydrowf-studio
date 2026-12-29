@@ -7,6 +7,8 @@ import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { PLATFORM, dataFits, groups, matches, shelf, stepsUsing, tagChoices, toolFits } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
+import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
+  withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
 import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices,
   publishBody, publishProblem, schemaChoices, toolBody } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
@@ -2137,7 +2139,9 @@ let addKind = "data";               // what the Add dialog adds: "data", "config
 let configFile = null;              // the config file chosen in the Add dialog
 let pinnedImage = null;             // the tool image Read pinned; editing the image field clears it
 let readTurn = 0;                   // bumped by an edit or a new dialog: a Read answering after that is dropped
-let labelText = "";                 // the contract box as the last label filled it
+let labelText = "";                 // the contract as the last label filled it (JSON)
+let toolWork = { value: {}, text: null, tab: "form" };   // the contract both views edit; text: the JSON / YAML view's, unread
+let toolImage = null;               // what Read found: the entrypoint, command's hint
 
 /** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
 function setAddKind(kind) {
@@ -2191,12 +2195,19 @@ async function readImage() {
     const found = await api.image(ref);
     if (turn !== readTurn) return;                         // the image was edited, or the dialog reopened
     pinnedImage = found.image;
-    const box = $("add-tool-contract");
-    if (found.contract) labelText = box.value = JSON.stringify(found.contract, null, 2);
-    else if (box.value === labelText) labelText = box.value = "";   // another image's label, untouched: not this one's
+    toolImage = found;
+    const untouched = toolWork.text === null && [labelText, "{}"].includes(JSON.stringify(toolWork.value));
+    $("add-tool-use-label").hidden = !found.contract || untouched;   // a label never replaces what was typed unasked
+    if (found.contract && untouched) useLabel();
+    else if (!found.contract && untouched) {
+      toolWork = { value: {}, text: null, tab: toolWork.tab };   // another image's label, untouched: not this one's
+      labelText = "";
+    }
+    drawTool();
     const ignored = found.ignored.length ? ` (its ${found.ignored.join(", ")} ignored: the studio sets them)` : "";
     const entry = found.entrypoint ? ` Its entrypoint, run when command is left out: ${JSON.stringify(found.entrypoint)}.` : "";
-    note.textContent = `pinned: ${found.image}. ` + (found.contract ? `How it runs comes from its label${ignored}.`
+    note.textContent = `pinned: ${found.image}. ` + (found.contract && !untouched ? "Its label differs from what you've typed: Use its label replaces it."
+      : found.contract ? `How it runs comes from its label${ignored}.`
       : `${found.label_problem ?? "It has no org.hydrowf.tool label: describe how it runs below."}${entry}`);
     const fill = (name, value) => { if (value && !form.elements[name].value.trim()) form.elements[name].value = value; };
     fill("id", ref.split("@")[0].split("/").pop().split(":")[0].toLowerCase().replace(/[^a-z0-9-]+/g, "-"));
@@ -2214,18 +2225,20 @@ async function readImage() {
   }
 }
 
-/** Publishes the pinned image with the box's contract as a tool; the registry checks it with hydrowf-core's Tool. */
+/** Publishes the pinned image with the contract as a tool; the registry checks it with hydrowf-core's Tool. */
 async function addTool(form) {
-  const error = $("upload-error"), fields = idFields(form), text = $("add-tool-contract").value, image = pinnedImage;
-  const problem = (image ? null : "read the image first: publishing pins it to a digest")
-    ?? (text.trim() ? null : "describe how the tool runs (JSON or YAML)") ?? publishProblem(fields, "tool");
+  const error = $("upload-error"), fields = idFields(form), image = pinnedImage;
+  const problem = (image ? null : "read the image first: publishing pins it to a digest") ?? publishProblem(fields, "tool");
   if (problem) { error.textContent = problem; return; }
   const start = $("upload-start");
   start.disabled = true;                                    // one publish per click
   error.textContent = "";
   try {
-    const { value } = await api.configText(text);      // refuses anything but an object (keys and values)
-    const stored = await api.publish(toolBody(fields, image, value));
+    if (!(await readToolText(false))) return;
+    const cant = unreadable(toolWork.value);
+    if (cant.length) { error.textContent = cant.join("; "); return; }
+    if (toolChecks().some((p) => !p.warn)) { error.textContent = "fix what's listed under How it runs first"; return; }
+    const stored = await api.publish(toolBody(fields, image, toolWork.value));
     answered();
     $("upload-dialog").close();
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
@@ -2235,6 +2248,255 @@ async function addTool(form) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
   } finally {
     start.disabled = false;
+  }
+}
+
+/** The JSON / YAML view's text read into the contract (the config reader refuses anything but an object). `toForm`:
+ *  also switch to the form, refused (said) when the form can't show what the text holds. */
+async function readToolText(toForm) {
+  const error = $("upload-error");
+  if (toolWork.tab === "text" && toolWork.text !== null) {
+    const sent = toolWork.text;
+    try {
+      toolWork.value = (await api.configText(sent)).value;
+      answered();
+    } catch (err) { failed(err, (text) => { error.textContent = text; }); return false; }
+    if (toolWork.text !== sent) return readToolText(toForm);   // typed on while it was read: read the newer text
+    toolWork.text = null;
+  }
+  const cant = unreadable(toolWork.value);
+  if (toForm && cant.length) { error.textContent = `the form can't show this: ${cant.join("; ")}`; return false; }
+  if (toForm) toolWork.tab = "form";
+  error.textContent = "";
+  return true;
+}
+
+/** The datatype ids and schema versions the user can see, for the pickers and their problems; null before the
+ *  catalogue has answered (nothing is said unknown then). */
+function knownRefs() {
+  const datatypes = state.dataSources.filter((e) => e.kind === "datatype");
+  if (!datatypes.length) return { datatypes: null, schemas: null };
+  return { datatypes: new Set(datatypes.map((e) => e.id)), schemas: new Set(schemaChoices(state.dataSources).map(P.key)) };
+}
+
+/** Shows the contract's problems and what the form doesn't show; returns the problems. */
+function toolChecks() {
+  const cant = toolWork.text === null ? unreadable(toolWork.value) : [];
+  const readable = toolWork.text === null && !cant.length;
+  const problems = readable ? toolProblems(toolWork.value, knownRefs()) : cant.map((text) => ({ at: "", text }));
+  const more = readable && toolWork.tab === "form" ? moreSettings(toolWork.value) : [];
+  $("add-tool-more").textContent = more.length
+    ? `${more.length} more setting${more.length === 1 ? "" : "s"} in the JSON / YAML view: ${more.join(", ")}` : "";
+  $("add-tool-problems").replaceChildren(...problems.map((p) => Object.assign(document.createElement("li"),
+    { textContent: p.warn ? `check: ${p.text} (the registry decides)` : p.text })));
+  for (const field of $("add-tool-form").querySelectorAll("[data-at]")) {
+    if (problems.some((p) => p.at === field.dataset.at)) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
+  }
+  return problems;
+}
+
+/** Draws the contract in its view: the form, or the JSON / YAML text. */
+function drawTool() {
+  if (toolWork.tab === "form" && unreadable(toolWork.value).length) toolWork.tab = "text";
+  for (const button of document.querySelectorAll("[data-tool-tab]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.toolTab === toolWork.tab));
+  }
+  const { datatypes, schemas } = knownRefs();
+  $("tool-datatypes").replaceChildren(...[...(datatypes ?? [])].sort().map((id) => new Option(id)));
+  $("tool-schemas").replaceChildren(...[...(schemas ?? [])].map((k) => new Option(k)));
+  $("add-tool-form").hidden = toolWork.tab !== "form";
+  $("add-tool-text").hidden = toolWork.tab !== "text";
+  if (toolWork.tab === "text") $("add-tool-contract").value = toolWork.text ?? JSON.stringify(toolWork.value, null, 2);
+  else $("add-tool-form").replaceChildren(runPart(), portsPart("inputs"), portsPart("outputs"), resourcesPart());
+  toolChecks();
+}
+
+/** A contract change from the form: drawn again when the form's shape changes, else only checked (keeps focus). */
+function setContract(value, redraw = false) {
+  toolWork.value = value;
+  if (redraw) drawTool();
+  else toolChecks();
+}
+
+function runPart() {
+  const part = document.createElement("div");
+  part.innerHTML = `<label class="field"><span class="field-title">command</span><input class="mono" spellcheck="false" data-at="command"></label>
+    <label class="field"><span class="field-title">args <span class="muted">(words; "a word with spaces" in quotes)</span></span><textarea rows="3" class="mono" spellcheck="false" data-at="args"></textarea></label>
+    <div class="tool-chips"><span class="muted small">insert:</span></div>`;
+  const v = toolWork.value;
+  const command = part.querySelector("input"), args = part.querySelector("textarea");
+  const entry = toolImage?.entrypoint;
+  command.placeholder = entry?.length ? `empty: the image's own, ${JSON.stringify(entry)}` : "empty: the image's own entrypoint";
+  for (const [field, name] of [[command, "command"], [args, "args"]]) {
+    const text = wordsText(v[name] ?? []);
+    field.value = text ?? "";
+    field.disabled = text === null;                      // args added when an input is set, or a word holding a "
+    if (text === null) field.placeholder = "edited in the JSON / YAML view";
+    field.addEventListener("input", () => setContract(withSetting(toolWork.value, name, words(field.value))));
+  }
+  fillChips(part.querySelector(".tool-chips"), args);
+  return part;
+}
+
+/** The insert chips: {name} for each input, each output's format, and the runtime's names. Refilled alone when a name
+ *  changes: drawing the whole form then would swallow the click that took the focus away. */
+function fillChips(chips, args) {
+  const v = toolWork.value;
+  const formats = (v.outputs ?? []).filter((p) => p.formats?.length).map((p) => `${p.name}_format`);
+  chips.replaceChildren(Object.assign(document.createElement("span"), { className: "muted small", textContent: "insert:" }));
+  for (const name of [...(v.inputs ?? []).map((p) => p.name).filter(Boolean), ...formats, ...RUNTIME_NAMES]) {
+    const chip = Object.assign(document.createElement("button"), { type: "button", textContent: `{${name}}`, disabled: args.disabled });
+    chip.addEventListener("click", () => {
+      const before = args.value.slice(0, args.selectionStart);
+      args.setRangeText(`${before && !/\s$/.test(before) ? " " : ""}{${name}}`, args.selectionStart, args.selectionEnd, "end");
+      args.dispatchEvent(new Event("input"));
+      args.focus();
+    });
+    chips.append(chip);
+  }
+}
+
+function portsPart(side) {
+  const part = document.createElement("div");
+  part.innerHTML = `<h4></h4><div class="port-rows"></div><button type="button"></button>`;
+  part.querySelector("h4").textContent = side === "inputs" ? "Inputs" : "Outputs";
+  const ports = toolWork.value[side] ?? [];
+  part.querySelector(".port-rows").append(...ports.map((port, i) => portRow(side, i, port)));
+  const add = part.querySelector(":scope > button");
+  add.textContent = side === "inputs" ? "+ input" : "+ output";
+  add.addEventListener("click", () => {                     // the ports now: edits since the last draw are in toolWork only
+    const now = toolWork.value[side] ?? [];
+    setContract(withSetting(toolWork.value, side, [...now, newPort(side, now)]), true);
+  });
+  return part;
+}
+
+/** One port: name, type and the fields its type takes; optional, remove, and its description behind a disclosure. */
+function portRow(side, i, port) {
+  const at = `${side}.${i}`;
+  const row = document.createElement("div");
+  row.className = "port-row";
+  row.innerHTML = `<input class="port-name" spellcheck="false" aria-label="name" data-at="${at}.name"><select aria-label="type"></select>
+    <span class="port-fields"></span><label class="tool-check"><input type="checkbox"> optional</label>
+    <button type="button" class="remove" aria-label="remove">✕</button>
+    <details><summary class="muted small">description</summary><textarea rows="2" aria-label="description"></textarea></details>`;
+  const update = (change, redraw = false) => {
+    const ports = [...toolWork.value[side]];
+    ports[i] = change(ports[i]);
+    setContract(withSetting(toolWork.value, side, ports), redraw);
+  };
+  const name = row.querySelector(".port-name");
+  name.value = port.name ?? "";
+  name.addEventListener("input", () => update((p) => withPortField(p, "name", name.value)));
+  name.addEventListener("change", () => fillChips($("add-tool-form").querySelector(".tool-chips"), $("add-tool-form").querySelector("textarea")));
+  const type = row.querySelector("select");
+  type.append(...typesFor(side).map((t) => new Option(t, t)));
+  type.value = port.type;
+  type.addEventListener("change", () => update((p) => withType(p, type.value, side), true));
+  const optional = row.querySelector(".tool-check input");
+  optional.checked = Boolean(port.optional);
+  optional.addEventListener("change", () => update((p) => withPortField(p, "optional", optional.checked)));
+  row.querySelector(".remove").addEventListener("click", () => setContract(
+    withSetting(toolWork.value, side, toolWork.value[side].filter((_, j) => j !== i)), true));
+  const description = row.querySelector("textarea");
+  description.value = port.description ?? "";
+  row.querySelector("details").open = Boolean(port.description);
+  description.addEventListener("input", () => update((p) => withPortField(p, "description", description.value)));
+  const fields = row.querySelector(".port-fields");
+  for (const field of portFields(side, port.type).filter((f) => f !== "formats" && f !== "pattern")) {
+    fields.append(portField(field, port, side, at, update));
+  }
+  return row;
+}
+
+function portField(field, port, side, at, update) {
+  const input = (attrs) => Object.assign(document.createElement("input"), { spellcheck: false, value: portText(port, field), ...attrs });
+  let el;
+  if (field === "many") {
+    const label = Object.assign(document.createElement("label"), { className: "tool-check" });
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: Boolean(port.many) });
+    box.addEventListener("change", () => update((p) => withPortField(p, "many", box.checked), true));
+    label.append(box, " list");
+    return label;
+  }
+  if (field === "file_format" || (field === "default" && (port.type === "boolean" || (port.type === "enum" && !port.many)))) {
+    el = document.createElement("select");
+    const choices = field === "file_format" ? ["json", "yaml"] : port.type === "boolean" ? ["true", "false"] : port.symbols ?? [];
+    el.append(new Option(field === "file_format" ? "file as json" : "no default", ""), ...choices.map((c) => new Option(c, c)));
+    const value = portText(port, field);
+    if (value && !choices.includes(value)) el.append(new Option(`${value} (not a value)`, value));   // shown, and a problem
+    el.value = value;
+    el.addEventListener("change", () => update((p) => withPortField(p, field, el.value)));
+  } else {
+    const placeholder = {
+      data: side === "outputs" && port.type !== "dataset" ? "datatype (several: formats)" : "datatype",
+      schemas: "schema@version, …", symbols: "values, comma-separated", default: port.many ? "default words" : "default",
+      path: side === "outputs" ? "path it is written to *" : `path (inputs/${port.name || "name"})`,
+    }[field];
+    el = input({ placeholder, className: field === "path" ? "mono" : "" });
+    if (field === "data") el.setAttribute("list", "tool-datatypes");
+    if (field === "schemas") el.setAttribute("list", "tool-schemas");
+    el.addEventListener("input", () => update((p) => withPortField(p, field, el.value)));
+    if (field === "symbols") {                              // the default picker lists them: redrawn alone (see fillChips)
+      el.addEventListener("change", () => {
+        const row = el.closest(".port-row"), now = toolWork.value[side][Number(at.split(".")[1])];
+        row.querySelector(`[data-at="${at}.default"]`)?.replaceWith(portField("default", now, side, at, update));
+      });
+    }
+  }
+  el.setAttribute("aria-label", field);
+  el.title = { data: "datatype", schemas: "schema versions", symbols: "values", file_format: "written as" }[field] ?? field;
+  el.dataset.at = `${at}.${field}`;
+  return el;
+}
+
+function resourcesPart() {
+  const part = document.createElement("div");
+  part.innerHTML = `<h4>Resources</h4><div class="field-row">
+      <label class="field"><span class="field-title">cpu</span><input type="number" min="0" step="any" data-at="cpu"></label>
+      <label class="field"><span class="field-title">ram MB</span><input type="number" min="1" step="1" data-at="ram_mb"></label></div>
+    <label class="tool-check"><input type="checkbox" data-s="network"> reads the internet</label>
+    <label class="tool-check"><input type="checkbox" data-s="memoizable"> same inputs give the same outputs (runs reuse them)</label>
+    <div data-at="runs_on"><span class="muted small">runs on</span> <label class="tool-check"><input type="checkbox" data-run="argo"> argo</label>
+      <label class="tool-check"><input type="checkbox" data-run="hpc"> hpc</label></div>`;
+  const v = toolWork.value;
+  for (const name of ["cpu", "ram_mb"]) {
+    const field = part.querySelector(`[data-at=${name}]`);
+    field.value = v[name] ?? DEFAULTS[name];
+    field.addEventListener("input", () => setContract(withSetting(toolWork.value, name, field.value === "" ? null : Number(field.value))));
+  }
+  for (const box of part.querySelectorAll("[data-s]")) {
+    box.checked = Boolean(v[box.dataset.s]);
+    box.addEventListener("change", () => setContract(withSetting(toolWork.value, box.dataset.s, box.checked)));
+  }
+  const runs = [...part.querySelectorAll("[data-run]")];
+  for (const box of runs) {
+    box.checked = (v.runs_on ?? DEFAULTS.runs_on).includes(box.dataset.run);
+    box.addEventListener("change", () => setContract(withSetting(toolWork.value, "runs_on", runs.filter((b) => b.checked).map((b) => b.dataset.run))));
+  }
+  return part;
+}
+
+/** The image's label as the contract, replacing what was typed. */
+function useLabel() {
+  toolWork = { value: toolImage.contract, text: null, tab: unreadable(toolImage.contract).length ? "text" : "form" };
+  labelText = JSON.stringify(toolImage.contract);
+  $("add-tool-use-label").hidden = true;
+  drawTool();
+}
+
+/** Copy as label: the contract and the About fields, one line of JSON for LABEL org.hydrowf.tool. */
+async function copyLabel() {
+  if (!(await readToolText(false))) return;
+  const form = $("upload-form");
+  const about = { title: form.elements.title.value.trim(), description: form.elements.description.value.trim(),
+    tags: readTags(form.elements.tags.value).tags };
+  try {
+    await navigator.clipboard.writeText(labelJson(toolWork.value, about));
+    say("copied: put it in the Dockerfile as LABEL org.hydrowf.tool='<the copied JSON>' (a ' inside needs '\\'')");
+  } catch {
+    $("upload-error").textContent = "the browser didn't let the page copy: open JSON / YAML and copy from there";
   }
 }
 
@@ -2269,6 +2531,11 @@ function openUpload(kind) {
   const toolKind = $("add-kind").querySelector("[data-kind=tool]");
   toolKind.hidden = !NAMESPACES.includes(PLATFORM);   // a hint: tool-authors; the registry decides
   pinnedImage = null;
+  toolImage = null;
+  $("add-tool-use-label").hidden = true;
+  toolWork = { value: {}, text: null, tab: "form" };
+  labelText = "";
+  drawTool();
   readTurn++;
   $("add-tool-pinned").textContent = "";
   setAddKind(kind === "config" && schemas.length ? "config" : kind === "tool" && !toolKind.hidden ? "tool" : "data");
@@ -2465,6 +2732,20 @@ function wire() {
     if (b && !b.disabled) setAddKind(b.dataset.kind);
   });
   $("add-tool-read").addEventListener("click", readImage);
+  $("add-tool-copy").addEventListener("click", copyLabel);
+  $("add-tool-use-label").addEventListener("click", useLabel);
+  $("add-tool-form").addEventListener("keydown", (e) => {   // Enter in a port field would submit the dialog: publish
+    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  });
+  $("add-tool-contract").addEventListener("input", (e) => { toolWork.text = e.target.value; toolChecks(); });
+  for (const button of document.querySelectorAll("[data-tool-tab]")) {
+    button.addEventListener("click", async () => {
+      if (button.dataset.toolTab === toolWork.tab) return;
+      if (button.dataset.toolTab === "text") toolWork = { ...toolWork, tab: "text", text: null };
+      else if (!(await readToolText(true))) return;
+      drawTool();
+    });
+  }
   $("add-tool-image").addEventListener("input", () => {   // another image: Publish needs a fresh Read; the box stays
     readTurn++;                                           // and drops a Read still on its way ("reading…" too)
     $("add-tool-pinned").textContent = pinnedImage ? "changed: Read it again to pin it" : "";
