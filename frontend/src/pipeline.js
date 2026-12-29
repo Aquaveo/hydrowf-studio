@@ -502,10 +502,11 @@ export function nextVersion(id, version, pipelines = []) {
   return `${major}.${minor}.${patch + 1}`;
 }
 
-/** The pipeline published from here that runs what job `jobId` (a draft run) ran, as {id, version}: a draft
- *  opened from that run and published unchanged (published.ran, set by Publish); null when there is none. */
-export function ranAs(drafts, jobId) {
-  const d = Object.values(drafts).find((x) => x?.published?.ran === jobId);
+/** The pipeline published from here that runs what draft run `job` ({id, hash}) ran, as {id, version}: a draft
+ *  opened from a run of the same pipeline (its run hash) and published unchanged (published.ran, set by Publish);
+ *  null when there is none. A record from before the hash names the job instead. */
+export function ranAs(drafts, job) {
+  const d = Object.values(drafts).find((x) => x?.published?.ran && [job.hash, job.id].includes(x.published.ran));
   return d ? { id: d.published.id, version: d.published.version } : null;
 }
 
@@ -619,7 +620,8 @@ export function normalizeDraft(raw) {
     ? { id: raw.published.id, version: raw.published.version, shape: raw.published.shape,
         ...(typeof raw.published.ran === "string" && raw.published.ran ? { ran: raw.published.ran } : {}) } : undefined;
   const fromRun = isObject(raw.fromRun) && typeof raw.fromRun.job === "string" && raw.fromRun.job && typeof raw.fromRun.shape === "string"
-    ? { job: raw.fromRun.job, shape: raw.fromRun.shape } : undefined;    // opened from a draft run: Publish names it
+    ? { job: raw.fromRun.job, shape: raw.fromRun.shape,                   // opened from a draft run: Publish names it
+        ...(typeof raw.fromRun.hash === "string" && raw.fromRun.hash ? { hash: raw.fromRun.hash } : {}) } : undefined;
   // as the tags field reads them (lower case, each once); one core refuses stays, for problems() to say
   const tags = Array.isArray(raw.tags) ? readTags(raw.tags.filter((t) => typeof t === "string").join(" ")).tags : [];
   return { id: text(raw.id), version: text(raw.version) || "0.1.0", title: text(raw.title), description: text(raw.description),
