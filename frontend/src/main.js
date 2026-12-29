@@ -1121,7 +1121,8 @@ function palette() {
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
   if (focused) [...document.querySelectorAll("#tools [data-focus], #tag-chips [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
-    $("tools").textContent = !state.pipelineVersions ? "Loading the library…"   // not read yet: not empty
+    $("tools").textContent = state.catalogueFailed ? "The library couldn't be read: reload the page to try again."
+      : !state.pipelineVersions ? "Loading the library…"   // not read yet: not empty
       : only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
       : searching ? "Nothing matches the search and tags." : `No ${libraryKind} yet.`;
   }
@@ -2836,7 +2837,12 @@ async function refreshCatalogue() {
     state.pipelines = newest(pipelines);
     show();
     if (state.job?.results && $("studio").dataset.view === "runs") jobPanel();   // its results' Save as config buttons
-  } catch (err) { failed(err); }
+    state.catalogueFailed = false;
+  } catch (err) {
+    state.catalogueFailed = !state.pipelineVersions;          // never read: the list says so after the bar clears
+    failed(err);
+    palette();
+  }
 }
 
 /** Whether Delete is meant for the canvas: it is shown, and nothing else (a field, a dialog) has the focus. */
@@ -2926,7 +2932,13 @@ function wire() {
   });
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
-  const startWith = (kind) => { libraryKind = kind; palette(); $("tool-filter").focus(); };
+  const startWith = (kind) => {                              // everything of that kind: no old search or tags
+    libraryKind = kind;
+    $("tool-filter").value = "";
+    pickedTags.clear();
+    palette();
+    $("tool-filter").focus();
+  };
   $("start-tools").addEventListener("click", () => startWith("tools"));
   $("start-pipelines").addEventListener("click", () => startWith("pipelines"));
   $("refresh-jobs").addEventListener("click", listJobs);
