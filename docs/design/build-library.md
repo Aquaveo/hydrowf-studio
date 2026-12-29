@@ -49,23 +49,27 @@ Generic: nothing here knows a model; kinds, tags and datatypes come from the reg
 - **Only what connects to <step>** replaces "Only what fits" (same behaviour).
 - **A row:** clicking it shows its details in the right panel and marks it. Placing moves to an **Add** button at the
   end of the row (keyboard and pointer), so the fast path stays one click; it keeps today's rules (a data source feeds
-  the selected step's first open input it fits, else goes on the canvas as a block). "on canvas ×N" stays.
+  the selected step's first open input it fits, else goes on the canvas as a block). "on canvas ×N" stays. A
+  pipeline isn't placed: its row's button is **Open** (as published), as a click on the row was before.
 - **Storage use** shows at the foot of the list on the Data tab (from `api.usage()`, as the Library does now).
 
 ### 3.2 The right panel
 
 The panel shows what was last clicked: a step, a data block or an input on the canvas (today), or an entry in the
-list (new). `state.selected` gains `{ kind: "entry", key, entryKind }`; selecting on the canvas replaces it, and
-picking an entry clears the canvas selection.
+list (new). `state.selected` gains `{ kind: "entry", entryKind, id, version, step }`; selecting on the canvas replaces it.
+Picking an entry keeps the step selected before as `step`: it stays marked on the canvas and stays the one "Only what
+connects" and the rows' Add work with, so looking at a candidate doesn't lose the filter. (The mockup cleared it.)
+Delete never acts while an entry is on show.
 
 An entry's details reuse the Library's code, drawn into `#panel` in place of `#datum`:
 
 - **Tool:** about, tags, **Add to pipeline**, versions (Remove on the user's own), takes and gives, image.
 - **Config:** about, versions (Remove), settings outline, **Add to pipeline**, Open full view (the config view in the
-  centre, as today).
-- **Data:** about, versions, files, download, Delete this data (own), **Add to pipeline**. Kept outputs that aren't
+  centre, as today; it edits the block, so it shows for the version on the canvas).
+- **Data:** about, versions (no Remove: data goes with Delete this data), files, download, Delete this data (own),
+  **Add to pipeline**. Kept outputs that aren't
   published yet stay in Runs.
-- **Pipeline:** about, versions, Open as a draft.
+- **Pipeline:** about, versions, Open (as published: run it, or copy it to change).
 
 A published pipeline on show (not editable) shows entry details too; Add to pipeline is then off, with the reason.
 

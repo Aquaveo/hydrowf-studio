@@ -181,6 +181,14 @@ test("the platform's entries are public for everyone, a tool-author too, and the
   assert.deepEqual(ids(L.shelf(tools, ["alice"], false)), ["bob/x", "hydrowf/subset"]);
 });
 
+test("the entry on show keeps its version across a redraw, moves to the newest when that one is gone, and is none when the entry is", () => {
+  const entries = [{ id: "a/x", version: "1.9.0" }, { id: "b/y", version: "1.0.0" }, { id: "a/x", version: "1.10.0" }, { id: "a/x", version: "1.0.0" }];
+  const shown = (id, version) => { const { versions, picked } = L.entryOnShow(entries, id, version); return [versions.map((v) => v.version), picked?.version]; };
+  assert.deepEqual(shown("a/x", "1.9.0"), [["1.10.0", "1.9.0", "1.0.0"], "1.9.0"]);   // newest first, by version order
+  assert.deepEqual(shown("a/x", "2.0.0"), [["1.10.0", "1.9.0", "1.0.0"], "1.10.0"]);  // removed: the newest left
+  assert.deepEqual(shown("c/z", "1.0.0"), [[], undefined]);                            // gone
+});
+
 test("a tool's row reads its inputs → outputs, and says nothing for none", () => {
   assert.equal(L.toolFlow({ inputs: [{ name: "gpkg" }, { name: "basin_id" }], outputs: [{ name: "clipped" }] }), "gpkg, basin_id → clipped");
   assert.equal(L.toolFlow({ command: ["/uv"] }), "nothing → nothing");

@@ -4,7 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, tagSuggestions, toolFits, toolFlow,
+import { PLATFORM, dataFits, entryOnShow, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, tagSuggestions, toolFits, toolFlow,
   withoutLastWord } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
@@ -144,8 +144,10 @@ function step(direction) {
   histories.set(state.current, moved.history);
   const { published: _old, ...restored } = moved.draft;
   state.drafts[state.current] = { ...restored, ...(d.published ? { published: d.published } : {}) };
+  const entry = state.selected?.kind === "entry" ? { ...state.selected, step: null } : null;   // the list's entry stays on show
   state.selected = null;
   editor.select(null);
+  state.selected = entry;
   store();
   draftList();
   show();
@@ -271,6 +273,7 @@ function drawPanel() {
   const box = $("panel");
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
+  if (state.selected?.kind === "entry") return box.replaceChildren(...entryPanel(d, state.selected));
   if (step && state.tools[P.key(step.tool)]) {
     // callbacks read draft() and name when they run: a click waits for the redraw (panel()), after another field's change
     let name = step.name;
@@ -1035,16 +1038,8 @@ function deleteDraft(key) {
 
 /** A published pipeline: picked, it opens as published, to run as it is or copy to change. */
 function pipelineEntry(p) {
-  const item = document.createElement("button");
-  item.className = "entry entry-main";
-  item.dataset.focus = `pipeline:${P.key(p)}`;
-  item.title = `${p.description ? `${p.description}\n` : ""}Open it as published: run it, or copy it to change`;
-  item.innerHTML = "<span></span>";
-  item.querySelector("span").textContent = p.title || p.id;
-  item.append(idLine(p));
-  tagLine(item, p);
-  item.addEventListener("click", () => openPublished(p));
-  return item;
+  return entryRow("pipelines", p, [rowButton("Open", `Open ${p.title || p.id}`, "Open it as published: run it, or copy it to change",
+                                             () => openPublished(p), `open:${P.key(p)}`)]);
 }
 
 /** Under a tags field: the tags in use (official first), each adding itself to the field; ones typed are left out. */
@@ -1088,16 +1083,6 @@ function libraryWidth(px, keep = false) {
   if (keep) try { localStorage.setItem(LIBRARY_WIDTH, String(width)); } catch { /* not remembered */ }
 }
 
-/** An entry's tags at the end of its id line (after idLine), cut to what room is left: the whole list on hover. */
-function tagLine(item, entry) {
-  if (!entry.tags?.length) return;
-  const line = document.createElement("span");
-  line.className = "entry-tags";
-  line.textContent = entry.tags.join(" · ");
-  line.title = `tags: ${entry.tags.join(", ")}`;
-  item.querySelector(".id-line").append(line);
-}
-
 // ---- the library: tools, data, configs and pipelines, the user's own and the public, narrowed by a search, by
 // picked tags and by what fits the selected step
 
@@ -1110,7 +1095,7 @@ const KINDS = ["tools", "data", "configs", "pipelines"];
 function palette() {
   const d = draft();
   const query = $("tool-filter").value;
-  const step = state.selected?.kind === "step" && d.steps.some((s) => s.name === state.selected.id) ? state.selected.id : null;
+  const step = contextStep(d);
   $("fits").disabled = !step;                               // kept in place: showing it would move the list
   $("fits-box").classList.toggle("idle", !step);
   $("fits-step").textContent = step ?? "a selected step";
@@ -1143,6 +1128,7 @@ function palette() {
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
   const searching = query.trim() !== "" || picked.length > 0;
+  $("lib-usage").hidden = libraryKind !== "data";
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
   if (focused) [...document.querySelectorAll("#tools [data-focus], #search-chips [data-focus], #search-suggest [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
@@ -1199,6 +1185,81 @@ function pickTag(tag) {
   $("tool-filter").focus();
 }
 
+/** The step "Only what connects" and the rows' Add work with: the selected step, or the one selected before an entry
+ *  was shown (it stays marked on the canvas); null when there is none or it is gone. */
+function contextStep(d) {
+  const name = state.selected?.kind === "step" ? state.selected.id : state.selected?.kind === "entry" ? state.selected.step : null;
+  return name && d.steps.some((s) => s.name === name) ? name : null;
+}
+
+/** Shows `entry` (of the list's `kind`) in the panel and marks its row; the step selected stays the one rows connect to. */
+function showEntry(kind, entry) {
+  state.selected = { kind: "entry", entryKind: kind, id: entry.id, version: entry.version, step: contextStep(draft()) };
+  panel();
+  palette();
+}
+
+/** A row of the list: its title, whose button covers the row (a press anywhere shows the entry in the panel), its
+ *  id@version and tags (each picks that tag), `extra` under them, then `actions` (Add, Open, on canvas ×N). */
+function entryRow(kind, entry, actions, extra = null) {
+  const row = document.createElement("div");
+  const shown = state.selected?.kind === "entry" && state.selected.entryKind === kind && state.selected.id === entry.id;
+  row.className = `entry${shown ? " picked" : ""}`;
+  const main = document.createElement("div");
+  main.className = "entry-main";
+  const pick = document.createElement("button");
+  pick.type = "button";
+  pick.className = "entry-pick";
+  pick.dataset.focus = `${kind}:${P.key(entry)}`;
+  pick.title = `${entry.id}@${entry.version}\n${entry.description ? `${entry.description}\n` : ""}Show it in the panel`;
+  if (shown) pick.setAttribute("aria-current", "true");
+  pick.append(Object.assign(document.createElement("span"), { textContent: entry.title || entry.id }));
+  pick.addEventListener("click", () => showEntry(kind, entry));
+  const line = idLine(entry);
+  if (entry.tags?.length) {
+    const tags = document.createElement("span");
+    tags.className = "entry-tags";
+    tags.title = `tags: ${entry.tags.join(", ")}`;
+    entry.tags.forEach((tag, i) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", className: "row-tag", textContent: tag });
+      button.dataset.focus = `tag:${kind}:${P.key(entry)}:${tag}`;
+      button.setAttribute("aria-label", `Show only entries tagged ${tag}`);
+      button.tabIndex = -1;                              // the search box picks tags from the keyboard; a cut-off tag isn't a stop
+      button.addEventListener("click", () => { pickedTags.add(tag); palette(); });
+      tags.append(...(i ? [" · ", button] : [button]));
+    });
+    line.append(tags);
+  }
+  main.append(pick, line, ...(extra ? [extra] : []));
+  row.append(main, ...actions);
+  return row;
+}
+
+/** A small button at a row's end: `text` shown, `label` read out (rows have many "Add"s), `act` on a press. */
+function rowButton(text, label, title, act, focus) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "small entry-add", textContent: text, title });
+  button.setAttribute("aria-label", label);
+  button.dataset.focus = focus;
+  button.addEventListener("click", act);
+  return button;
+}
+
+/** Data or a config into the pipeline: it feeds `port` of `step` (an open input it fits), else goes on the canvas as
+ *  a block, to wire in by dragging. Whether it went in: a published pipeline is refused (update says so). */
+function addData(data, step, port) {
+  if (!port) return placeData(data);
+  if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return false;
+  say(`${step}.${port.name} reads ${data.id}@${data.version}`);
+  return true;
+}
+
+/** An entry of the list's `kind` into the pipeline, by the rules its row's Add follows. */
+function addEntry(kind, entry) {
+  if (kind === "tools") return placeTool(entry);
+  const d = draft(), step = contextStep(d);
+  return addData(entry, step, step ? dataFits(d, state.tools, step, state.dataSources).get(P.key(entry)) : null);
+}
+
 /** A group (the user's own, or the public) in a collapsible box. */
 function basin(group, entry, searching) {
   const box = document.createElement("details");
@@ -1233,7 +1294,7 @@ function idLine(entry) {
  *  when it reads it), linked through the first link that fits: one undo takes back both. */
 function placeTool(tool) {
   const d = draft();
-  const selected = state.selected?.kind === "step" && d.steps.some((s) => s.name === state.selected.id) ? state.selected.id : null;
+  const selected = contextStep(d);
   const join = selected ? fitLink(d, state.tools, selected, tool, state.dataSources) : null;
   const added = P.addStep(d, tool);
   const beside = join && editor.at(selected);
@@ -1254,18 +1315,7 @@ function placeTool(tool) {
 const STEP_GAP = 40;                                        // between a step's slots and the step placed beside it
 
 function toolEntry(d, tool) {
-  const row = document.createElement("div");
-  row.className = "entry";
-  const add = document.createElement("button");
-  add.className = "entry-main";
-  add.dataset.focus = `tool:${P.key(tool)}`;
-  add.title = tool.description ? `${tool.description}\nClick to add it to the canvas.` : "Click to add it to the canvas.";
-  add.innerHTML = "<span></span>";
-  add.querySelector("span").textContent = tool.title || tool.id;
-  add.append(idLine(tool));
-  tagLine(add, tool);
-  add.addEventListener("click", () => placeTool(tool));
-  row.append(add);
+  const actions = [];
   const using = stepsUsing(d, tool.id);
   if (using.length) {
     const used = document.createElement("button");
@@ -1278,36 +1328,23 @@ function toolEntry(d, tool) {
       const at = using.indexOf(state.selected?.id);
       editor.select({ kind: "step", id: using[(at + 1) % using.length] });
     });
-    row.append(used);
+    actions.push(used);
   }
-  return row;
+  actions.push(rowButton("Add", `Add ${tool.title || tool.id} to the pipeline`, "Add it to the canvas", () => placeTool(tool),
+                         `add:tools:${P.key(tool)}`));
+  return entryRow("tools", tool, actions);
 }
 
-/** A data source or config: picked with a step selected, it feeds the first open input of that step it fits;
- *  otherwise it is placed on the canvas as a block, to wire in by dragging. */
+/** A data source or config: Add with a step selected feeds the first open input of that step it fits; otherwise it
+ *  places it on the canvas as a block. */
 function dataEntry(d, data, step, fitData) {
-  const item = document.createElement("button");
-  item.className = "entry entry-main";
-  item.dataset.focus = `data:${P.key(data)}`;
+  const kind = data.kind === "config" ? "configs" : "data";
   const port = fitData.get(P.key(data));
-  item.innerHTML = "<span></span>";
-  item.querySelector("span").textContent = data.title || data.id;
-  item.append(idLine(data));
-  if (data.type?.id) {
-    const type = document.createElement("small");
-    type.textContent = data.type.id;
-    item.append(type);
-  }
-  item.title = port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input";
-  tagLine(item, data);
-  item.addEventListener("click", () => {
-    if (port) {
-      if (!update(P.feedData(draft(), state.tools, P.key(data), { step, port: port.name }, state.dataSources))) return;
-      return say(`${step}.${port.name} reads ${data.id}@${data.version}`);
-    }
-    placeData(data);
-  });
-  return item;
+  const type = data.type?.id ? Object.assign(document.createElement("small"), { textContent: data.type.id }) : null;
+  const add = rowButton("Add", `Add ${data.title || data.id} to the pipeline`,
+                        port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input",
+                        () => addData(data, step, port), `add:${kind}:${P.key(data)}`);
+  return entryRow(kind, data, [add], type);
 }
 
 /** Puts `data` (a data source or config) on the canvas and selects it: left of the selected step, which it may feed
@@ -1315,7 +1352,7 @@ function dataEntry(d, data, step, fitData) {
  *  there now: a published pipeline is refused (update says so). */
 function placeData(data) {
   if (P.dataBlocks(draft()).includes(P.key(data))) { editor.select({ kind: "data", id: P.key(data) }); return true; }
-  const selected = state.selected?.kind === "step" && draft().layout[state.selected.id];
+  const step = contextStep(draft()), selected = step && draft().layout[step];
   const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
   if (!update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) return false;
   editor.select({ kind: "data", id: P.key(data) });
@@ -2155,10 +2192,12 @@ function resultList(job) {
 let dataMine = true;
 let shelfKind = "data";                                     // what the Library view lists: "data", "configs" or "tools"
 let dataGeneration = 0;                                     // a newer listing wins over a slower older one
-let datumGeneration = 0;                                    // and a newer detail (or a tab switch) over an older one
+const loads = new WeakMap();                                // a detail box -> its latest load: a newer detail (or a tab switch) wins there
+function nextLoad(box) { const n = (loads.get(box) ?? 0) + 1; loads.set(box, n); return n; }
 
 async function listLibrary() {
   const mine = dataMine;
+  datumCache.clear();                                       // Refresh reads the details again too
   const generation = ++dataGeneration;
   $("data-mine").setAttribute("aria-pressed", String(mine));
   $("data-public").setAttribute("aria-pressed", String(!mine));
@@ -2242,10 +2281,44 @@ async function listTools(mine, generation) {
   }
 }
 
-/** A tool in the Library's detail pane: about it, its versions (the user's own can be withdrawn), the picked
- *  version's image, inputs, outputs and resources, and a way onto the canvas. */
-function showTool(versions, mine, picked = versions[0]) {
-  datumGeneration += 1;
+/** "Add to pipeline" in an entry's details; off, saying why, while a published pipeline is on show (`add` null). */
+function addToPipeline(add) {
+  const box = Object.assign(document.createElement("div"), { className: "entry-use" });
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Add to pipeline" });
+  box.append(button);
+  if (add) button.addEventListener("click", add);
+  else {
+    button.disabled = true;
+    box.append(Object.assign(document.createElement("p"), { className: "muted small",
+      textContent: "A published pipeline is on show: Copy to edit it, or open a draft, to add to one." }));
+  }
+  return box;
+}
+
+/** The entry on show in the panel (state.selected of kind "entry"), from the catalogue: its details, or what became of it. */
+function entryPanel(d, sel) {
+  const pool = sel.entryKind === "tools" ? Object.values(state.tools) : sel.entryKind === "pipelines" ? state.pipelineVersions ?? []
+    : state.dataSources.filter((e) => e.kind === (sel.entryKind === "configs" ? "config" : "data"));
+  const { versions, picked } = entryOnShow(pool, sel.id, sel.version);
+  if (!picked) {
+    return [Object.assign(document.createElement("p"), { className: "muted",
+      textContent: `${sel.id} is no longer in the library: it was removed, or isn't shared with you any more.` })];
+  }
+  const mine = NAMESPACES.includes(picked.id.split("/")[0]);
+  const pick = (v) => { state.selected = { ...sel, version: v.version }; panel(); };
+  const add = d.readOnly ? null : () => addEntry(sel.entryKind, picked);
+  if (sel.entryKind === "tools") return toolDetails(versions, mine, picked, pick, add);
+  const placed = P.dataBlocks(d).includes(P.key(picked));   // the full view edits the block on the canvas
+  if (sel.entryKind === "configs") return configDetails(versions, mine, picked, pick, add, placed ? () => openConfigView(P.key(picked)) : null);
+  if (sel.entryKind === "pipelines") return pipelineDetails(versions, picked, pick);
+  const box = document.createElement("div");
+  datumDetails(box, picked, mine, { versions, pick, add });
+  return [box];
+}
+
+/** A tool's details: about it, Add to pipeline, its versions (the user's own can be removed; `pick(v)` shows one),
+ *  the picked version's image, inputs, outputs and resources. */
+function toolDetails(versions, mine, picked, pick, add) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
@@ -2263,25 +2336,30 @@ function showTool(versions, mine, picked = versions[0]) {
   const runs = [`cpu ${picked.cpu ?? DEFAULTS.cpu}`, `${picked.ram_mb ?? DEFAULTS.ram_mb} MB`, picked.network && "reads the internet",
     picked.memoizable && "same inputs give the same outputs",
     NAMESPACES.includes(PLATFORM) && `runs on ${(picked.runs_on ?? DEFAULTS.runs_on).join(" and ") || "nothing"}`];   // tool-authors
-  const use = Object.assign(el("button", "Add to pipeline", "primary"), { type: "button" });
-  use.addEventListener("click", () => {
-    view("build");
-    if (placeTool(picked)) say(`${picked.id}@${picked.version} is on the canvas: link its inputs and outputs`);
-  });
-  $("datum").replaceChildren(head, el("h5", "Versions"), versionList(versions, mine, picked, showTool),
+  return [head, addToPipeline(add), el("h5", "Versions"), versionList(versions, mine, picked, pick),
     el("h5", "Image"), el("p", picked.image, "num small"), el("h5", "Inputs"), ports(picked.inputs),
-    el("h5", "Outputs"), ports(picked.outputs), el("h5", "Resources"), el("p", runs.filter(Boolean).join(" · "), "muted small"), use);
+    el("h5", "Outputs"), ports(picked.outputs), el("h5", "Resources"), el("p", runs.filter(Boolean).join(" · "), "muted small")];
 }
 
-/** An entry's versions, newest first, each pickable (`show(versions, mine, v)`); the user's own can be withdrawn. */
-function versionList(versions, mine, picked, show) {
+/** A tool in the Library view's detail pane, with a way onto Build's canvas. */
+function showTool(versions, mine, picked = versions[0]) {
+  nextLoad($("datum"));
+  $("datum").replaceChildren(...toolDetails(versions, mine, picked, (v) => showTool(versions, mine, v), () => {
+    view("build");
+    if (placeTool(picked)) say(`${picked.id}@${picked.version} is on the canvas: link its inputs and outputs`);
+  }));
+}
+
+/** An entry's versions, newest first, each pickable (`pick(v)`); the user's own can be removed. */
+function versionList(versions, mine, picked, pick) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const list = el("ul", "", "results versions");
   for (const v of versions) {
-    const li = el("li"), pick = Object.assign(el("button", v.version, "small"), { type: "button" });
-    pick.setAttribute("aria-pressed", String(v === picked));
-    pick.addEventListener("click", () => show(versions, mine, v));
-    li.append(pick, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
+    const li = el("li"), choose = Object.assign(el("button", v.version, "small"), { type: "button" });
+    choose.setAttribute("aria-pressed", String(v === picked));
+    choose.setAttribute("aria-label", `version ${v.version}`);
+    choose.addEventListener("click", () => pick(v));
+    li.append(choose, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
     if (mine) {
       const withdraw = Object.assign(el("button", "Remove", "small danger"), { type: "button" });
       withdraw.addEventListener("click", () => withdrawEntry(v, withdraw));
@@ -2292,24 +2370,43 @@ function versionList(versions, mine, picked, show) {
   return list;
 }
 
-/** A config in the Library's detail pane: about it, its versions (the user's own can be withdrawn), the settings of
- *  `picked` as an outline, and a way onto the canvas. */
-function showConfig(versions, mine, picked = versions[0]) {
-  datumGeneration += 1;                                     // a data detail still loading lands nowhere
+/** A config's details: about it, Add to pipeline, its versions (the user's own can be removed; `pick(v)` shows one),
+ *  the settings of `picked` as an outline, and (`openFull`: in Build, when that version is on the canvas) its full view. */
+function configDetails(versions, mine, picked, pick, add, openFull = null) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
               el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`,
                        picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
-  const list = versionList(versions, mine, picked, showConfig);
-  const use = Object.assign(el("button", "Add to pipeline", "primary"), { type: "button" });
-  use.addEventListener("click", () => {
+  const settings = el("div", "", "library-peek");
+  drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
+  const full = openFull && Object.assign(el("button", "Open full view", "small open-view"), { type: "button" });
+  full?.addEventListener("click", openFull);
+  return [head, addToPipeline(add), el("h5", "Versions"), versionList(versions, mine, picked, pick),
+          el("h5", `Settings of ${picked.version}`), settings, ...(full ? [full] : [])];
+}
+
+/** A config in the Library view's detail pane, with a way onto Build's canvas. */
+function showConfig(versions, mine, picked = versions[0]) {
+  nextLoad($("datum"));                                     // a data detail still loading lands nowhere
+  $("datum").replaceChildren(...configDetails(versions, mine, picked, (v) => showConfig(versions, mine, v), () => {
     view("build");
     if (placeData(picked)) say(`${picked.id}@${picked.version} is on the canvas: drag it to the input it feeds`);
-  });
-  const settings = el("div", "", "library-peek");
-  $("datum").replaceChildren(head, el("h5", "Versions"), list, el("h5", `Settings of ${picked.version}`), settings, use);
-  drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
+  }));
+}
+
+/** A published pipeline's details: about it, its versions (`pick(v)` shows one), and Open (as published: run it, or
+ *  copy it to change). */
+function pipelineDetails(versions, picked, pick) {
+  const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const head = el("div");
+  head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
+              el("p", [picked.description, picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+  const open = Object.assign(el("button", "Open", "primary"), { type: "button", title: "Open it as published: run it, or copy it to change" });
+  open.addEventListener("click", () => openPublished(picked));
+  const actions = el("div", "", "entry-use");
+  actions.append(open);
+  return [head, actions, el("h5", "Versions"), versionList(versions, false, picked, pick)];
 }
 
 /** Withdraws one of the user's config or tool versions, after asking: it leaves listings, past runs keep it. */
@@ -2319,18 +2416,29 @@ async function withdrawEntry(entry, button) {
     : "It leaves every list and can't be picked for new runs; pipelines and runs that name it keep it.";
   if (!confirm(`Remove ${entry.id}@${entry.version}? ${what} Its version number can't be published again.`)) return;
   button.disabled = true;                                   // one withdrawal per click
-  const generation = datumGeneration;
+  const pane = $("datum"), generation = loads.get(pane);
   try {
     await api.withdraw(idParts(entry.id), entry.version);
     answered();
     say(`removed ${entry.id}@${entry.version}`);
-    if (generation === datumGeneration) $("datum").replaceChildren();   // not another entry opened meanwhile
+    if (loads.get(pane) === generation) pane.replaceChildren();   // not another entry opened meanwhile
     listLibrary();
-    refreshCatalogue();
+    refreshCatalogue();                                     // Build's panel moves to the newest version left
   } catch (err) {
     failed(err, say, "it may be removed already: Refresh shows");
     button.disabled = false;
   }
+}
+
+/** Storage use, under the list's Data tab and in the header's bar: its own call, as /ogc may not be able to say it. */
+function readUsage() {
+  api.usage().then((usage) => {
+    $("lib-usage").textContent = usageText(usage) + (atQuota(usage) ? ": new runs and uploads are refused until you delete some" : "");
+    quota(usage);
+  }, () => {
+    $("lib-usage").textContent = "storage use can't be read right now";
+    $("quota-text").textContent = "unknown";
+  });
 }
 
 /** The header's storage bar: the total against the quota, full (and red) at the quota. */
@@ -2341,18 +2449,33 @@ function quota(usage) {
   $("quota-text").textContent = usage.quota != null ? `${size(usage.total)} / ${size(usage.quota)}` : size(usage.total);
 }
 
-async function showDatum(entry, mine) {
-  const box = $("datum");
+/** Data in the Library view's detail pane. */
+function showDatum(entry, mine) {
+  return datumDetails($("datum"), entry, mine, { add: (detail) => {
+    view("build");
+    if (placeData(state.dataSources.find((e) => P.key(e) === P.key(detail)) ?? detail)) say(`${detail.id}@${detail.version} is on the canvas`);
+  } });
+}
+
+const datumCache = new Map();                               // id@version -> its detail (files), read once: a redraw shows it again
+
+/** Data's details into `box`: about it, Add to pipeline (`add(detail)`; null is off, while a published pipeline is on
+ *  show), its `versions` (`pick(v)` shows one), catalog links, files, and (`mine`)
+ *  Delete. Its files are read from /ogc; a newer call (another entry, a redraw) wins. */
+async function datumDetails(box, entry, mine, { versions = null, pick = null, add = null } = {}) {
   const parts = idParts(entry.id);
-  if (!parts) return;
-  const generation = ++datumGeneration;
+  if (!parts) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "field-problem", textContent: `${entry.id} isn't a data id the studio can open` }));
+  const k = P.key(entry);
+  const generation = nextLoad(box);
   const loading = document.createElement("p");
   loading.className = "muted";
   loading.textContent = `Loading ${entry.title || entry.id}…`;
   box.replaceChildren(loading);
   let detail;
-  try { detail = await api.datum(parts, entry.version); } catch (err) {
-    if (generation !== datumGeneration) return;
+  if (!datumCache.has(k)) datumCache.set(k, api.datum(parts, entry.version));
+  try { detail = await datumCache.get(k); } catch (err) {
+    datumCache.delete(k);                                   // asked again next time
+    if (loads.get(box) !== generation) return;
     failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
       const problem = document.createElement("p");
       problem.className = "field-problem";
@@ -2362,7 +2485,8 @@ async function showDatum(entry, mine) {
     });
     return;
   }
-  if (generation !== datumGeneration) return;             // another entry was opened, or the tab changed
+  if (fileLinks(detail, () => null).unreadable) datumCache.delete(k);   // storage down: asked again next time
+  if (loads.get(box) !== generation) return;              // another entry was opened, or the tab changed
   answered();
   box.replaceChildren();
   const head = document.createElement("div");
@@ -2370,14 +2494,10 @@ async function showDatum(entry, mine) {
   head.querySelector("h4").textContent = `${detail.title || detail.id} · ${detail.id}@${detail.version}`;
   head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
                                          detail.visibility === "owner" ? "only you" : detail.visibility].filter(Boolean).join(" · ");
-  const actions = Object.assign(document.createElement("menu"), { className: "actions" });   // beside what they act on
-  const use = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Add to pipeline" });
-  use.addEventListener("click", () => {
-    view("build");
-    if (placeData(state.dataSources.find((e) => P.key(e) === P.key(detail)) ?? detail)) say(`${detail.id}@${detail.version} is on the canvas`);
-  });
-  actions.append(use);
-  box.append(head, actions);
+  box.append(head, addToPipeline(add && (() => add(detail))));
+  if (versions) {
+    box.append(Object.assign(document.createElement("h5"), { textContent: "Versions" }), versionList(versions, false, entry, pick));
+  }
   const links = catalogLinks(entry, STAC_BROWSER);
   if (links.length) {
     const p = document.createElement("p");
@@ -2403,12 +2523,13 @@ async function showDatum(entry, mine) {
       if (file.size != null) li.append(` (${size(file.size)})`);
       return li;
     }));
-    box.append(list);
+    box.append(Object.assign(document.createElement("h5"), { textContent: "Files" }), list);
     if (truncated) box.append("(more files than shown)");
     const sized = files.filter((f) => f.size != null);
     if (sized.length) head.querySelector("p").append(` · ${size(sized.reduce((sum, f) => sum + f.size, 0))}${truncated ? " or more" : ""}`);
   }
   if (mine) {
+    const actions = Object.assign(document.createElement("menu"), { className: "actions" });
     const remove = document.createElement("button");
     remove.className = "danger";
     remove.textContent = "Delete this data";
@@ -2420,14 +2541,17 @@ async function showDatum(entry, mine) {
         const answer = await api.deleteData(parts, detail.version);
         answered();
         say(deletedText(detail.id, detail.version, answer));
-        if (generation === datumGeneration) box.replaceChildren();   // unless another entry is shown by now
+        datumCache.delete(k);
+        if (loads.get(box) === generation) box.replaceChildren();   // unless another entry is shown by now
         listLibrary();
+        refreshCatalogue();                                 // Build's list and panel: it is gone
       } catch (err) {
         failed(err, say, "it may be deleted already; deleting again is safe");
         remove.disabled = false;
       }
     });
     actions.append(remove);
+    box.append(actions);
   }
 }
 
@@ -2546,7 +2670,7 @@ async function addTool(form) {
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
         "it is in Build's Tools and the Library");
     refreshCatalogue();
-    if (shelfKind === "tools") { datumGeneration += 1; $("datum").replaceChildren(); }   // its versions changed
+    if (shelfKind === "tools") { nextLoad($("datum")); $("datum").replaceChildren(); }   // its versions changed
     listLibrary();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
@@ -2954,7 +3078,9 @@ async function refreshCatalogue() {
     state.pipelineVersions = pipelines;                     // every version: a run's canvas draws the one it ran
     state.pipelines = newest(pipelines);
     state.catalogueFailed = false;                          // before show(): its palette() reads it
+    datumCache.clear();                                     // files and visibility may have changed
     show();
+    readUsage();
     if (state.job?.results && $("studio").dataset.view === "runs") jobPanel();   // its results' Save as config buttons
   } catch (err) {
     state.catalogueFailed = !state.pipelineVersions;          // never read: the list says so after the bar clears
@@ -3064,7 +3190,9 @@ function wire() {
     if (step) { e.preventDefault(); libraryWidth(Number(handle.getAttribute("aria-valuenow")) + step, true); }
   });
   $("fits").addEventListener("change", palette);
-  for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
+  for (const kind of KINDS) {
+    $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); if (kind === "data") readUsage(); });
+  }
   const startWith = (kind) => {                              // everything of that kind: no old search or tags
     libraryKind = kind;
     $("tool-filter").value = "";
@@ -3077,7 +3205,7 @@ function wire() {
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
   $("refresh-data").addEventListener("click", listLibrary);
-  const shelfTab = (kind) => { shelfKind = kind; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
+  const shelfTab = (kind) => { shelfKind = kind; nextLoad($("datum")); $("datum").replaceChildren(); listLibrary(); };
   $("shelf-data").addEventListener("click", () => shelfTab("data"));
   $("shelf-configs").addEventListener("click", () => shelfTab("configs"));
   $("shelf-tools").addEventListener("click", () => shelfTab("tools"));
@@ -3125,7 +3253,7 @@ function wire() {
     chosen = selection([...e.target.files], true);
     showChosen();
   });
-  const tab = (mine) => { dataMine = mine; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
+  const tab = (mine) => { dataMine = mine; nextLoad($("datum")); $("datum").replaceChildren(); listLibrary(); };
   $("data-mine").addEventListener("click", () => tab(true));
   $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
@@ -3175,7 +3303,7 @@ function wire() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
-    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && deleting() && !$("run-dialog").open) {
+    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && state.selected.kind !== "entry" && deleting() && !$("run-dialog").open) {
       e.preventDefault();
       const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and what it fed)` }[state.selected.kind]
         ?? "a link";
