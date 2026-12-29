@@ -268,7 +268,8 @@ test("problems name what the registry would refuse", () => {
 test("a constant must be what hydrowf-core's value_problem takes: typed, and matching the whole pattern", () => {
   const port = { name: "name", type: "string", pattern: "[a-z_]+" };                    // no anchors of its own
   assert.equal(P.valueProblem(port, "ngiab_mine"), null);
-  assert.match(P.valueProblem(port, "Not-This"), /does not match/);                      // a search would find "ot"
+  assert.equal(P.valueProblem(port, "Not-This"), '"Not-This" isn\'t in the form this input takes');   // a search would find "ot"
+  assert.equal(P.valueProblem(port, ""), "needs a value");                              // chosen, not typed yet
   assert.match(P.valueProblem({ type: "int" }, ""), /is not a int/);
   assert.match(P.valueProblem({ type: "int" }, 2 ** 60), /too large for this page/);     // past what JS keeps exactly
   assert.equal(P.valueProblem({ type: "float" }, 3), null);
@@ -281,7 +282,7 @@ test("problems check every constant, data source, link and format the editor can
   d = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.2.0" } });
   assert.deepEqual(P.problems(d, TOOLS, DATA), []);
   const bad = P.setSource(d, "ngiab-preprocess", "feature", { value: "station-1" });
-  assert.deepEqual(P.problems(bad, TOOLS, DATA), ['ngiab-preprocess.feature: "station-1" does not match ^(?:gage-[0-9]+)$']);
+  assert.deepEqual(P.problems(bad, TOOLS, DATA), ['ngiab-preprocess.feature: "station-1" isn\'t in the form this input takes']);
   const dir = P.setSource(d, "ngiab-preprocess", "hydrofabric", { data: { id: "hydrowf/hf-conus", version: "2.10.0" } });
   assert.match(P.problems(dir, TOOLS, DATA)[0], /is a directory .* wants a file/);
   const stray = P.setSource(d, "ngiab-run", "colour", { value: "red" });

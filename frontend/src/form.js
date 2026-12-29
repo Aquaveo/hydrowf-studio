@@ -1,6 +1,6 @@
 // A step's panel: where each tool input gets its value, and what happens to each output.
 // fieldsFor/outputsFor/parseValue are pure (tested); renderStep draws them.
-import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, chosenFormat, configChoices, dataChoices, isLink, isRunInput, slotted, stepProblems, valueProblem } from "./pipeline.js";
+import { DATA_PORT, LINKABLE_OUTPUT, MAX_ITEMS, byVersion, chosenFormat, configChoices, dataChoices, isLink, isRunInput, slotted, stepProblems, valueProblem } from "./pipeline.js";
 
 const SCALARS = ["string", "int", "float", "boolean", "enum"];
 
@@ -151,6 +151,8 @@ const FILTER_FROM = 9;                     // inputs a tool needs before its for
 const filters = new Map();                 // step name -> filter text: the form is redrawn after every edit
 const optionalOpen = new Map();            // step name -> whether its Optional inputs were opened or closed
 
+const TYPE_WORD = { string: "text", int: "whole number", float: "number", boolean: "yes/no", enum: "choice",
+                    directory: "folder", file: "file", config: "config" };   // the contract's types, as people say them
 const MODE_LABEL = { unset: "default", value: "value", run: "ask when running", data: "data", config: "config", linked: "linked" };
 
 function valueControl(field, readOnly, onSource) {
@@ -163,22 +165,28 @@ function valueControl(field, readOnly, onSource) {
     control.addEventListener("change", () => onSource(parseValue(port, control.checked)));
   } else if (port.many) {                   // shortcut: a text field of words in order; a pick-and-reorder list if asked
     control = el("input", { type: "text", spellcheck: "false", disabled: readOnly, "aria-label": label,
-                            placeholder: Array.isArray(port.default) ? port.default.join(" ") : "" });
+                            placeholder: Array.isArray(port.default) ? `default: ${port.default.join(" ")}` : "" });
     control.value = Array.isArray(src?.value) ? src.value.join(" ") : "";
     control.addEventListener("change", () => onSource(parseValue(port, control.value)));
     const hint = port.symbols?.length ? `in order, from: ${port.symbols.join(" ")}` : "in order, separated by spaces";
-    return [control, el("small", { class: "muted small" }, hint), el("small", { class: "field-problem" }, field.problem ?? "")];
+    return [control, el("small", { class: "muted small" }, hint), problemLine(field)];
   } else if (port.type === "enum") {
     control = el("select", { disabled: readOnly, "aria-label": label }, ...port.symbols.map((s) => el("option", { value: s }, s)));
     control.value = String(src?.value ?? port.symbols[0]);
     control.addEventListener("change", () => onSource(parseValue(port, control.value)));
   } else {
     control = el("input", { type: "text", spellcheck: "false", disabled: readOnly, "aria-label": label,
-                            placeholder: port.default != null ? String(port.default) : "" });
+                            placeholder: port.default != null ? `default: ${port.default}` : "" });
     control.value = String(src?.value ?? "");
     control.addEventListener("change", () => onSource(parseValue(port, control.value)));
   }
-  return [control, el("small", { class: "field-problem" }, field.problem ?? "")];
+  return [control, problemLine(field)];
+}
+
+/** A field's problem, the pattern it must match as its tooltip: for tool authors, not in the words. */
+function problemLine(field) {
+  return el("small", { class: "field-problem", title: field.problem && field.port.pattern ? `pattern: ${field.port.pattern}` : "" },
+            field.problem ?? "");
 }
 
 function choiceControl(label, options, current, readOnly, onPick) {
@@ -213,7 +221,8 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
                       needed.length ? `${needed.length} of ${fields.length} inputs still need a value`
                         : own.length ? "every input is set; fix the problems below" : "every input is ready"));
   if (own.length) container.append(el("ul", { class: "problems" }, ...own.map((p) => el("li", {}, p))));
-  const row = (field) => inputRow(field, readOnly, onSource);
+  const titleOf = (id) => (dataSources ?? []).filter((e) => e.kind === "datatype" && e.id === id).sort(byVersion).at(-1)?.title;
+  const row = (field) => inputRow(field, readOnly, onSource, titleOf);
   const box = el("div");
   const drawInputs = () => {                                    // only this part: typing keeps the filter box focused
     const text = fields.length >= FILTER_FROM ? filters.get(step.name) ?? "" : "";
@@ -240,7 +249,7 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
   container.append(el("h4", {}, "Outputs"));
   for (const out of outputsFor(step, tool, draft)) {
     const row = el("div", { class: "field", role: "group", "aria-label": out.name },
-                   el("span", { class: "field-title" }, out.name, el("small", { class: "muted" }, ` ${out.port.type}`)));
+                   el("span", { class: "field-title" }, out.name, el("small", { class: "muted" }, ` ${TYPE_WORD[out.port.type] ?? out.port.type}`)));
     if (out.formats.length) {
       row.append(choiceControl(`${out.name} format`, out.formats.map((f) => [f, f]), out.chosen, readOnly,
                                (picked) => onFormat(out.name, picked)));
@@ -248,7 +257,7 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
       row.append(el("small", { class: "muted" }, out.chosen));
     }
     if (out.linkable && slotted(draft, step.name, out.name)) {
-      row.append(el("small", { class: "muted" }, "has a slot: select it on the canvas to keep it"));
+      row.append(el("small", { class: "muted" }, "drawn as a box after the step: select the box to keep what it holds"));
     } else if (out.linkable) {
       const keep = el("input", { type: "checkbox", disabled: readOnly });
       keep.checked = out.kept;
@@ -263,12 +272,16 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
 /** One input's row: where its value comes from and, for that source, the control that sets it. */
 let sourceGroups = 0;
 
-function inputRow(field, readOnly, onSource) {
+function inputRow(field, readOnly, onSource, titleOf) {
   const { port } = field;
-  const title = el("span", { class: "field-title", title: port.description || "" },
-                   port.name, field.required ? " *" : "",
-                   el("small", { class: "muted" }, ` ${port.type}${port.data ? ` of ${port.data}` : ""}`));
+  const full = port.data && (titleOf(port.data) ?? port.data);
+  const carries = full?.split(" (")[0];                        // a title's aside goes to the tooltip
+  const kind = TYPE_WORD[port.type] ?? port.type;
+  const title = el("span", { class: "field-title" }, port.name, field.required ? " *" : "",
+                   el("small", { class: "muted", title: port.data ? `${full} · ${port.data}` : "" },
+                      ` ${port.many ? `list of ${kind}s` : kind}${carries ? ` · ${carries}` : ""}`));
   const row = el("div", { class: "field", role: "group", "aria-label": port.name }, title);
+  if (port.description) row.append(el("small", { class: "field-help" }, port.description));
   const group = `source-${port.name}-${++sourceGroups}`;      // one radio group per row, even if the panel redraws
   const mode = el("div", { class: "mode", role: "radiogroup", "aria-label": `${port.name} source` },
                   ...field.modes.map((m) => el("label", { class: "chip" },
