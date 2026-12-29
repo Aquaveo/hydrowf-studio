@@ -81,7 +81,26 @@ MAX_KEEP = 64                                 # /ogc's limit on outputs kept by 
 def execute_body(raw: bytes) -> tuple[dict, list[str]]:
     """An execute body: {"inputs": {name: value}, "keep"?: ["<step>/<output>", ...]}, as (inputs, keep). Whether
     they fit the pipeline is /ogc's to say; the shape is checked here."""
+    return execute_fields(json_body(raw))
+
+
+def draft_body(raw: bytes) -> dict:
+    """A draft to describe: {"pipeline": {...}}, its pipeline. Whether it can run is /ogc's to say (422)."""
     body = json_body(raw)
+    if not isinstance(body, dict) or set(body) != {"pipeline"} or not isinstance(body["pipeline"], dict):
+        raise BadRequest('describe a draft with {"pipeline": {...}}')
+    return body["pipeline"]
+
+
+def draft_execute_body(raw: bytes) -> tuple[dict, dict, list[str]]:
+    """A draft's execute body: an execute body with its {"pipeline": {...}}, as (pipeline, inputs, keep)."""
+    body = json_body(raw)
+    if not isinstance(body, dict) or not isinstance(body.get("pipeline"), dict):
+        raise BadRequest('run a draft with {"pipeline": {...}, "inputs": {<name>: <value>, ...}, "keep": [...]}')
+    return (body["pipeline"], *execute_fields({k: v for k, v in body.items() if k != "pipeline"}))
+
+
+def execute_fields(body: Any) -> tuple[dict, list[str]]:
     if not isinstance(body, dict) or not isinstance(body.get("inputs"), dict) or not set(body) <= {"inputs", "keep"}:
         raise BadRequest('run a pipeline with {"inputs": {<name>: <value>, ...}, "keep": ["<step>/<output>", ...]}')
     keep = body.get("keep", [])
@@ -151,6 +170,17 @@ def process(c: Clients, process_id: str) -> dict:
 def run(c: Clients, process_id: str, raw: bytes) -> dict:
     inputs, keep = execute_body(raw)
     return c.ogc.execute(process_id, inputs, keep)
+
+
+def describe_draft(c: Clients, raw: bytes) -> dict:
+    """A pipeline never published, described as /ogc would run it for the user: its inputs."""
+    return c.ogc.describe_draft(draft_body(raw))
+
+
+def run_draft(c: Clients, raw: bytes) -> dict:
+    """A pipeline never published, run as the user's job (/ogc checks it as it checks a published one)."""
+    pipeline, inputs, keep = draft_execute_body(raw)
+    return c.ogc.execute_draft(pipeline, inputs, keep)
 
 
 def publish_output(c: Clients, job_id: str, step: str, output: str, raw: bytes) -> dict:

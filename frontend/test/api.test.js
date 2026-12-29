@@ -60,6 +60,19 @@ test("the newest version of each entry, by version order", () => {
   assert.deepEqual(newest(entries).map((l) => `${l.id}@${l.version}`), ["a@0.10.0", "b@1.0.0"]);
 });
 
+test("a draft is described and run by sending its pipeline", async () => {
+  const { get, calls } = fakeFetch(201, { jobID: "j" });
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  const pipeline = { kind: "pipeline", id: "alice/flow", version: "0.1.0", steps: [] };
+  await api.describeDraft(pipeline);
+  assert.deepEqual([calls[0].url, calls[0].method, calls[0].body], ["/api/drafts/", "POST", JSON.stringify({ pipeline })]);
+  await api.runDraft(pipeline, { a: 1 }, ["run/out"]);
+  assert.equal(calls[1].url, "/api/drafts/execution/");
+  assert.equal(calls[1].body, JSON.stringify({ pipeline, inputs: { a: 1 }, keep: ["run/out"] }));
+  await api.runDraft(pipeline, {});
+  assert.equal(calls[2].body, JSON.stringify({ pipeline, inputs: {} }));
+});
+
 test("csrfToken reads the cookie", () => {
   assert.equal(csrfToken("csrftoken=abc"), "abc");
   assert.equal(csrfToken("other=1"), "");

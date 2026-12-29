@@ -97,7 +97,7 @@ A registry row with an expiry, owner-only, left out of listings, numbered apart 
 - `render(..., draft: bool = False)`: with `draft`, the labels and annotations of 5.1 instead of `hydrowf/version`;
   `hydrowf/draft` joins `RESERVED_LABELS`; the body cap is a `BadInputs`.
 - `RunStatus.draft: Pipeline | None` and `RunStatus.draft_hash: str` read from the annotations
-  (`argo_runtime.py`); a body that no longer validates reads as None, logged, as other odd annotations are.
+  (`argo_runtime.py`); a body that no longer validates reads as None (Runs says it can't draw it).
 - No change to `Pipeline`, `EntryRef`, `SemVer`, `Visibility`, `ProducedBy` or the registry checks.
 
 ### 5.3 hydrowf-ogc
@@ -142,7 +142,7 @@ Reading a draft run:
 - Runs offers **Publish what ran** on a draft run: it opens the run's body as a new draft (named after it) and
   the usual Publish follows. The published version's run hash equals the run's.
 - **Outputs of a draft run.** Publishing a kept output (or saving it as a config) needs `produced_by.pipeline`, an
-  `EntryRef`. The publish body names `pipeline: {id, version}`, a pipeline the caller can see whose `run_hash`
+  `EntryRef`. The publish body names `pipeline: {id, version}`, a pipeline the caller may run whose `run_hash`
   equals the run's; /ogc checks it and fills `produced_by` with it. Without one, 409: "publish the pipeline that
   made it first". So published data always names a permanent pipeline version, and a version is spent only when
   something worth keeping came out. The studio chains it: Publish… on such an output offers Publish what ran first.

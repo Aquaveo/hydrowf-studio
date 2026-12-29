@@ -52,6 +52,20 @@ def test_an_execute_body_is_inputs_and_what_to_keep(raw):
         api.execute_body(raw)
 
 
+@pytest.mark.parametrize("raw", [b"[]", b'{"pipeline": []}', b'{"pipeline": {}, "x": 1}', b'{}', b"not json"])
+def test_a_draft_body_is_its_pipeline_alone(raw):
+    with pytest.raises(api.BadRequest):
+        api.draft_body(raw)
+
+
+@pytest.mark.parametrize("raw", [b'{"inputs": {}}', b'{"pipeline": "p", "inputs": {}}', b'{"pipeline": {}}',
+                                 b'{"pipeline": {}, "inputs": {}, "keep": ["run"]}',
+                                 b'{"pipeline": {}, "inputs": {}, "x": 1}'])
+def test_a_draft_execute_body_is_a_pipeline_and_an_execute_body(raw):
+    with pytest.raises(api.BadRequest):
+        api.draft_execute_body(raw)
+
+
 def test_an_execute_body_gives_its_inputs_and_keep():
     assert api.execute_body(b'{"inputs": {"feature": "gage-01031510"}}') == ({"feature": "gage-01031510"}, [])
     assert api.execute_body(b'{"inputs": {}, "keep": ["to-cng/cng", "run/ngen_run"]}') == (
@@ -108,6 +122,8 @@ def test_the_calls_reach_the_right_service():
     ogc, registry = Recorder(execute={"jobID": "j"}), Recorder(publish=TEXT)
     clients = api.Clients(ogc, registry)
     assert api.run(clients, "my-flow@0.1.0", b'{"inputs": {"a": 1}}') == {"jobID": "j"}
+    api.describe_draft(clients, b'{"pipeline": {"id": "alice/flow"}}')
+    api.run_draft(clients, b'{"pipeline": {"id": "alice/flow"}, "inputs": {"a": 1}, "keep": ["run/out"]}')
     api.run(clients, "my-flow@0.1.0", b'{"inputs": {}, "keep": ["to-cng/cng"]}')
     api.publish_output(clients, "j", "to-cng", "cng", b'{"id": "alice/my-run"}')
     api.save_output_as_config(clients, "j", "run-1", "realization", b'{"id": "alice/lstm"}')
@@ -127,7 +143,9 @@ def test_the_calls_reach_the_right_service():
     api.step_log(clients, "j", "sim", "50")
     api.entries(clients, "")
     assert api.withdraw(clients, "alice", "basin", "0.1.0") == {"withdrawn": "alice/basin@0.1.0"}
-    assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
+    assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("describe_draft", {"id": "alice/flow"}),
+                         ("execute_draft", {"id": "alice/flow"}, {"a": 1}, ["run/out"]),
+                         ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
                          ("publish_output", "j", "to-cng", "cng", {"id": "alice/my-run"}),
                          ("save_output_as_config", "j", "run-1", "realization", {"id": "alice/lstm"}),
                          ("delete_output", "j", "to-cng", "cng"), ("data", True), ("data", False),

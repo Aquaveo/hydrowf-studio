@@ -161,17 +161,28 @@ test("a changed value is a run's answer, not a new pipeline version; a changed s
   assert.equal(P.pipelineShape(reset, TOOLS), shape);                                   // set again: not a new order
   const imported = P.setSource(d, "ngiab-to-cng", "ngen_run", { value: "s3://b/run" });  // a file: never a value
   assert.equal("ngen_run" in P.runValues(imported, TOOLS), false);
-  const changed = (next) => P.shapeChange(shape, P.pipelineShape(next, TOOLS));
-  assert.equal(changed(P.renameStep(d, "ngiab-to-cng", "to-cng")), "step ngiab-to-cng is now to-cng");
-  assert.equal(changed(P.removeStep(d, "ngiab-to-cng")), "step ngiab-to-cng was removed");
-  assert.equal(changed(P.setSource(d, "ngiab-to-cng", "ngen_run", null)), "step ngiab-to-cng's inputs or links changed");
-  assert.equal(changed(P.setResult(d, "ngiab-run", "ngen_run", true)), "the kept outputs changed");
   const published = { id: "alice/my-flow", version: "0.1.0", shape };
   assert.deepEqual(P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, published }))).published, published);
   assert.equal("published" in P.normalizeDraft({ ...d, published: { version: 1 } }), false);
   const opened = P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, published, readOnly: true, owner: "hydrowf" })));
   assert.deepEqual([opened.readOnly, opened.owner], [true, "hydrowf"]);           // a published pipeline opened stays read-only
   assert.equal("readOnly" in P.normalizeDraft({ ...d, readOnly: "yes" }), false);
+});
+
+test("Run runs a version as published by its id, anything else as a draft", () => {
+  const d = { ...P.setSource(chain(), "ngiab-to-cng", "configuration_name", { value: "lstm" }), id: "alice/my-flow", version: "0.1.0" };
+  const shape = P.pipelineShape(d, TOOLS);
+  const published = { ...d, published: { id: d.id, version: d.version, shape } };
+  assert.equal(P.runsAs({ ...d, readOnly: true }, shape), "published");                        // opened as published
+  assert.equal(P.runsAs(published, shape), "published");                                       // unchanged since
+  const answered = P.setSource(published, "ngiab-to-cng", "configuration_name", { value: "cfe" });
+  assert.equal(P.runsAs(answered, P.pipelineShape(answered, TOOLS)), "published");             // a value: a run's answer
+  const edited = P.removeStep(published, "ngiab-run");
+  assert.equal(P.runsAs(edited, P.pipelineShape(edited, TOOLS)), "draft");                     // a step gone
+  assert.equal(P.runsAs({ ...published, version: "0.2.0" }, shape), "draft");                  // a version never published
+  assert.equal(P.runsAs({ ...published, id: "alice/other" }, shape), "draft");
+  assert.equal(P.runsAs(d, shape), "draft");                                                   // never published
+  assert.equal(P.runsAs({ ...d, id: "" }, shape), "draft");                                    // no id: Run asks for one
 });
 
 test("a run's step shows what fed each input: recorded values, else the published default, said so", () => {

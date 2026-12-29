@@ -84,6 +84,16 @@ def run(request, process_id):
     return respond(request, {"POST": lambda c: api.run(c, process_id, request.body)}, ok=201)
 
 
+@controller(url="api/drafts", login_required=False)
+def draft(request):
+    return respond(request, {"POST": lambda c: api.describe_draft(c, request.body)})
+
+
+@controller(url="api/drafts/execution", login_required=False)
+def run_draft(request):
+    return respond(request, {"POST": lambda c: api.run_draft(c, request.body)}, ok=201)
+
+
 @controller(url="api/data", login_required=False)
 def data(request):
     return respond(request, {"GET": lambda c: api.data(c, request.GET.get("owner"))})

@@ -170,10 +170,17 @@ function refusedReadOnly() {
   return true;
 }
 
-/** The pipeline a job ran, laid out: the registry's version its steps answer names ({id, version}), once per
- *  job. null until both are read, for a job from an /ogc that doesn't name it, and when the registry no longer
- *  has that version (said once). */
+/** The pipeline a job ran, laid out, once per job: a draft run's own (its steps answer holds it), else the
+ *  registry's version its steps answer names ({id, version}). null until read, for a job from an /ogc that
+ *  doesn't name it, and when that pipeline can't be read (said once). */
 function runDraft(job) {
+  if (job?.ran && !state.pipelineVersions) return null;     // laid out with the tools' ports: drawn once they're read
+  if (job?.ran && job.draft === undefined) {                // a draft run: the pipeline it stored, as it ran
+    job.draft = job.ran.pipeline ? P.arrange(P.fromPipeline(job.ran.pipeline), (s) => heightOf(s, state.tools), editor.room()) : null;
+    if (!job.draft) say("this draft run's pipeline can't be read: its steps can't be drawn");
+    else editor.fitView();
+  }
+  if (job?.ran) return job.draft;
   if (!job?.pipeline || !state.pipelineVersions) return null;            // drawn once both are read
   if (job.draft === undefined) {
     const { id, version } = job.pipeline;
@@ -209,7 +216,7 @@ function canvas() {
   $("run").disabled = waiting;
   $("run").textContent = waiting ? "Publishing…" : "Run…";
   $("run").title = waiting ? "Published: Run turns on when the run service has it, within a minute"
-    : !d.readOnly && !d.published ? "A run uses a published version: publish the pipeline first" : "";
+    : d.readOnly ? "" : "Run the draft as it is now: nothing is published";
   $("copy-to-edit").hidden = !d.readOnly;
   const history = histories.get(state.current) ?? H.empty();
   $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
@@ -1357,28 +1364,37 @@ async function untilRunnable(id, version) {
 
 async function openRun() {
   const d = draft();
-  if (!d.id) return say("give the pipeline an id and publish it before running it", "error");
   if (!Object.keys(state.tools).length) return say("the tools are still loading: try Run again in a moment", "error");
-  const shape = P.pipelineShape(d, state.tools, state.dataSources);
-  if (!d.readOnly && d.published?.id === d.id && d.published.version === d.version && d.published.shape !== shape) {
-    return say(`${P.shapeChange(d.published.shape, shape)} since ${d.version} was published: publish a new version to run it ` +
-               "(changed values alone run as they are)", "error");
+  if (P.runsAs(d, P.pipelineShape(d, state.tools, state.dataSources)) === "published") {
+    // a published pipeline opened as it is: its step values are fixed in it, /ogc asks only its inputs
+    return runDialog(publishedRun(`${P.ogcId(d.id)}@${d.version}`), d.readOnly ? {} : P.runValues(d, state.tools), d, "the draft's");
   }
-  // a published pipeline opened as it is: its step values are fixed in it, /ogc asks only its inputs
-  return runDialog(`${P.ogcId(d.id)}@${d.version}`, d.readOnly ? {} : P.runValues(d, state.tools), d, "the draft's");
+  const problems = P.problems(d, state.tools, state.dataSources);   // an id first: Run asks for one, publishes nothing
+  if (problems.length) {
+    showProblem(d, problems[0]);
+    return say(`not yet: ${problems[0]}`, "error");
+  }
+  return runDialog(draftRun(P.toPipeline(d, state.tools, state.dataSources)), P.runValues(d, state.tools), d, "the draft's");
 }
 
-/** The Run dialog for one published version: its fields prefilled with `values` (whose, for a value that doesn't
- *  fit), the outputs to keep offered from `keepFrom`, a draft of that pipeline. */
-async function runDialog(id, values, keepFrom, whose) {
+/** What the Run dialog runs: a published version, by its /ogc process id (namespace:name@version)... */
+const publishedRun = (id) => ({ name: shownId(id), title: `Run ${shownId(id)}`, describe: () => api.process(id),
+                                start: (inputs, keep) => api.run(id, inputs, keep), fixed: "publish a new version to choose",
+                                missing: `${shownId(id)} can't run yet: publish it first, or, just published, try again in a minute` });
+/** ...or a pipeline never published (toPipeline's JSON), run as a draft: /ogc checks it as it checks a published one. */
+const draftRun = (pipeline) => ({ name: pipeline.id, title: `Run ${pipeline.id} as a draft`, describe: () => api.describeDraft(pipeline),
+                                  start: (inputs, keep) => api.runDraft(pipeline, inputs, keep),
+                                  fixed: "Run the draft from Build to choose" });
+
+/** The Run dialog for `target` (publishedRun or draftRun): its fields prefilled with `values` (whose, for a value
+ *  that doesn't fit), the outputs to keep offered from `keepFrom`, a draft of that pipeline. */
+async function runDialog(target, values, keepFrom, whose) {
   // the hosted data the caller may use (theirs and public), offered for file and folder inputs; unreadable,
   // links are typed as before
   const hostedSoon = api.data().catch((err) => { console.warn("the Run dialog can't list data", err); return []; });
   let description;
-  try { description = await api.process(id); } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
-      return say(`${shownId(id)} can't run yet: publish it first, or, just published, try again in a minute`, "error");
-    }
+  try { description = await target.describe(); } catch (err) {
+    if (err instanceof ApiError && err.status === 404 && target.missing) return say(target.missing, "error");
     return failed(err);
   }
   answered();
@@ -1389,7 +1405,7 @@ async function runDialog(id, values, keepFrom, whose) {
   error.textContent = "";
   const fixed = Object.keys(values).filter((name) => !(name in (description.inputs ?? {})));
   if (fixed.length) {                                        // published with them fixed: a run can't change them
-    return say(`${id} has ${fixed.join(", ")} fixed: publish a new version to choose ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
+    return say(`${target.name} has ${fixed.join(", ")} fixed: ${target.fixed} ${fixed.length > 1 ? "them" : "it"} at each run`, "error");
   }
   fields.replaceChildren(...Object.entries(description.inputs ?? {}).map(([name, input]) => runField(name, input, values[name],
                                                                                      P.runDataChoices(specs.get(name), hosted))));
@@ -1426,7 +1442,7 @@ async function runDialog(id, values, keepFrom, whose) {
     return label;
   }));
   $("run-keep").hidden = !keepList.children.length;
-  $("run-title").textContent = `Run ${id}`;
+  $("run-title").textContent = target.title;
   $("run-form").onsubmit = async (event) => {
     event.preventDefault();
     const start = $("run-start");
@@ -1452,7 +1468,7 @@ async function runDialog(id, values, keepFrom, whose) {
     if (keep.length > MAX_KEEP) { error.textContent = `keep at most ${MAX_KEEP} outputs`; return; }
     start.disabled = true;                                    // one run per click
     try {
-      const started = await api.run(id, inputs, keep);
+      const started = await target.start(inputs, keep);
       answered();
       $("run-dialog").close();
       say(`started run ${started.jobID}: follow it in Runs`);
@@ -1578,7 +1594,7 @@ async function listJobs() {
     const shown = jobs.filter((job) => !want || (want === "running" ? ACTIVE.includes(job.status) : job.status === want));
     if (!shown.length) {
       $("jobs").replaceChildren(Object.assign(document.createElement("p"), { className: "muted small",
-        textContent: jobs.length ? "No run has that status." : "No runs yet: publish a pipeline and press Run…" }));
+        textContent: jobs.length ? "No run has that status." : "No runs yet: build a pipeline and press Run…" }));
       return;
     }
     $("jobs").replaceChildren(...shown.map((job) => {
@@ -1640,7 +1656,10 @@ async function pollJob(job) {
     const pipeline = answer.pipeline?.id && answer.pipeline?.version ? answer.pipeline : null;   // what it ran
     const inputs = answer.inputs && typeof answer.inputs === "object" ? answer.inputs : null;   // the values it ran with
     const branches = answer.branches && typeof answer.branches === "object" ? answer.branches : {};   // copy -> {step, config}
-    Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs, branches });
+    const stored = answer.draft && typeof answer.draft === "object" ? answer.draft : null;   // a draft run: {hash, pipeline}
+    const ran = stored && { hash: String(stored.hash ?? ""),
+                            pipeline: Array.isArray(stored.pipeline?.steps) ? stored.pipeline : null };   // else unreadable
+    Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs, branches, ran });
     answered();
     if (record.status === "failed" && !job.logStep && !job.failureShown) {   // why it failed, without a search
       job.failureShown = true;
@@ -1700,7 +1719,8 @@ function jobPanel() {
   head.innerHTML = "<h4><span class='num'></span> · <span></span></h4><p class='muted small'></p><ul class='steps'></ul>";
   head.querySelector("h4 .num").textContent = shownId(job.record.processID);
   head.querySelector("h4 span:last-child").textContent = job.record.status;
-  head.querySelector("p").textContent = job.record.message || job.id;
+  const said = job.record.message || job.id;
+  head.querySelector("p").textContent = job.ran ? `draft run · hash ${job.ran.hash.slice(0, 12)} · ${said}` : said;
   head.querySelector("ul").append(...Object.entries(job.steps).map(([step, status]) => {
     const li = document.createElement("li");
     li.className = `status-${status}`;
@@ -1732,7 +1752,7 @@ function jobPanel() {
     again.textContent = "Run again…";
     again.title = job.inputs ? "Start a new run of this version with this run's values, to change some"
       : "Start a new run of this version (this run's values weren't recorded: its fields show the defaults)";
-    again.addEventListener("click", () => runDialog(`${P.ogcId(job.pipeline.id)}@${job.pipeline.version}`,
+    again.addEventListener("click", () => runDialog(publishedRun(`${P.ogcId(job.pipeline.id)}@${job.pipeline.version}`),
                                                     job.inputs ?? {}, runDraft(job), "this run's"));
     const build = document.createElement("button");
     build.textContent = "Open in Build";
@@ -1745,6 +1765,14 @@ function jobPanel() {
     });
     box.append(Object.assign(document.createElement("menu"), { className: "actions" }));
     box.lastChild.append(again, build);
+  } else if (job.ran?.pipeline && runDraft(job)) {          // a draft run: again, as it ran (checked again today)
+    const again = document.createElement("button");
+    again.textContent = "Run again…";
+    again.title = job.inputs ? "Start a new run of this draft as it ran, with this run's values, to change some"
+      : "Start a new run of this draft as it ran (this run's values weren't recorded: its fields show the defaults)";
+    again.addEventListener("click", () => runDialog(draftRun(job.ran.pipeline), job.inputs ?? {}, runDraft(job), "this run's"));
+    box.append(Object.assign(document.createElement("menu"), { className: "actions" }));
+    box.lastChild.append(again);
   }
   const dismiss = document.createElement("button");
   dismiss.className = "danger";
@@ -1898,8 +1926,9 @@ function keptList(job) {
     button.textContent = "Publish…";
     const gone = job.deleted.has(ref);
     const published = job.published.has(ref);
-    button.disabled = !done || gone || published;
-    button.title = gone ? "deleted" : published ? "published: it is your data now" : done ? "Publish it as a data source of yours" : why;
+    button.disabled = !done || gone || published || Boolean(job.ran);
+    button.title = gone ? "deleted" : published ? "published: it is your data now" : job.ran ? "a draft run's outputs are published through a published pipeline that runs what it ran: coming next"
+      : done ? "Publish it as a data source of yours" : why;
     button.addEventListener("click", () => openPublish(job, ref));
     const remove = document.createElement("button");
     remove.className = "small danger";
@@ -2028,7 +2057,8 @@ function resultList(job) {
       const save = document.createElement("button");
       save.className = "small";
       save.textContent = "Save as config…";
-      save.title = `Save this file as a config of ${saveable[name].schema}: runs can choose it`;
+      save.disabled = Boolean(job.ran);
+      save.title = job.ran ? "a draft run's outputs are published through a published pipeline that runs what it ran: coming next" : `Save this file as a config of ${saveable[name].schema}: runs can choose it`;
       save.addEventListener("click", () => openSaveConfig(job, saveable[name]));
       item.append(" ", save);
     }
