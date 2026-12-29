@@ -952,7 +952,8 @@ function openWhatRan(job) {
   const p = job.ran.pipeline;
   const opened = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
   const d = { ...opened, version: P.nextVersion(p.id, p.version, state.pipelineVersions ?? []), title: opened.title || p.id };
-  newDraft({ ...d, fromRun: { job: job.id, shape: P.pipelineShape(d, state.tools, state.dataSources, { defaults: true }) } });
+  newDraft({ ...d, fromRun: { job: job.id, hash: job.ran.hash,
+                              shape: P.pipelineShape(d, state.tools, state.dataSources, { defaults: true }) } });
   view("build");
 }
 
@@ -1342,14 +1343,14 @@ async function publishConfirmed() {
   try {
     // opened from a draft run and published as it ran (step values too): its kept outputs can name this version
     const ran = d.fromRun && P.pipelineShape(d, state.tools, state.dataSources, { defaults: true }) === d.fromRun.shape
-      ? d.fromRun.job : null;
+      ? d.fromRun.hash || d.fromRun.job : null;               // every run of what ran (its hash) names this version
     const stored = await api.publish(P.toPipeline(d, state.tools, state.dataSources));
     answered();
     if (state.drafts[key]) {                                  // not deleted meanwhile; Run compares
       state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape, ...(ran ? { ran } : {}) } };
       store();
     }
-    say(ran ? `published ${stored.id}@${stored.version}, what job ${ran} ran: its kept outputs can be published from Runs within a minute`
+    say(ran ? `published ${stored.id}@${stored.version}, what job ${d.fromRun.job} ran: its kept outputs, and those of every run of it, can be published from Runs within a minute`
       : `published ${stored.id}@${stored.version}: Run turns on when it can run, within a minute (bump the version to publish changes)`);
     untilRunnable(stored.id, stored.version);
     refreshCatalogue();
@@ -1742,7 +1743,9 @@ function jobPanel() {
   head.querySelector("h4 .num").textContent = shownId(job.record.processID);
   head.querySelector("h4 span:last-child").textContent = job.record.status;
   const said = job.record.message || job.id;
-  head.querySelector("p").textContent = job.ran ? `draft run · hash ${job.ran.hash.slice(0, 12)} · ${said}` : said;
+  const { made } = whatRan(job);                            // what it ran, published since: the name to know it by
+  head.querySelector("p").textContent = !job.ran ? said
+    : made ? `draft run · published as ${made.id}@${made.version} · ${said}` : `draft run · hash ${job.ran.hash.slice(0, 12)} · ${said}`;
   head.querySelector("ul").append(...Object.entries(job.steps).map(([step, status]) => {
     const li = document.createElement("li");
     li.className = `status-${status}`;
@@ -1800,7 +1803,6 @@ function jobPanel() {
       openWhatRan(job);
       say(`opened what job ${job.id} ran as a draft: publish it unchanged to publish the run's kept outputs`);
     });
-    const made = P.ranAs(state.drafts, job.id);
     const publishRan = document.createElement("button");
     publishRan.textContent = "Publish what ran";
     publishRan.disabled = Boolean(made);
@@ -1998,7 +2000,7 @@ function keptList(job) {
 /** For a draft run: the pipeline published from here that runs what it ran (null: none yet), and whether /ogc
  *  doesn't offer it yet (just published). A published pipeline's run: neither. */
 function whatRan(job) {
-  const made = job.ran ? P.ranAs(state.drafts, job.id) : null;
+  const made = job.ran ? P.ranAs(state.drafts, { id: job.id, hash: job.ran.hash }) : null;
   return { made, waiting: Boolean(made) && readying.has(`${made.id}@${made.version}`) };
 }
 

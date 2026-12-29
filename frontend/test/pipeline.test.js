@@ -191,14 +191,18 @@ test("a draft opened from a run names it once published unchanged, defaults incl
   assert.equal(P.pipelineShape(d, TOOLS), P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "cfe" }), TOOLS));
   assert.notEqual(P.pipelineShape(P.setSource(d, "ngiab-to-cng", "configuration_name", { value: "cfe" }), TOOLS, [], { defaults: true }), full);
   assert.equal(P.pipelineShape({ ...d, title: "renamed", version: "0.2.0" }, TOOLS, [], { defaults: true }), full);   // not what ran
-  const stored = P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, fromRun: { job: "job-1", shape: full },
-    published: { id: d.id, version: "0.1.1", shape: "s", ran: "job-1" } })));
-  assert.deepEqual(stored.fromRun, { job: "job-1", shape: full });
-  assert.equal(stored.published.ran, "job-1");
+  const stored = P.normalizeDraft(JSON.parse(JSON.stringify({ ...d, fromRun: { job: "job-1", hash: "h1", shape: full },
+    published: { id: d.id, version: "0.1.1", shape: "s", ran: "h1" } })));
+  assert.deepEqual(stored.fromRun, { job: "job-1", hash: "h1", shape: full });
+  assert.equal(stored.published.ran, "h1");
   assert.equal("fromRun" in P.normalizeDraft({ ...d, fromRun: { job: 1, shape: full } }), false);
   assert.equal("ran" in P.normalizeDraft({ ...d, published: { id: d.id, version: "0.1.0", shape: "s", ran: "" } }).published, false);
-  assert.deepEqual(P.ranAs({ a: d, b: stored }, "job-1"), { id: "alice/my-flow", version: "0.1.1" });
-  assert.equal(P.ranAs({ a: d, b: stored }, "job-2"), null);
+  assert.deepEqual(P.ranAs({ a: d, b: stored }, { id: "job-1", hash: "h1" }), { id: "alice/my-flow", version: "0.1.1" });
+  assert.deepEqual(P.ranAs({ a: d, b: stored }, { id: "job-2", hash: "h1" }), { id: "alice/my-flow", version: "0.1.1" });   // run again
+  assert.equal(P.ranAs({ a: d, b: stored }, { id: "job-1", hash: "h2" }), null);         // another pipeline
+  const before = { ...stored, published: { ...stored.published, ran: "job-1" } };        // recorded by job, before the hash
+  assert.deepEqual(P.ranAs({ before }, { id: "job-1", hash: "h1" }), { id: "alice/my-flow", version: "0.1.1" });
+  assert.equal(P.ranAs({ before }, { id: "job-2", hash: "h1" }), null);
 });
 
 test("what ran is published at its own version, or the patch after the newest one taken", () => {
