@@ -199,6 +199,8 @@ function canvas() {
     editor.show(d, state.tools, { dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
                                   problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources) });
   }
+  $("canvas-start").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly) || d.steps.length > 0
+    || P.dataBlocks(d).length > 0;                          // an empty draft: how to begin
   $("publish").hidden = Boolean(d.readOnly);
   const blocking = d.readOnly ? [] : P.problems(d, state.tools, state.dataSources);
   $("publish").setAttribute("aria-disabled", String(blocking.length > 0));   // still focusable: a click shows the problem
@@ -230,6 +232,7 @@ function show() {
  *  user switches it: the page never moves them away from what they are doing. */
 function view(name) {
   closeConfigView();
+  say("");                                                  // what was said was about the view left
   $("studio").dataset.view = name;
   $("root").dataset.view = name;                            // the header's Build-only actions
   for (const v of ["build", "runs", "data"]) {
@@ -1118,7 +1121,8 @@ function palette() {
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
   if (focused) [...document.querySelectorAll("#tools [data-focus], #tag-chips [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
-    $("tools").textContent = only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
+    $("tools").textContent = !state.pipelineVersions ? "Loading the library…"   // not read yet: not empty
+      : only ? `Nothing here fits ${step}: clear "Only what fits" to see everything.`
       : searching ? "Nothing matches the search and tags." : `No ${libraryKind} yet.`;
   }
 }
@@ -2922,6 +2926,9 @@ function wire() {
   });
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
+  const startWith = (kind) => { libraryKind = kind; palette(); $("tool-filter").focus(); };
+  $("start-tools").addEventListener("click", () => startWith("tools"));
+  $("start-pipelines").addEventListener("click", () => startWith("pipelines"));
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
   $("refresh-data").addEventListener("click", listLibrary);

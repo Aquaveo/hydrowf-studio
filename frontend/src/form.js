@@ -308,6 +308,7 @@ function inputRow(field, readOnly, onSource, titleOf) {
     }
   });
   row.append(mode);
+  if (field.mode === "run") row.append(el("small", { class: "field-help" }, "asked in the Run dialog each time the pipeline runs"));
   if (field.mode === "value") row.append(...valueControl(field, readOnly, (parsed) => onSource(port.name, { value: parsed.value })));
   if (field.mode === "data" || field.mode === "config") {
     const kind = field.mode;

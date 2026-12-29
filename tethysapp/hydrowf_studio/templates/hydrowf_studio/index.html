@@ -74,6 +74,11 @@
 				</aside>
 				<section class="canvas-box">
 					<svg id="canvas" class="canvas" role="application" aria-label="Pipeline editor"></svg>
+					<div id="canvas-start" class="canvas-start" hidden>
+						<h3>Start a pipeline</h3>
+						<p>Pick a tool in the library on the left: it lands here as a step, and its inputs open on the right. Steps link output to input.</p>
+						<menu class="actions"><button id="start-tools" type="button" class="primary">Pick a tool</button><button id="start-pipelines" type="button">Start from a published pipeline</button></menu>
+					</div>
 					<div class="canvas-tools"><span class="muted small">Drag to pan · wheel to zoom</span><span id="undo-tools" class="arrange" role="group" aria-label="Undo and redo"><button id="undo" class="small" title="Undo the last change (Ctrl+Z)">Undo</button><button id="redo" class="small" title="Redo what was undone (Ctrl+Shift+Z)">Redo</button></span><button id="fit" class="small" title="Show the whole pipeline">Fit</button><span class="arrange" role="group" aria-label="Arrange the steps"><button id="arrange" class="small" title="Arrange the steps in columns, inputs on the left">Left to right</button><button id="arrange-down" class="small" title="Arrange the steps in rows, inputs at the top">Top to bottom</button></span></div>
 				</section>
 				<section id="config-view" class="config-view" aria-label="Config view" data-layout="both">
