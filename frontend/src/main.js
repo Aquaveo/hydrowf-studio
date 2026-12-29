@@ -247,7 +247,8 @@ function panel() {
   drawPanel();
   if (!key || $("panel").contains(document.activeElement)) return;
   const attr = was.hasAttribute("aria-label") ? "aria-label" : "name";
-  $("panel").querySelector(`[${attr}="${CSS.escape(key)}"]`)?.focus();
+  const same = $("panel").querySelectorAll(`[${attr}="${CSS.escape(key)}"]`);
+  if (same.length === 1) same[0].focus();                   // a table's cells share names: leave those be
 }
 
 function drawPanel() {
@@ -256,28 +257,29 @@ function drawPanel() {
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
   if (step && state.tools[P.key(step.tool)]) {
-    // callbacks read draft() when they run: a click waits for the redraw (panel()), after another field's change
+    // callbacks read draft() and name when they run: a click waits for the redraw (panel()), after another field's change
+    let name = step.name;
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
       problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources),
-      linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataSources),
+      linkChoices: (port) => P.linkChoices(d, state.tools, { step: name, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
-          if (src && P.isLink(src)) update(P.link(P.setSource(draft(), step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
+          if (src && P.isLink(src)) update(P.link(P.setSource(draft(), name, port, null), state.tools, src, { step: name, port }, state.dataSources));
           else if (src?.data || src?.config) {                                   // placed as a block
-            update(P.feedData(draft(), state.tools, P.key(src.data ?? src.config), { step: step.name, port }, state.dataSources));
+            update(P.feedData(draft(), state.tools, P.key(src.data ?? src.config), { step: name, port }, state.dataSources));
           }
-          else update(P.setSource(draft(), step.name, port, src));
+          else update(P.setSource(draft(), name, port, src));
         } catch (err) { say(err.message, "error"); }
       },
-      onFormat: (output, data) => update(P.setFormat(draft(), step.name, output, data)),
-      onResult: (output, kept) => update(P.setResult(draft(), step.name, output, kept)),
-      onRemove: () => { state.selected = null; update(P.removeStep(draft(), step.name)); },
+      onFormat: (output, data) => update(P.setFormat(draft(), name, output, data)),
+      onResult: (output, kept) => update(P.setResult(draft(), name, output, kept)),
+      onRemove: () => { state.selected = null; update(P.removeStep(draft(), name)); },
       onRename: (to) => {
         try {
-          if (update(P.renameStep(draft(), step.name, to))) editor.select({ kind: "step", id: to });   // the old name is gone
+          if (update(P.renameStep(draft(), name, to))) { name = to; editor.select({ kind: "step", id: to }); }   // the old name is gone
         } catch (err) { say(err.message, "error"); panel(); }   // the field shows the name it still has
-        $("panel").querySelector(".step-name")?.focus();       // not the page: Backspace there removes the step
+        if (!$("panel").contains(document.activeElement)) $("panel").querySelector(".step-name")?.focus();   // not the page: Backspace removes the step
       },
     });
     const presets = presetSection(d, step, state.tools[P.key(step.tool)]);
@@ -334,7 +336,7 @@ function labelField(d, k, kind, title) {
   const box = document.createDocumentFragment();
   box.append(nameField(d.labels?.[k] ?? "", (text) => {
     try { update(P.setLabel(draft(), k, text)); } catch (err) { say(err.message, "error"); panel(); }
-    $("panel").querySelector(".step-name")?.focus();          // not the page: Backspace there removes the block
+    if (!$("panel").contains(document.activeElement)) $("panel").querySelector(".step-name")?.focus();   // not the page: Backspace removes the block
   }, { maxlength: 64, ariaLabel: `${kind.toLowerCase()} label in this pipeline`, placeholder: title || k.split("@")[0],
        title: "This pipeline's label for it. Empty shows its title in the registry" }));
   const what = document.createElement("p");
@@ -1171,8 +1173,7 @@ function idLine(entry) {
   return line;
 }
 
-/** Adds `tool` as a step on the canvas, clear of the others, and selects it; false when the draft refuses (published). */
-/** Adds `tool` as a step. With a step selected that it fits, it lands beside that step (left when it feeds it, right
+/** Adds `tool` as a step, clear of the others, selected; false when the draft refuses (published). With a step selected that it fits, it lands beside that step (left when it feeds it, right
  *  when it reads it), linked through the first link that fits: one undo takes back both. */
 function placeTool(tool) {
   const d = draft();
@@ -1183,8 +1184,12 @@ function placeTool(tool) {
   const want = beside ? { x: beside.x + (join.side === "after" ? 1 : -1) * (P.WIDEST + STEP_GAP), y: beside.y } : editor.centre();
   const at = editor.place(want, heightOf(added.draft.steps.at(-1), state.tools), true);
   let next = P.moveStep(added.draft, added.name, at.x, at.y);
-  if (join?.format) next = P.setFormat(next, added.name, join.from.output, join.format);
-  if (join) next = P.link(next, state.tools, join.from, join.to, state.dataSources);
+  if (join) {
+    try {
+      next = P.link(join.format ? P.setFormat(next, added.name, join.from.output, join.format) : next,
+                    state.tools, join.from, join.to, state.dataSources);
+    } catch (err) { say(`${added.name} added, not linked: ${err.message}`, "error"); }
+  }
   if (!update(next)) return false;
   editor.select({ kind: "step", id: added.name });
   return true;
@@ -2810,7 +2815,9 @@ function wire() {
   };
   $("arrange").addEventListener("click", () => arrangeBy(false));
   $("arrange-down").addEventListener("click", () => arrangeBy(true));
-  $("panel").addEventListener("pointerdown", () => { pressing = true; }, true);
+  $("panel").addEventListener("pointerdown", (e) => {     // a select's popup or a context menu can keep the release
+    if (e.button === 0 && !e.target.closest("select")) pressing = true;
+  }, true);
   const released = () => {
     if (!pressing) return;
     setTimeout(() => {                                      // after the click the release makes
@@ -2820,6 +2827,7 @@ function wire() {
   };
   document.addEventListener("pointerup", released, true);
   document.addEventListener("pointercancel", released, true);
+  window.addEventListener("blur", released);
   $("publish").addEventListener("click", publish);
   $("publish-pipeline-cancel").addEventListener("click", () => $("publish-pipeline-dialog").close());
   $("publish-pipeline-form").addEventListener("submit", () => { publishConfirmed(); });   // method=dialog closes it
