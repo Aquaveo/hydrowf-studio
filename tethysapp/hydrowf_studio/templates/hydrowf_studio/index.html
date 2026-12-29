@@ -150,7 +150,19 @@
 							<button type="button" id="add-tool-read">Read</button>
 						</div>
 						<p id="add-tool-pinned" class="muted small" aria-live="polite"></p>
-						<label class="field"><span class="field-title">how it runs * <span class="muted">(JSON or YAML: command, args, inputs, outputs, cpu, ram_mb...)</span></span><textarea id="add-tool-contract" rows="10" spellcheck="false" class="mono"></textarea></label>
+						<button type="button" id="add-tool-use-label" hidden>Use its label</button>
+						<div class="tool-how">
+							<span class="field-title">How it runs</span>
+							<div class="seg" role="group" aria-label="How it runs, edited as">
+								<button type="button" data-tool-tab="form" aria-pressed="true">Form</button><button type="button" data-tool-tab="text" aria-pressed="false">JSON / YAML</button>
+							</div>
+							<button type="button" id="add-tool-copy" title="the contract as one line of JSON, for LABEL org.hydrowf.tool in the image's Dockerfile">Copy as label</button>
+						</div>
+						<div id="add-tool-form"></div>
+						<label id="add-tool-text" class="field" hidden><span class="field-title">contract <span class="muted">(JSON or YAML: command, args, inputs, outputs, cpu, ram_mb, workdir, env, files…)</span></span><textarea id="add-tool-contract" rows="12" spellcheck="false" class="mono"></textarea></label>
+						<p id="add-tool-more" class="muted small"></p>
+						<ul id="add-tool-problems" class="problems" aria-live="polite"></ul>
+						<datalist id="tool-datatypes"></datalist><datalist id="tool-schemas"></datalist>
 					</fieldset>
 					<fieldset class="add-part">
 						<legend>About it</legend>

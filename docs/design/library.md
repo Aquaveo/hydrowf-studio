@@ -178,8 +178,8 @@ form and text are): paste a contract there, or copy one out.
 │ ⓘ No org.hydrowf.tool label: describe how the tool runs below │
 ├ How it runs ─────────────────────────── [Form | JSON / YAML] ─┤
 │ command  [            ]  empty: the image's (["/app/run"])    │
-│ args     [--in {gpkg} --basin {basin_id} --out {clipped}]     │
-│          insert: {gpkg} {basin_id} {clipped} {workdir} {cpu}  │
+│ args     [--in {gpkg} --basin {basin_id} --out out.gpkg]      │
+│          insert: {gpkg} {basin_id} {workdir} {cpu} {run}      │
 ├ Inputs ───────────────────────────────────────────────────────┤
 │ name      type        carries / takes                optional │
 │ gpkg      file      ▾ [hydrowf/hydrofabric-gpkg ▾]   ☐    ✕   │
@@ -203,8 +203,9 @@ form and text are): paste a contract there, or copy one out.
   picked from the registry's datatypes (or several output formats). Config ports take schema versions picked from
   the registry, plus a file format. Enum ports take symbols. Scalars take a default and *list*. File and directory
   outputs also need a path (inputs default to `inputs/<name>`). Changing the type drops the fields the new type
-  doesn't take. Each row's title and description sit behind a disclosure.
-- **args**: one word per line or space-separated; the insert chips add `{name}` for each input and the runtime names.
+  doesn't take. Each row's description sits behind a disclosure (a port has no title).
+- **args**: words split at spaces and line breaks, `"a word with spaces"` in quotes; the insert chips add `{name}` for
+  each input and the runtime names. An output is never a placeholder: the tool writes it to its `path`.
 - **What the form doesn't show** (`env`, `files`, `workdir`, a port's `pattern`, args that depend on an input
   (`{when, args}`)): edited in the JSON / YAML view. The form says "*n* more settings in the JSON / YAML view" when
   any are set, as a config's form does for the properties it can't draw.

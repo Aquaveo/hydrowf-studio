@@ -412,6 +412,20 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .field-row .field { flex: 1; min-width: 0; }
 .field-row > button { margin: 10px 0; }
 textarea.mono { font: 12px/1.45 var(--mono); }
+.tool-how { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
+.tool-how .seg { margin: 0; }
+.tool-how > button { margin-left: auto; }
+#add-tool-form h4 { margin: 12px 0 4px; }
+.port-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.port-row > input, .port-row .port-fields input { min-width: 0; }
+.port-row .port-name { width: 9em; font-family: var(--mono); }
+.port-row .port-fields { display: contents; }
+.port-row details { flex-basis: 100%; }
+.port-row .remove { margin-left: auto; }
+.tool-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: -4px 0 6px; }
+.tool-chips button { font: 11px var(--mono); padding: 1px 6px; }
+.tool-check { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
+#add-tool-form [aria-invalid="true"] { border-color: var(--danger, #b3261e); }
 .lib-add { display: block; width: 100%; margin: 8px 0 2px; }
 
 /* a config in the Library view (docs/design/library.md): its versions and its settings */
