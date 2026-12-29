@@ -2000,6 +2000,8 @@ function keptList(job) {
 /** For a draft run: the pipeline published from here that runs what it ran (null: none yet), and whether /ogc
  *  doesn't offer it yet (just published). A published pipeline's run: neither. */
 function whatRan(job) {
+  const old = job.ran && Object.values(state.drafts).find((d) => d?.published?.ran === job.id);
+  if (old) { old.published.ran = job.ran.hash; store(); }  // recorded by job (before #86): every run of it matches now
   const made = job.ran ? P.ranAs(state.drafts, { id: job.id, hash: job.ran.hash }) : null;
   return { made, waiting: Boolean(made) && readying.has(`${made.id}@${made.version}`) };
 }
