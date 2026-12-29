@@ -59,6 +59,25 @@ test("tags: official ones first (carried by a platform entry), then by how many 
   assert.deepEqual(L.tagChoices([{ id: "a/x", tags: ["t", "t"] }]), [{ tag: "t", official: false, count: 1 }]);
 });
 
+test("typing offers the tags holding the last word, ones starting with it first, never one already picked", () => {
+  const offered = (query, picked = [], limit) => L.tagSuggestions(L.tagChoices(TAGGED), query, picked, limit).map((c) => c.tag);
+  assert.deepEqual(offered("ba"), ["my-basin"]);                                  // inside a tag counts too
+  assert.deepEqual(offered("run CAL"), ["calibration"]);                          // the last word only, any case
+  assert.deepEqual(offered("n"), ["nextgen", "calibration", "my-basin", "snow"]);  // starting with n first, then choices' order
+  assert.deepEqual(offered("n", ["nextgen"]), ["calibration", "my-basin", "snow"]);
+  assert.deepEqual(offered("n", new Set(["snow"]), 2), ["nextgen", "calibration"]);
+  assert.deepEqual(offered(""), []);
+  assert.deepEqual(offered("nextgen "), []);                                      // a space ends the word: nothing typed yet
+  const many = Array.from({ length: 10 }, (_, i) => ({ tag: `t${i}`, official: false, count: 1 }));
+  assert.equal(L.tagSuggestions(many, "t").length, 8);                            // eight at most by default
+});
+
+test("a picked suggestion takes the place of the word typed for it", () => {
+  assert.equal(L.withoutLastWord("nextg"), "");
+  assert.equal(L.withoutLastWord("run cal"), "run ");
+  assert.equal(L.withoutLastWord("run "), "run ");
+});
+
 test("picked tags narrow to entries carrying every one of them; a search finds a tag as a word too", () => {
   const hits = (q, picked) => TAGGED.filter((e) => L.matches(e, q, picked)).map((e) => e.id);
   assert.deepEqual(hits("", ["calibration"]), ["hydrowf/a", "alice/c"]);

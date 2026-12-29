@@ -46,6 +46,19 @@ export function tagChoices(entries) {
     .sort((a, b) => b.official - a.official || b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
+/** The tags offered while typing: those holding the last word typed (any case), the ones starting with it first, else in
+ *  `choices`' order (tagChoices); never one in `picked`; none until a word is typed (a space ends one). At most `limit`. */
+export function tagSuggestions(choices, query, picked = [], limit = 8) {
+  const word = query.toLowerCase().split(/\s+/).at(-1);
+  if (!word) return [];
+  const taken = new Set(picked);
+  const open = choices.filter(({ tag }) => !taken.has(tag) && tag.includes(word));
+  return [...open.filter(({ tag }) => tag.startsWith(word)), ...open.filter(({ tag }) => !tag.startsWith(word))].slice(0, limit);
+}
+
+/** The search without its last word: what is left once that word became a tag chip. */
+export const withoutLastWord = (query) => query.replace(/\S+$/, "");
+
 /** The selected step's data and config inputs nothing feeds yet, with the step and its tool; null when there is no such step. */
 export function openInputs(draft, tools, stepName) {
   const step = draft.steps.find((s) => s.name === stepName);

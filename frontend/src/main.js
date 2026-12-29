@@ -4,7 +4,8 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, toolFits, toolFlow } from "./library.js";
+import { PLATFORM, dataFits, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, tagSuggestions, toolFits, toolFlow,
+  withoutLastWord } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
@@ -1103,6 +1104,7 @@ function tagLine(item, entry) {
 let libraryKind = "tools";
 const collapsed = new Set();                                // groups (mine, public) closed while the page is open
 const pickedTags = new Set();                               // the tag chips on: an entry must carry every one
+let suggesting = false;                                     // tags are offered while typing, until one is picked, Escape or a press elsewhere
 const KINDS = ["tools", "data", "configs", "pipelines"];
 
 function palette() {
@@ -1121,8 +1123,9 @@ function palette() {
   // the chips offer the tags of this kind's entries; a picked tag no entry of this kind carries is let go
   const choices = tagChoices(all[libraryKind]);
   for (const tag of pickedTags) if (!choices.some((c) => c.tag === tag)) pickedTags.delete(tag);
-  const focused = document.activeElement?.closest?.("#tools [data-focus], #tag-chips [data-focus]")?.dataset.focus;   // before the redraw
-  tagChips(choices);
+  const focused = document.activeElement?.closest?.("#tools [data-focus], #search-chips [data-focus], #search-suggest [data-focus]")?.dataset.focus;   // before the redraw
+  searchChips();
+  suggestTags(choices, query);
   const picked = [...pickedTags];
   const tools = allTools
     .filter((t) => matches(t, query, picked) && (!only || toolFits(d, state.tools, step, t, state.dataSources)));
@@ -1141,7 +1144,7 @@ function palette() {
     : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
   const searching = query.trim() !== "" || picked.length > 0;
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
-  if (focused) [...document.querySelectorAll("#tools [data-focus], #tag-chips [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
+  if (focused) [...document.querySelectorAll("#tools [data-focus], #search-chips [data-focus], #search-suggest [data-focus]")].find((el) => el.dataset.focus === focused)?.focus();
   if (!shown.length) {
     $("tools").textContent = state.catalogueFailed ? "The library couldn't be read: reload the page to try again."
       : !state.pipelineVersions ? "Loading the library…"   // not read yet: not empty
@@ -1150,28 +1153,50 @@ function palette() {
   }
 }
 
-/** The tag chips: official tags first, marked; pressing one narrows to the entries that carry it. */
-function tagChips(choices) {
-  $("tag-menu").hidden = !choices.length;
-  if (!choices.length) $("tag-menu").open = false;
-  const picked = choices.filter(({ tag }) => pickedTags.has(tag)).length;
-  $("tags-picked").textContent = picked ? `· ${picked}` : "";
-  $("tag-menu").classList.toggle("picked", picked > 0);
-  $("tags-clear").hidden = !picked;
-  $("tag-chips").replaceChildren(...choices.map(({ tag, official, count }) => {
+/** The picked tags, as chips in the search box: pressing one drops it. */
+function searchChips() {
+  $("search-chips").replaceChildren(...[...pickedTags].map((tag) => {
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = `tag-chip${official ? " official" : ""}`;
-    chip.dataset.focus = `tag:${tag}`;
-    chip.setAttribute("aria-pressed", String(pickedTags.has(tag)));
-    chip.title = `${official ? "Official tag" : "A user tag"}: ${count} ${count === 1 ? "entry" : "entries"}`;
-    chip.textContent = tag;
-    chip.addEventListener("click", () => {
-      if (pickedTags.has(tag)) pickedTags.delete(tag); else pickedTags.add(tag);
-      palette();
-    });
+    chip.className = "tag-chip picked";
+    chip.dataset.focus = `chip:${tag}`;
+    chip.setAttribute("aria-label", `Stop filtering by the tag ${tag}`);
+    chip.innerHTML = "<span></span><span aria-hidden='true'>×</span>";
+    chip.firstChild.textContent = tag;
+    chip.addEventListener("click", () => { pickedTags.delete(tag); palette(); $("tool-filter").focus(); });
     return chip;
   }));
+}
+
+/** Under the search box while typing: the tags holding the word typed, official ones marked; picking one makes it a chip. */
+function suggestTags(choices, query) {
+  const offered = suggesting ? tagSuggestions(choices, query, pickedTags) : [];
+  $("search-suggest").hidden = !offered.length;
+  $("search-suggest").replaceChildren(...offered.map(({ tag, official, count }) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = `tag-chip${official ? " official" : ""}`;
+    item.dataset.focus = `suggest:${tag}`;
+    item.title = `${official ? "Official tag" : "A user tag"}: ${count} ${count === 1 ? "entry" : "entries"}`;
+    item.textContent = tag;
+    item.addEventListener("click", () => pickTag(tag));
+    return item;
+  }));
+}
+
+/** Hides the suggestions without redrawing the list: a redraw on a press would swap the row under the pointer before its click. */
+function closeSuggestions() {
+  suggesting = false;
+  $("search-suggest").hidden = true;
+}
+
+/** Makes `tag` a chip in place of the word typed for it. */
+function pickTag(tag) {
+  pickedTags.add(tag);
+  $("tool-filter").value = withoutLastWord($("tool-filter").value);
+  suggesting = false;
+  palette();
+  $("tool-filter").focus();
 }
 
 /** A group (the user's own, or the public) in a collapsible box. */
@@ -2991,17 +3016,32 @@ function wire() {
     if (e.target.files[0]) importDraft(e.target.files[0]);
     e.target.value = "";
   });
-  $("tool-filter").addEventListener("input", palette);
-  $("tags-clear").addEventListener("click", () => { pickedTags.clear(); palette(); });
-  document.addEventListener("pointerdown", (e) => {        // the tags menu closes like a menu: a press anywhere else
-    if (!$("tag-menu").contains(e.target)) $("tag-menu").open = false;
-  });
-  $("tag-menu").addEventListener("keydown", (e) => {     // Escape closes the menu, not the config view behind it
-    if (e.key !== "Escape" || !$("tag-menu").open) return;
+  $("tool-filter").addEventListener("input", () => { suggesting = true; palette(); });
+  const escapeSuggestions = (e) => {                       // Escape closes them, not the config view behind (nor clears the search)
     e.preventDefault();
     e.stopPropagation();
-    $("tag-menu").open = false;
-    $("tag-menu").querySelector("summary").focus();
+    closeSuggestions();
+    $("tool-filter").focus();
+  };
+  $("tool-filter").addEventListener("keydown", (e) => {
+    if (e.isComposing) return;                              // Enter ends an IME composition: not a pick
+    const first = $("search-suggest").hidden ? null : $("search-suggest").querySelector("button");
+    if (e.key === "ArrowDown" && first) { e.preventDefault(); first.focus(); }
+    else if (e.key === "Enter" && first) { e.preventDefault(); pickTag(first.textContent); }
+    else if (e.key === "Escape" && first) escapeSuggestions(e);
+    else if (e.key === "Backspace" && !e.target.value && pickedTags.size) { pickedTags.delete([...pickedTags].at(-1)); palette(); }
+  });
+  $("search-suggest").addEventListener("keydown", (e) => {
+    const items = [...$("search-suggest").querySelectorAll("button")], at = items.indexOf(document.activeElement);
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (step) { e.preventDefault(); (items[at + step] ?? (step < 0 ? $("tool-filter") : items[at])).focus(); }
+    else if (e.key === "Escape") escapeSuggestions(e);
+  });
+  document.addEventListener("pointerdown", (e) => {        // the suggestions close like a menu: a press anywhere else
+    if (suggesting && !e.target.closest?.(".lib-search")) closeSuggestions();
+  });
+  document.querySelector(".lib-search").addEventListener("focusout", (e) => {   // Tab past them: they would cover what has the focus
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) closeSuggestions();   // null (a press): pointerdown decides
   });
   let storedWidth = null;
   try { storedWidth = localStorage.getItem(LIBRARY_WIDTH); } catch { /* blocked storage: the default */ }
