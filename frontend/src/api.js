@@ -65,6 +65,9 @@ export class Api {
   publish(pipeline) { return this.call("POST", "entries/", pipeline); }
   process(id) { return this.call("GET", `processes/${part(id)}/`); }
   run(id, inputs, keep = []) { return this.call("POST", `processes/${part(id)}/execution/`, runBody(inputs, keep)); }
+  /** A pipeline never published (hydrowf-core's JSON, as toPipeline makes it): described, or run, as a draft. */
+  describeDraft(pipeline) { return this.call("POST", "drafts/", { pipeline }); }
+  runDraft(pipeline, inputs, keep = []) { return this.call("POST", "drafts/execution/", { pipeline, ...runBody(inputs, keep) }); }
   publishOutput(job, step, output, body) {
     return this.call("POST", `jobs/${part(job)}/outputs/${part(step)}/${part(output)}/publish/`, body);
   }

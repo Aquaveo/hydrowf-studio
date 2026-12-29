@@ -483,22 +483,12 @@ export function pipelineShape(draft, tools, dataSources = []) {
                           steps: steps.map((s) => ({ ...s, inputs: sorted(s.inputs) })), outputs: sorted(outputs) });
 }
 
-/** What differs between two pipelineShape()s, in a sentence: the first change a run would notice. */
-export function shapeChange(before, after) {
-  const [a, b] = [JSON.parse(before), JSON.parse(after)];
-  const named = (steps) => new Map(steps.map((s) => [s.name, s]));
-  const [was, now] = [named(a.steps), named(b.steps)];
-  const gone = [...was.keys()].filter((n) => !now.has(n));
-  const added = [...now.keys()].filter((n) => !was.has(n));
-  if (gone.length === 1 && added.length === 1) return `step ${gone[0]} is now ${added[0]}`;
-  if (gone.length) return `step ${gone.join(", ")} was removed`;
-  if (added.length) return `step ${added.join(", ")} was added`;
-  for (const [name, s] of now) {
-    const old = was.get(name);
-    if (JSON.stringify(old.tool) !== JSON.stringify(s.tool)) return `step ${name} uses ${s.tool.id}@${s.tool.version}`;
-    if (JSON.stringify(old) !== JSON.stringify(s)) return `step ${name}'s inputs or links changed`;
-  }
-  return JSON.stringify(a.outputs) !== JSON.stringify(b.outputs) ? "the kept outputs changed" : "the run's inputs changed";
+/** How Run runs `draft`, whose pipelineShape() is `shape`: "published" (by its id@version) when it is that version
+ *  as published (opened read-only, or unchanged since published from here: same id, version and shape; changed
+ *  values alone are a run's answers), else "draft" (its pipeline sent, nothing published). */
+export function runsAs(draft, shape) {
+  const p = draft.published;
+  return draft.readOnly || (p?.id === draft.id && p.version === draft.version && p.shape === shape) ? "published" : "draft";
 }
 
 /** What fed each input of a run's step, from the draft of the version it ran (fromPipeline) and the values the run
