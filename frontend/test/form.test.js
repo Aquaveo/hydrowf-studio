@@ -37,15 +37,14 @@ test("a field offers the modes its port can take", () => {
   assert.deepEqual(hydrofabric.dataChoices.map((d) => d.version), ["2.2.0"]);
 });
 
-test("inputs are grouped: still to fill or fix, set, and optional, each in the tool's order", () => {
+test("inputs are grouped by the tool's contract, required then optional, each in its order, however they are set", () => {
   const tool = { inputs: [{ name: "a", type: "int" }, { name: "b", type: "int", default: 1 }, { name: "c", type: "int" },
                           { name: "d", type: "string", optional: true }, { name: "e", type: "int" }, { name: "f", type: "int", default: 2 }] };
   const step = { inputs: { c: { value: "x" }, d: { input: true }, e: { value: 3 } } };
   const names = (fields) => fields.map((f) => f.name);
-  const { needed, set, optional } = groupFields(fieldsFor(step, tool));
-  assert.deepEqual(names(needed), ["a", "c"]);        // required and unset; a refused value still blocks publishing
-  assert.deepEqual(names(set), ["d", "e"]);           // asked when running counts as set
-  assert.deepEqual(names(optional), ["b", "f"]);      // unset with a default
+  const { required, optional } = groupFields(fieldsFor(step, tool));
+  assert.deepEqual(names(required), ["a", "c", "e"]); // unset, refused and set alike: setting one doesn't move it
+  assert.deepEqual(names(optional), ["b", "d", "f"]); // a default or optional, asked when running too
 });
 
 test("the filter matches an input's name, description, type or datatype, ignoring case", () => {

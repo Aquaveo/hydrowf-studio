@@ -4,7 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, groups, matches, portLine, shelf, stepsUsing, tagChoices, toolFits, toolFlow } from "./library.js";
+import { PLATFORM, dataFits, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, toolFits, toolFlow } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
@@ -236,31 +236,46 @@ function view(name) {
   if (name === "runs" && state.job) jobPanel();             // an open log gets its place back, now it has a size
 }
 
+let pressing = false, panelLater = false;                    // a press in the panel: redraw after its click lands
+
+/** Redraws the inspector, keeping focus on the same field. Not while a press in it is held: a field's change
+ *  (fired as the press moves focus away) would replace the control being pressed, and the click would be lost. */
 function panel() {
+  if (pressing) { panelLater = true; return; }
+  const was = document.activeElement;
+  const key = $("panel").contains(was) && (was.getAttribute("aria-label") ?? was.getAttribute("name"));
+  drawPanel();
+  if (!key || $("panel").contains(document.activeElement)) return;
+  const attr = was.hasAttribute("aria-label") ? "aria-label" : "name";
+  $("panel").querySelector(`[${attr}="${CSS.escape(key)}"]`)?.focus();
+}
+
+function drawPanel() {
   const d = draft();
   const box = $("panel");
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
   if (step && state.tools[P.key(step.tool)]) {
+    // callbacks read draft() when they run: a click waits for the redraw (panel()), after another field's change
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
       problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources),
       linkChoices: (port) => P.linkChoices(d, state.tools, { step: step.name, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
-          if (src && P.isLink(src)) update(P.link(P.setSource(d, step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
+          if (src && P.isLink(src)) update(P.link(P.setSource(draft(), step.name, port, null), state.tools, src, { step: step.name, port }, state.dataSources));
           else if (src?.data || src?.config) {                                   // placed as a block
-            update(P.feedData(d, state.tools, P.key(src.data ?? src.config), { step: step.name, port }, state.dataSources));
+            update(P.feedData(draft(), state.tools, P.key(src.data ?? src.config), { step: step.name, port }, state.dataSources));
           }
-          else update(P.setSource(d, step.name, port, src));
+          else update(P.setSource(draft(), step.name, port, src));
         } catch (err) { say(err.message, "error"); }
       },
-      onFormat: (output, data) => update(P.setFormat(d, step.name, output, data)),
-      onResult: (output, kept) => update(P.setResult(d, step.name, output, kept)),
-      onRemove: () => { state.selected = null; update(P.removeStep(d, step.name)); },
+      onFormat: (output, data) => update(P.setFormat(draft(), step.name, output, data)),
+      onResult: (output, kept) => update(P.setResult(draft(), step.name, output, kept)),
+      onRemove: () => { state.selected = null; update(P.removeStep(draft(), step.name)); },
       onRename: (to) => {
         try {
-          if (update(P.renameStep(d, step.name, to))) editor.select({ kind: "step", id: to });   // the old name is gone
+          if (update(P.renameStep(draft(), step.name, to))) editor.select({ kind: "step", id: to });   // the old name is gone
         } catch (err) { say(err.message, "error"); panel(); }   // the field shows the name it still has
         $("panel").querySelector(".step-name")?.focus();       // not the page: Backspace there removes the step
       },
@@ -309,7 +324,7 @@ function slotPanel(d, slot) {
   }));
   const keep = form.querySelector("input");
   keep.checked = slot.kept;
-  keep.addEventListener("change", () => update(P.setResult(d, slot.step, slot.output, keep.checked)));
+  keep.addEventListener("change", () => update(P.setResult(draft(), slot.step, slot.output, keep.checked)));
   return form;
 }
 
@@ -318,7 +333,7 @@ function slotPanel(d, slot) {
 function labelField(d, k, kind, title) {
   const box = document.createDocumentFragment();
   box.append(nameField(d.labels?.[k] ?? "", (text) => {
-    try { update(P.setLabel(d, k, text)); } catch (err) { say(err.message, "error"); panel(); }
+    try { update(P.setLabel(draft(), k, text)); } catch (err) { say(err.message, "error"); panel(); }
     $("panel").querySelector(".step-name")?.focus();          // not the page: Backspace there removes the block
   }, { maxlength: 64, ariaLabel: `${kind.toLowerCase()} label in this pipeline`, placeholder: title || k.split("@")[0],
        title: "This pipeline's label for it. Empty shows its title in the registry" }));
@@ -1060,8 +1075,9 @@ function palette() {
   const d = draft();
   const query = $("tool-filter").value;
   const step = state.selected?.kind === "step" && d.steps.some((s) => s.name === state.selected.id) ? state.selected.id : null;
-  $("fits-box").hidden = !step;
-  $("fits-step").textContent = step ?? "";
+  $("fits").disabled = !step;                               // kept in place: showing it would move the list
+  $("fits-box").classList.toggle("idle", !step);
+  $("fits-step").textContent = step ?? "a selected step";
   const only = Boolean(step) && $("fits").checked;
   const fitData = step ? dataFits(d, state.tools, step, state.dataSources) : new Map();
   const allTools = newest(Object.values(state.tools));
@@ -1156,13 +1172,25 @@ function idLine(entry) {
 }
 
 /** Adds `tool` as a step on the canvas, clear of the others, and selects it; false when the draft refuses (published). */
+/** Adds `tool` as a step. With a step selected that it fits, it lands beside that step (left when it feeds it, right
+ *  when it reads it), linked through the first link that fits: one undo takes back both. */
 function placeTool(tool) {
-  const added = P.addStep(draft(), tool);
-  const at = editor.place(editor.centre(), heightOf(added.draft.steps.at(-1), state.tools), true);
-  if (!update(P.moveStep(added.draft, added.name, at.x, at.y))) return false;
+  const d = draft();
+  const selected = state.selected?.kind === "step" && d.steps.some((s) => s.name === state.selected.id) ? state.selected.id : null;
+  const join = selected ? fitLink(d, state.tools, selected, tool, state.dataSources) : null;
+  const added = P.addStep(d, tool);
+  const beside = join && editor.at(selected);
+  const want = beside ? { x: beside.x + (join.side === "after" ? 1 : -1) * (P.WIDEST + STEP_GAP), y: beside.y } : editor.centre();
+  const at = editor.place(want, heightOf(added.draft.steps.at(-1), state.tools), true);
+  let next = P.moveStep(added.draft, added.name, at.x, at.y);
+  if (join?.format) next = P.setFormat(next, added.name, join.from.output, join.format);
+  if (join) next = P.link(next, state.tools, join.from, join.to, state.dataSources);
+  if (!update(next)) return false;
   editor.select({ kind: "step", id: added.name });
   return true;
 }
+
+const STEP_GAP = 40;                                        // between a step's slots and the step placed beside it
 
 function toolEntry(d, tool) {
   const row = document.createElement("div");
@@ -2782,6 +2810,16 @@ function wire() {
   };
   $("arrange").addEventListener("click", () => arrangeBy(false));
   $("arrange-down").addEventListener("click", () => arrangeBy(true));
+  $("panel").addEventListener("pointerdown", () => { pressing = true; }, true);
+  const released = () => {
+    if (!pressing) return;
+    setTimeout(() => {                                      // after the click the release makes
+      pressing = false;
+      if (panelLater) { panelLater = false; panel(); }
+    });
+  };
+  document.addEventListener("pointerup", released, true);
+  document.addEventListener("pointercancel", released, true);
   $("publish").addEventListener("click", publish);
   $("publish-pipeline-cancel").addEventListener("click", () => $("publish-pipeline-dialog").close());
   $("publish-pipeline-form").addEventListener("submit", () => { publishConfirmed(); });   // method=dialog closes it

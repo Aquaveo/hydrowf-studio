@@ -78,6 +78,26 @@ test("a tool fits the selected step when it could feed an open input or read an 
   assert.equal(L.toolFits(d, TOOLS, "no-such-step", tool("hydrowf/ngiab-run")), false);
 });
 
+test("fitLink is the link a fitting tool makes: before the step it feeds, after the one it reads, in a format that fits", () => {
+  const joined = (d, stepName, id, data = []) => {           // as the page applies it
+    const t = tool(id);
+    const join = L.fitLink(d, TOOLS, stepName, t, data);
+    let next = P.addStep(d, t).draft;
+    if (join.format) next = P.setFormat(next, join.from.step, join.from.output, join.format);
+    return { join, next: P.link(next, TOOLS, join.from, join.to, data) };
+  };
+  const feeds = joined(withRun(), "ngiab-run", "hydrowf/ngiab-preprocess");
+  assert.deepEqual(feeds.join, { side: "before", from: { step: "ngiab-preprocess", output: "ngen_run" },
+                                 to: { step: "ngiab-run", port: "ngen_run" }, format: null });
+  assert.deepEqual(feeds.next.steps.find((s) => s.name === "ngiab-run").inputs.ngen_run, { step: "ngiab-preprocess", output: "ngen_run" });
+  const reads = joined(withRun(), "ngiab-run", "alice/zz-run-reader");
+  assert.equal(reads.join.side, "after");
+  assert.deepEqual(reads.join.from, { step: "ngiab-run", output: "ngen_run" });
+  const metrics = P.addStep(P.emptyDraft(), tool("ciroh-byu/teehr-metrics")).draft;
+  assert.equal(joined(metrics, "teehr-metrics", "hydrowf/ngiab-to-cng", DATA).join.format, "teehr-timeseries");   // its 2nd
+  assert.equal(L.fitLink(withRun(), TOOLS, "ngiab-run", tool("ciroh-byu/teehr-metrics")), null);
+});
+
 test("a tool fits through any format its output offers, not only the first", () => {
   const d = P.addStep(P.emptyDraft(), tool("ciroh-byu/teehr-metrics")).draft;
   assert.equal(L.toolFits(d, TOOLS, "teehr-metrics", tool("hydrowf/ngiab-to-cng"), DATA), true);   // its 2nd format

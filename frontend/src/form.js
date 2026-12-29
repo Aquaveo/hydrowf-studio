@@ -41,10 +41,8 @@ export function fieldsFor(step, tool, dataSources = [], linkChoices = () => []) 
 /** fieldsFor's fields in three groups, each in the tool's order: `needed` (still has to be filled in or
  *  fixed), `set` (has a source that will do), `optional` (unset, and the tool can run without it). */
 export function groupFields(fields) {
-  const needed = (f) => (f.mode === "unset" && f.required) || f.problem != null;   // a refused value still blocks publishing
-  return { needed: fields.filter(needed),
-           set: fields.filter((f) => !needed(f) && f.mode !== "unset"),
-           optional: fields.filter((f) => !needed(f) && f.mode === "unset") };
+  // by the tool's contract, never by what is filled in: a field doesn't move away while it is being set
+  return { required: fields.filter((f) => f.required), optional: fields.filter((f) => !f.required) };
 }
 
 /** Whether a field matches what's typed in the filter box: the text appears in its name, description, type or
@@ -151,6 +149,7 @@ export function nameField(name, onRename, { maxlength, ariaLabel, title, placeho
 
 const FILTER_FROM = 9;                     // inputs a tool needs before its form gets a filter box
 const filters = new Map();                 // step name -> filter text: the form is redrawn after every edit
+const optionalOpen = new Map();            // step name -> whether its Optional inputs were opened or closed
 
 const MODE_LABEL = { unset: "default", value: "value", run: "ask when running", data: "data", config: "config", linked: "linked" };
 
@@ -207,7 +206,8 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
   if (tool.description) container.append(el("p", { class: "muted small" }, tool.description));
 
   const fields = fieldsFor(step, tool, dataSources, linkChoices);
-  const { needed, set, optional } = groupFields(fields);
+  const { required, optional } = groupFields(fields);
+  const needed = fields.filter((f) => (f.mode === "unset" && f.required) || f.problem != null);   // a refused value blocks publishing
   const own = stepProblems(problems, step.name);
   container.append(el("p", { class: own.length ? "field-problem" : "muted" },
                       needed.length ? `${needed.length} of ${fields.length} inputs still need a value`
@@ -217,15 +217,17 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
   const box = el("div");
   const drawInputs = () => {                                    // only this part: typing keeps the filter box focused
     const text = fields.length >= FILTER_FROM ? filters.get(step.name) ?? "" : "";
-    const [n, s, o] = [needed, set, optional].map((group) => group.filter((f) => fieldMatches(f, text)));
+    const [r, o] = [required, optional].map((group) => group.filter((f) => fieldMatches(f, text)));
     box.replaceChildren();
-    if (n.length) box.append(el("h4", {}, `Needs a value (${n.length})`), ...n.map(row));
-    if (s.length) box.append(el("h4", {}, `Set (${s.length})`), ...s.map(row));
+    if (r.length) box.append(el("h4", {}, `Required (${r.length})`), ...r.map(row));
     if (o.length) {
-      box.append(el("details", { class: "optional", open: Boolean(text.trim()) },
-                    el("summary", {}, `Optional (${o.length}): defaults used`), ...o.map(row)));
+      const changed = optional.filter((f) => f.mode !== "unset" || f.problem != null).length;
+      const open = Boolean(text.trim()) || (optionalOpen.get(step.name) ?? changed > 0);
+      box.append(el("details", { class: "optional", open, ontoggle: (e) => optionalOpen.set(step.name, e.target.open) },
+                    el("summary", {}, `Optional (${o.length}): ${changed ? `${changed} set, the rest` : "defaults"} used`),
+                    ...o.map(row)));
     }
-    if (text.trim() && !n.length && !s.length && !o.length) box.append(el("p", { class: "muted" }, `no input matches "${text.trim()}"`));
+    if (text.trim() && !r.length && !o.length) box.append(el("p", { class: "muted" }, `no input matches "${text.trim()}"`));
   };
   if (fields.length >= FILTER_FROM) {
     container.append(el("input", { type: "search", class: "filter", placeholder: "filter inputs", "aria-label": "filter inputs",
