@@ -2808,7 +2808,7 @@ function placeAddMenu(button) {
 function openUpload(kind) {
   const form = $("upload-form");
   form.reset();
-  namespaced(form.elements.id, "", "my-data");
+  namespaced(form.elements.id, "", { config: "my-config", tool: "my-tool" }[kind] ?? "my-data");
   chosen = selection([], false);
   showChosen();
   configFile = null;
