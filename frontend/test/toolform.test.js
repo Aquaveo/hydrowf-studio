@@ -73,7 +73,7 @@ test("fields read and write the contract: several datatypes are formats, a schem
   assert.ok(!("path" in withPortField({ name: "n", type: "file", path: "x" }, "path", "  ")));
 });
 
-test("a setting at Tool's default leaves the contract; running on nothing stays, to be refused", () => {
+test("a setting at Tool's default leaves the contract; running on nothing stays (core takes it)", () => {
   assert.deepEqual(withSetting({ cpu: 2 }, "cpu", 1), {});
   assert.deepEqual(withSetting({}, "runs_on", ["argo", "hpc"]), {});
   assert.deepEqual(withSetting({}, "runs_on", []), { runs_on: [] });
