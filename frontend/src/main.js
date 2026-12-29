@@ -1172,7 +1172,6 @@ function searchChips() {
 function suggestTags(choices, query) {
   const offered = suggesting ? tagSuggestions(choices, query, pickedTags) : [];
   $("search-suggest").hidden = !offered.length;
-  $("tool-filter").setAttribute("aria-expanded", String(offered.length > 0));
   $("search-suggest").replaceChildren(...offered.map(({ tag, official, count }) => {
     const item = document.createElement("button");
     item.type = "button";
@@ -1189,7 +1188,6 @@ function suggestTags(choices, query) {
 function closeSuggestions() {
   suggesting = false;
   $("search-suggest").hidden = true;
-  $("tool-filter").setAttribute("aria-expanded", "false");
 }
 
 /** Makes `tag` a chip in place of the word typed for it. */
