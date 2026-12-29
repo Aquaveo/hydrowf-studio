@@ -85,7 +85,7 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
 
-/** The configs as the Library view lists them: one row per id, its versions newest first ([newest, …]), only the
+/** The configs or tools as the Library view lists them: one row per id, its versions newest first ([newest, …]), only the
  *  user's own (`mine`, in one of their namespaces) or only the rest, by the newest version's title or id. */
 export function shelf(entries, namespaces, mine) {
   const byId = new Map();
@@ -94,4 +94,20 @@ export function shelf(entries, namespaces, mine) {
   return [...byId.values()].map((versions) => versions.sort((a, b) => P.byVersion(b, a)))
     .filter((versions) => namespaces.includes(namespace(versions[0])) === mine)
     .sort((a, b) => name(a).localeCompare(name(b)));
+}
+
+/** A tool's row in the Library: its input names → output names ("gpkg, basin_id → clipped"). */
+export function toolFlow(tool) {
+  const names = (ports) => (ports ?? []).map((p) => p.name).join(", ") || "nothing";
+  return `${names(tool.inputs)} → ${names(tool.outputs)}`;
+}
+
+/** A port as a tool's pane lists it: its type, what it carries (datatype, formats, schema versions, values), and
+ *  list / optional / default ("file · hydrowf/hydrofabric · optional"). */
+export function portLine(port) {
+  const carries = port.formats?.length ? `formats ${port.formats.join(", ")}` : port.data
+    ?? (port.schemas?.length ? port.schemas.map(P.key).join(", ") : port.symbols?.length ? `one of ${port.symbols.join(", ")}` : null);
+  const shown = (v) => (Array.isArray(v) ? v.join(" ") : v === "" ? '""' : String(v));   // an empty text, seen
+  return [port.many ? `list of ${port.type}` : port.type, carries, port.optional && "optional",
+    port.default != null && `default ${shown(port.default)}`].filter(Boolean).join(" · ");
 }

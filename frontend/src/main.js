@@ -4,7 +4,7 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, groups, matches, shelf, stepsUsing, tagChoices, toolFits } from "./library.js";
+import { PLATFORM, dataFits, groups, matches, portLine, shelf, stepsUsing, tagChoices, toolFits, toolFlow } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
@@ -1082,7 +1082,8 @@ function palette() {
     $(`${kind}-count`).textContent = shownOf[kind].length;
     $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
   }
-  const addable = { data: "+ Add data…", configs: "+ Add a config…" }[libraryKind];   // tools and pipelines: not yet
+  const addable = { data: "+ Add data…", configs: "+ Add a config…",
+    tools: NAMESPACES.includes(PLATFORM) ? "+ Add a tool…" : null }[libraryKind];   // tools: tool-authors (a hint; the registry decides)
   Object.assign($("lib-add"), { hidden: !addable, textContent: addable ?? "" });
   const shown = shownOf[libraryKind];
   const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
@@ -1150,6 +1151,15 @@ function idLine(entry) {
   return line;
 }
 
+/** Adds `tool` as a step on the canvas, clear of the others, and selects it; false when the draft refuses (published). */
+function placeTool(tool) {
+  const added = P.addStep(draft(), tool);
+  const at = editor.place(editor.centre(), heightOf(added.draft.steps.at(-1), state.tools), true);
+  if (!update(P.moveStep(added.draft, added.name, at.x, at.y))) return false;
+  editor.select({ kind: "step", id: added.name });
+  return true;
+}
+
 function toolEntry(d, tool) {
   const row = document.createElement("div");
   row.className = "entry";
@@ -1161,11 +1171,7 @@ function toolEntry(d, tool) {
   add.querySelector("span").textContent = tool.title || tool.id;
   add.append(idLine(tool));
   tagLine(add, tool);
-  add.addEventListener("click", () => {
-    const added = P.addStep(draft(), tool);
-    const at = editor.place(editor.centre(), heightOf(added.draft.steps.at(-1), state.tools), true);   // clear of the others
-    if (update(P.moveStep(added.draft, added.name, at.x, at.y))) editor.select({ kind: "step", id: added.name });
-  });
+  add.addEventListener("click", () => placeTool(tool));
   row.append(add);
   const using = stepsUsing(d, tool.id);
   if (using.length) {
@@ -1922,7 +1928,7 @@ function resultList(job) {
 // ---- data: the user's own and public data sources (/ogc's /data), their files and catalog links
 
 let dataMine = true;
-let shelfKind = "data";                                     // what the Library view lists: "data" or "configs"
+let shelfKind = "data";                                     // what the Library view lists: "data", "configs" or "tools"
 let dataGeneration = 0;                                     // a newer listing wins over a slower older one
 let datumGeneration = 0;                                    // and a newer detail (or a tab switch) over an older one
 
@@ -1931,8 +1937,11 @@ async function listLibrary() {
   const generation = ++dataGeneration;
   $("data-mine").setAttribute("aria-pressed", String(mine));
   $("data-public").setAttribute("aria-pressed", String(!mine));
-  for (const kind of ["data", "configs"]) $(`shelf-${kind}`).setAttribute("aria-pressed", String(shelfKind === kind));
+  for (const kind of ["data", "configs", "tools"]) $(`shelf-${kind}`).setAttribute("aria-pressed", String(shelfKind === kind));
+  $("upload").hidden = shelfKind === "tools" && !NAMESPACES.includes(PLATFORM);   // tools: tool-authors add them
+  $("usage").hidden = shelfKind !== "data";
   if (shelfKind === "configs") return listConfigs(mine, generation);
+  if (shelfKind === "tools") return listTools(mine, generation);
   // the usage is its own call: without `downloads`, or with the bucket down, /ogc can't say it, and the list still shows
   api.usage().then((usage) => {
     if (generation !== dataGeneration) return;
@@ -1990,6 +1999,74 @@ async function listConfigs(mine, generation) {
   }
 }
 
+/** The Library's tools: one row per id, its newest version on show, with its inputs → outputs. */
+async function listTools(mine, generation) {
+  try {
+    const rows = shelf(await api.tools(), NAMESPACES, mine);
+    if (generation !== dataGeneration) return;
+    answered();
+    $("data-list").replaceChildren(...rows.map((versions) => libraryRow(versions[0],
+      ` · ${toolFlow(versions[0])}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`, () => showTool(versions, mine))));
+    if (!rows.length) {
+      $("data-list").textContent = !mine ? "No public tools yet."
+        : NAMESPACES.includes(PLATFORM) ? "No tools of yours yet: + Add… one from a container image." : "Tools are added by tool-authors.";
+    }
+  } catch (err) {
+    if (generation !== dataGeneration) return;
+    $("data-list").replaceChildren();
+    failed(err);
+  }
+}
+
+/** A tool in the Library's detail pane: about it, its versions (the user's own can be withdrawn), the picked
+ *  version's image, inputs, outputs and resources, and a way onto the canvas. */
+function showTool(versions, mine, picked = versions[0]) {
+  datumGeneration += 1;
+  const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const head = el("div");
+  head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
+              el("p", [picked.description, picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+  const ports = (list) => {
+    const ul = el("ul", "", "results");
+    ul.append(...(list?.length ? list.map((port) => {
+      const li = el("li");
+      li.append(el("span", port.name, "num"), el("span", ` ${portLine(port)}`, "muted small"));
+      if (port.description) li.title = port.description;
+      return li;
+    }) : [el("li", "none", "muted small")]));
+    return ul;
+  };
+  const runs = [`cpu ${picked.cpu ?? DEFAULTS.cpu}`, `${picked.ram_mb ?? DEFAULTS.ram_mb} MB`, picked.network && "reads the internet",
+    picked.memoizable && "same inputs give the same outputs", `runs on ${(picked.runs_on ?? DEFAULTS.runs_on).join(" and ") || "nothing"}`];
+  const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
+  use.addEventListener("click", () => {
+    view("build");
+    if (placeTool(picked)) say(`${picked.id}@${picked.version} is on the canvas: link its inputs and outputs`);
+  });
+  $("datum").replaceChildren(head, el("h5", "Versions"), versionList(versions, mine, picked, showTool),
+    el("h5", "Image"), el("p", picked.image, "num small"), el("h5", "Inputs"), ports(picked.inputs),
+    el("h5", "Outputs"), ports(picked.outputs), el("h5", "Resources"), el("p", runs.filter(Boolean).join(" · "), "muted small"), use);
+}
+
+/** An entry's versions, newest first, each pickable (`show(versions, mine, v)`); the user's own can be withdrawn. */
+function versionList(versions, mine, picked, show) {
+  const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const list = el("ul", "", "results versions");
+  for (const v of versions) {
+    const li = el("li"), pick = Object.assign(el("button", v.version, "small"), { type: "button" });
+    pick.setAttribute("aria-pressed", String(v === picked));
+    pick.addEventListener("click", () => show(versions, mine, v));
+    li.append(pick, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
+    if (mine) {
+      const withdraw = Object.assign(el("button", "Withdraw", "small danger"), { type: "button" });
+      withdraw.addEventListener("click", () => withdrawEntry(v, withdraw));
+      li.append(withdraw);
+    }
+    list.append(li);
+  }
+  return list;
+}
+
 /** A config in the Library's detail pane: about it, its versions (the user's own can be withdrawn), the settings of
  *  `picked` as an outline, and a way onto the canvas. */
 function showConfig(versions, mine, picked = versions[0]) {
@@ -1999,19 +2076,7 @@ function showConfig(versions, mine, picked = versions[0]) {
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
               el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`,
                        picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
-  const list = el("ul", "", "results versions");
-  for (const v of versions) {
-    const li = el("li"), pick = Object.assign(el("button", v.version, "small"), { type: "button" });
-    pick.setAttribute("aria-pressed", String(v === picked));
-    pick.addEventListener("click", () => showConfig(versions, mine, v));
-    li.append(pick, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
-    if (mine) {
-      const withdraw = Object.assign(el("button", "Withdraw", "small danger"), { type: "button" });
-      withdraw.addEventListener("click", () => withdrawConfig(v, withdraw));
-      li.append(withdraw);
-    }
-    list.append(li);
-  }
+  const list = versionList(versions, mine, picked, showConfig);
   const use = Object.assign(el("button", "Use in the pipeline", "primary"), { type: "button" });
   use.addEventListener("click", () => {
     view("build");
@@ -2022,16 +2087,19 @@ function showConfig(versions, mine, picked = versions[0]) {
   drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
 }
 
-/** Withdraws one of the user's config versions, after asking: it leaves listings, past runs keep it. */
-async function withdrawConfig(entry, button) {
-  if (!confirm(`Withdraw ${entry.id}@${entry.version}? It leaves the library and can't be picked for new runs; ` +
-               "pipelines and runs that name it keep it. Its version number can't be published again.")) return;
+/** Withdraws one of the user's config or tool versions, after asking: it leaves listings, past runs keep it. */
+async function withdrawEntry(entry, button) {
+  const what = entry.kind === "tool"
+    ? "It leaves the library and new pipelines can't use it; the registry refuses while a pipeline uses it."
+    : "It leaves the library and can't be picked for new runs; pipelines and runs that name it keep it.";
+  if (!confirm(`Withdraw ${entry.id}@${entry.version}? ${what} Its version number can't be published again.`)) return;
   button.disabled = true;                                   // one withdrawal per click
+  const generation = datumGeneration;
   try {
     await api.withdraw(idParts(entry.id), entry.version);
     answered();
     say(`withdrew ${entry.id}@${entry.version}`);
-    $("datum").replaceChildren();
+    if (generation === datumGeneration) $("datum").replaceChildren();   // not another entry opened meanwhile
     listLibrary();
     refreshCatalogue();
   } catch (err) {
@@ -2242,8 +2310,10 @@ async function addTool(form) {
     answered();
     $("upload-dialog").close();
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is in Build's Tools");
+        "it is in Build's Tools and the Library");
     refreshCatalogue();
+    if (shelfKind === "tools") { datumGeneration += 1; $("datum").replaceChildren(); }   // its versions changed
+    listLibrary();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
   } finally {
@@ -2722,11 +2792,12 @@ function wire() {
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
   $("refresh-data").addEventListener("click", listLibrary);
-  $("upload").addEventListener("click", () => openUpload(shelfKind === "configs" ? "config" : "data"));
+  $("upload").addEventListener("click", () => openUpload({ configs: "config", tools: "tool" }[shelfKind] ?? "data"));
   const shelfTab = (kind) => { shelfKind = kind; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
   $("shelf-data").addEventListener("click", () => shelfTab("data"));
   $("shelf-configs").addEventListener("click", () => shelfTab("configs"));
-  $("lib-add").addEventListener("click", () => openUpload(libraryKind === "configs" ? "config" : "data"));
+  $("shelf-tools").addEventListener("click", () => shelfTab("tools"));
+  $("lib-add").addEventListener("click", () => openUpload({ configs: "config", tools: "tool" }[libraryKind] ?? "data"));
   $("add-kind").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-kind]");
     if (b && !b.disabled) setAddKind(b.dataset.kind);
