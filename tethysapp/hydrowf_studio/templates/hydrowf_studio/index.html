@@ -66,6 +66,9 @@
 					</section>
 					<section class="runs-only" aria-label="Runs">
 						<h3>Runs <button id="refresh-jobs" class="small">Refresh</button></h3>
+						<label class="jobs-filter"><span class="muted small">show</span> <select id="jobs-filter" aria-label="Show runs that are">
+							<option value="">all runs</option><option value="running">running</option><option value="failed">failed</option><option value="successful">succeeded</option>
+						</select></label>
 						<div id="jobs" class="job-list"></div>
 					</section>
 				</aside>

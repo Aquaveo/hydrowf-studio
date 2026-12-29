@@ -24,6 +24,8 @@ button:hover:not(:disabled), .button:hover { border-color: var(--rule); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .bar > button[aria-disabled="true"] { opacity: .55; }     /* Publish with problems: focusable, says why, shows where */
 .field-help { display: block; color: var(--muted); font-size: 12px; margin: 1px 0 4px; max-width: 60ch; }
+.job-view .actions { display: flex; gap: 8px; padding: 0; margin: 12px 0 8px; }
+.jobs-filter { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 12px; }
 dl.summary dt { color: var(--muted); }
 dl.summary dd { margin: 0; overflow-wrap: anywhere; }

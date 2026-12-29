@@ -105,7 +105,11 @@ const editor = new Editor($("canvas"), {
     return true;
   },
   onSelect: (selection) => {
-    if ($("studio").dataset.view === "runs") return;       // a run's step: the inspector edits the draft's
+    if ($("studio").dataset.view === "runs") {             // a run's step: its log and inputs, not the draft's form
+      const step = selection?.kind === "step" && state.job ? runStepKey(state.job, selection.id) : null;
+      if (step && state.job.logStep !== step) openStepLog(state.job, step);
+      return;
+    }
     const before = state.selected?.id;
     state.selected = selection;
     panel();
@@ -1565,7 +1569,14 @@ async function listJobs() {
     answered();
     const running = jobs.filter((job) => ACTIVE.includes(job.status)).length;
     $("runs-count").textContent = running ? `· ${running} running` : "";
-    $("jobs").replaceChildren(...jobs.map((job) => {
+    const want = $("jobs-filter").value;                    // all, or one status ("running" takes accepted too)
+    const shown = jobs.filter((job) => !want || (want === "running" ? ACTIVE.includes(job.status) : job.status === want));
+    if (!shown.length) {
+      $("jobs").replaceChildren(Object.assign(document.createElement("p"), { className: "muted small",
+        textContent: jobs.length ? "No run has that status." : "No runs yet: publish a pipeline and press Run…" }));
+      return;
+    }
+    $("jobs").replaceChildren(...shown.map((job) => {
       const item = document.createElement("button");
       item.className = `job status-${job.status}`;
       item.innerHTML = "<strong class='num'></strong><small></small>";
@@ -1600,6 +1611,7 @@ async function showJob(id) {
   state.job = { id, generation, record: null, steps: {}, kept: [], paused: null, ...handledOf(id), results: null,
                 logStep: null, log: null, logError: "", logScroll: null };   // the open step log: its read, its place
   editor.fitView();                                         // its statuses are on the steps: show them all
+  $("job").replaceChildren(Object.assign(document.createElement("p"), { className: "muted", textContent: "Opening the run…" }));
   await pollJob(state.job);
 }
 
@@ -1625,6 +1637,10 @@ async function pollJob(job) {
     const branches = answer.branches && typeof answer.branches === "object" ? answer.branches : {};   // copy -> {step, config}
     Object.assign(job, { record, steps, kept, paused, results, pipeline, inputs, branches });
     answered();
+    if (record.status === "failed" && !job.logStep && !job.failureShown) {   // why it failed, without a search
+      job.failureShown = true;
+      job.logStep = Object.keys(steps).find((k) => steps[k] === "failed") ?? null;
+    }
     if (job.logStep) await readLog(job, current);
   } catch (err) {
     if (!current()) return;
@@ -1649,6 +1665,20 @@ async function readLog(job, current = () => state.job === job) {
     failed(err, (text) => { job.logError = text; });          // a 401 also shows the login link
   }
 }
+
+/** Shows `step`'s log (and inputs) in the open run, or none; read now, followed while the run polls. */
+async function openStepLog(job, step) {
+  Object.assign(job, { logStep: step, log: null, logError: "", logScroll: null });
+  delete $("job").querySelector(".step-log pre")?.dataset.placed;   // the old step's place isn't this one's
+  jobPanel();
+  if (!step) return;
+  await readLog(job);
+  if (state.job === job) jobPanel();
+}
+
+/** The run's own name for a step drawn on its canvas: itself, or its first copy when it ran once per config. */
+const runStepKey = (job, name) => (name in job.steps ? name
+  : Object.keys(job.steps).find((k) => job.branches?.[k]?.step === name) ?? null);
 
 function jobPanel() {
   const job = state.job;
@@ -1676,14 +1706,10 @@ function jobPanel() {
     open.title = job.logStep === step ? "Close its log" : "Show its log";
     const branch = job.branches?.[step];                    // a copy of a step run once per config: which one
     open.textContent = `${step}: ${status}${branch ? ` · ${branch.config}` : ""}`;
-    open.addEventListener("click", async () => {
-      const opening = job.logStep !== step;
-      Object.assign(job, { logStep: opening ? step : null, log: null, logError: "", logScroll: null });
-      delete box.querySelector(".step-log pre")?.dataset.placed;   // the old step's place isn't this one's
-      jobPanel();
-      if (!opening) return;
-      await readLog(job);
-      if (state.job === job) jobPanel();
+    open.addEventListener("click", () => {
+      if (job.logStep === step) return openStepLog(job, null);
+      editor.select({ kind: "step", id: branch?.step ?? step });   // shown on the canvas too: it opens the log
+      if (job.logStep !== step) openStepLog(job, step);        // a step the canvas doesn't draw
     });
     li.append(open);
     return li;
@@ -1703,7 +1729,17 @@ function jobPanel() {
       : "Start a new run of this version (this run's values weren't recorded: its fields show the defaults)";
     again.addEventListener("click", () => runDialog(`${P.ogcId(job.pipeline.id)}@${job.pipeline.version}`,
                                                     job.inputs ?? {}, runDraft(job), "this run's"));
-    box.append(again);
+    const build = document.createElement("button");
+    build.textContent = "Open in Build";
+    build.title = "Open this version in Build, to copy it and change what failed or what to try next";
+    build.addEventListener("click", () => {
+      const ran = state.pipelineVersions.find((p) => p.id === job.pipeline.id && p.version === job.pipeline.version);
+      if (!ran) return say(`${job.pipeline.id}@${job.pipeline.version} is no longer in the registry`, "error");
+      openPublished(ran);
+      view("build");
+    });
+    box.append(Object.assign(document.createElement("menu"), { className: "actions" }));
+    box.lastChild.append(again, build);
   }
   const dismiss = document.createElement("button");
   dismiss.className = "danger";
@@ -1974,9 +2010,14 @@ function resultList(job) {
       a.rel = "noopener noreferrer";
       item.append(a, " ");
     }
-    const address = document.createElement("code");
-    address.textContent = link?.s3 ?? link?.href ?? "";
-    item.append(address);
+    const where = link?.s3 ?? link?.href ?? "";
+    if (where) {                                              // the storage address: for scripts, not to read
+      const copy = Object.assign(document.createElement("button"), { type: "button", className: "small", title: where,
+                                                                      textContent: "Copy address" });
+      copy.addEventListener("click", () => navigator.clipboard.writeText(where)
+        .then(() => say(`copied ${where}`), () => say(`can't copy here: ${where}`, "error")));
+      item.append(copy);
+    }
     if (Array.isArray(link?.files) && link.files.length) item.append(` (${link.files.length} files${link.truncated ? "+" : ""})`);
     if (Object.hasOwn(saveable, name)) {
       const save = document.createElement("button");
@@ -2873,6 +2914,7 @@ function wire() {
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); });
   $("refresh-jobs").addEventListener("click", listJobs);
+  $("jobs-filter").addEventListener("change", listJobs);
   $("refresh-data").addEventListener("click", listLibrary);
   $("upload").addEventListener("click", () => openUpload({ configs: "config", tools: "tool" }[shelfKind] ?? "data"));
   const shelfTab = (kind) => { shelfKind = kind; datumGeneration += 1; $("datum").replaceChildren(); listLibrary(); };
