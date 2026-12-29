@@ -40,10 +40,6 @@ export function fileLinks(detail, hrefFor) {
            truncated: detail.truncated === true, unreadable: detail.hosted === true && detail.files === null };
 }
 
-/** The data a tab shows: Mine is /data?owner=me as it is; Shared & public is all group and public data the user
- *  may use, their own included (the page doesn't know their id; their own opens without Delete there). */
-export const sharedOrPublic = (entries) => entries.filter((entry) => entry.visibility === "public" || entry.visibility === "group");
-
 /** What deleting said: the files deleted, or kept because other data of the user's still uses them. */
 export function deletedText(id, version, answer) {
   const kept = Array.isArray(answer?.kept_for) ? answer.kept_for : [];

@@ -41,7 +41,7 @@ Generic: nothing here knows a model; kinds, tags and datatypes come from the reg
 - **Mine / Public:** Build's collapsible groups stay (Mine first). They show both at once, which building needs (your
   own config next to the public tool that reads it). This differs from the mockup's toggle on purpose; the groups
   already remember which is closed.
-- **Add ▾** sits beside the search box (Build) and the Refresh button (the Library, until step 4). Its menu is a `popover` with buttons, like the pipeline menu. The menu offers
+- **Add ▾** sits beside the search box. Its menu is a `popover` with buttons, like the pipeline menu. The menu offers
   every kind, whatever tab is on show; Tool shows only for tool-authors (a hint: the registry decides).
 - **Search box:** `#tool-filter` becomes a box holding the picked tag chips and the text input. Typing offers up to 8
   matching tags of the kind on show (official ones first) under the box; Enter or a click picks one, Backspace in an
@@ -96,7 +96,8 @@ The API stays `withdraw` (the registry's word); only what users read changes.
    `showTool`, `showConfig`, `showDatum` and a pipeline's details drawn into the panel; storage use at the list foot.
 4. **Remove the Library view:** header Build · Runs; `#view-data`, the data view, `listLibrary` and its shelf code
    go. Before removing it, check that Build's catalogue lists everything the Library's Mine lists (private data,
-   configs, tools) and close any gap.
+   configs, tools) and close any gap. (Checked 2026-12-29: tools and configs came from the same calls; data, /ogc's
+   `data/` against the registry's `entries/?kind=data`, matched entry for entry, 13 and 13, the 6 of Mine among them.)
 
 Later: "Save as config" on a run's output opens the same Add dialog (studio leftovers task).
 

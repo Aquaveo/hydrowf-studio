@@ -114,30 +114,11 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
 
-/** The configs or tools as the Library view lists them: one row per id, its versions newest first ([newest, …]), only the
- *  user's own (`mine`, in one of their namespaces) or the rest, by the newest version's title or id. The platform's
- *  entries are in the rest too, so a tool-author (whose namespaces hold PLATFORM) still finds them under Public. */
-export function shelf(entries, namespaces, mine) {
-  const byId = new Map();
-  for (const e of entries) byId.set(e.id, [...(byId.get(e.id) ?? []), e]);
-  const name = (versions) => (versions[0].title || versions[0].id).toLowerCase();
-  return [...byId.values()].map((versions) => versions.sort((a, b) => P.byVersion(b, a)))
-    .filter((versions) => (mine ? namespaces.includes(namespace(versions[0]))
-      : !namespaces.includes(namespace(versions[0])) || namespace(versions[0]) === PLATFORM))
-    .sort((a, b) => name(a).localeCompare(name(b)));
-}
-
 /** An entry on show in the panel: its versions, newest first, and the one to show: `version` while it is there, else
  *  the newest (that one was removed), else null (the entry is gone). */
 export function entryOnShow(entries, id, version) {
   const versions = entries.filter((e) => e.id === id).sort((a, b) => P.byVersion(b, a));
   return { versions, picked: versions.find((v) => v.version === version) ?? versions[0] ?? null };
-}
-
-/** A tool's row in the Library: its input names → output names ("gpkg, basin_id → clipped"). */
-export function toolFlow(tool) {
-  const names = (ports) => (ports ?? []).map((p) => p.name).join(", ") || "nothing";
-  return `${names(tool.inputs)} → ${names(tool.outputs)}`;
 }
 
 /** A port as a tool's pane lists it: its type, what it carries (datatype, formats, schema versions, values), and

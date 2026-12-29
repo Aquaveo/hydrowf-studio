@@ -4,9 +4,9 @@
 import { Api, ApiError, newest } from "./api.js";
 import { Editor, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, entryOnShow, fitLink, groups, matches, portLine, shelf, stepsUsing, tagChoices, tagSuggestions, toolFits, toolFlow,
+import { PLATFORM, dataFits, entryOnShow, fitLink, groups, matches, portLine, stepsUsing, tagChoices, tagSuggestions, toolFits,
   withoutLastWord } from "./library.js";
-import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "./data.js";
+import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
   withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
@@ -238,18 +238,19 @@ function show() {
   if (viewing) configView();
 }
 
-/** The page shows one view: "build" (library, canvas, inspector), "runs" (runs, canvas, a run) or "data". Only the
+/** The page shows one view: "build" (library, canvas, inspector) or "runs" (runs, canvas, a run). Only the
  *  user switches it: the page never moves them away from what they are doing. */
 function view(name) {
   closeConfigView();
   say("");                                                  // what was said was about the view left
   $("studio").dataset.view = name;
   $("root").dataset.view = name;                            // the header's Build-only actions
-  for (const v of ["build", "runs", "data"]) {
+  for (const v of ["build", "runs"]) {
     if (v === name) $(`view-${v}`).setAttribute("aria-current", "page");
     else $(`view-${v}`).removeAttribute("aria-current");
   }
-  if (name !== "data") { canvas(); editor.fitView(); }      // build and runs draw different pipelines
+  canvas();                                                 // build and runs draw different pipelines
+  editor.fitView();
   if (name === "runs" && state.job) jobPanel();             // an open log gets its place back, now it has a size
 }
 
@@ -1756,7 +1757,7 @@ async function pollJob(job) {
   jobPanel();
   canvas();                                                 // the statuses only: the side panel keeps what's typed
   if (ACTIVE.includes(job.record?.status)) pollTimer = setTimeout(() => pollJob(job), POLL_MS);
-  else if (finished) { listJobs(); listLibrary(); }            // it ended while shown: the counts and storage changed
+  else if (finished) { listJobs(); readUsage(); }              // it ended while shown: the counts and storage changed
 }
 
 /** The open step's log, read into the job; a failure is noted under the log, the job's own view carries on. */
@@ -2099,7 +2100,7 @@ function openPublish(job, ref, made = null) {
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
       job.published.add(ref);
       if (state.job === job) jobPanel();
-      listLibrary();
+      refreshCatalogue();                                     // the library's Data has it
     } catch (err) {
       failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
     } finally {
@@ -2187,99 +2188,7 @@ function resultList(job) {
   return list;
 }
 
-// ---- data: the user's own and public data sources (/ogc's /data), their files and catalog links
-
-let dataMine = true;
-let shelfKind = "data";                                     // what the Library view lists: "data", "configs" or "tools"
-let dataGeneration = 0;                                     // a newer listing wins over a slower older one
-const loads = new WeakMap();                                // a detail box -> its latest load: a newer detail (or a tab switch) wins there
-function nextLoad(box) { const n = (loads.get(box) ?? 0) + 1; loads.set(box, n); return n; }
-
-async function listLibrary() {
-  const mine = dataMine;
-  datumCache.clear();                                       // Refresh reads the details again too
-  const generation = ++dataGeneration;
-  $("data-mine").setAttribute("aria-pressed", String(mine));
-  $("data-public").setAttribute("aria-pressed", String(!mine));
-  for (const kind of ["data", "configs", "tools"]) $(`shelf-${kind}`).setAttribute("aria-pressed", String(shelfKind === kind));
-  $("usage").hidden = shelfKind !== "data";
-  if (shelfKind === "configs") return listConfigs(mine, generation);
-  if (shelfKind === "tools") return listTools(mine, generation);
-  // the usage is its own call: without `downloads`, or with the bucket down, /ogc can't say it, and the list still shows
-  api.usage().then((usage) => {
-    if (generation !== dataGeneration) return;
-    $("usage").textContent = usageText(usage) + (atQuota(usage) ? ": new runs and uploads are refused until you delete some" : "");
-    quota(usage);
-  }, () => {
-    if (generation !== dataGeneration) return;
-    $("usage").textContent = "storage use can't be read right now";
-    $("quota-text").textContent = "unknown";
-  });
-  try {
-    const entries = await api.data(mine);
-    if (generation !== dataGeneration) return;
-    answered();
-    const shown = mine ? entries : sharedOrPublic(entries);
-    $("data-list").replaceChildren(...shown.map((entry) =>
-      libraryRow(entry, ` · ${entry.type?.id ?? ""} · ${entry.visibility}`, () => showDatum(entry, mine))));
-    if (!shown.length) $("data-list").textContent = mine ? "Nothing yet: keep an output when you run, then publish it." : "No public data yet.";
-  } catch (err) {
-    if (generation !== dataGeneration) return;
-    $("data-list").replaceChildren();                       // not the other tab's list under this tab's button
-    failed(err);
-  }
-}
-
-/** A row of the Library's list: the entry's title, its id@version and `detail`; pressing it marks it and calls `pick`. */
-function libraryRow(entry, detail, pick) {
-  const item = document.createElement("button");
-  item.className = "job";
-  item.innerHTML = "<strong></strong><small><span class='num'></span><span></span></small>";
-  item.querySelector("strong").textContent = entry.title || entry.id;
-  item.querySelector("small .num").textContent = `${entry.id}@${entry.version}`;
-  item.querySelector("small span:last-child").textContent = detail;
-  item.addEventListener("click", () => {
-    for (const row of $("data-list").children) row.setAttribute("aria-pressed", String(row === item));
-    pick();
-  });
-  return item;
-}
-
-/** The Library's configs: one row per id (library.js shelf), its newest version on show. */
-async function listConfigs(mine, generation) {
-  try {
-    const rows = shelf(await api.configs(), NAMESPACES, mine);
-    if (generation !== dataGeneration) return;
-    answered();
-    $("data-list").replaceChildren(...rows.map((versions) => libraryRow(versions[0],
-      ` · follows ${versions[0].type?.id ?? "?"}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`,
-      () => showConfig(versions, mine))));
-    if (!rows.length) $("data-list").textContent = mine ? "No configs yet: Add › Config… adds one from a JSON or YAML file." : "No public configs yet.";
-  } catch (err) {
-    if (generation !== dataGeneration) return;
-    $("data-list").replaceChildren();
-    failed(err);
-  }
-}
-
-/** The Library's tools: one row per id, its newest version on show, with its inputs → outputs. */
-async function listTools(mine, generation) {
-  try {
-    const rows = shelf(await api.tools(), NAMESPACES, mine);
-    if (generation !== dataGeneration) return;
-    answered();
-    $("data-list").replaceChildren(...rows.map((versions) => libraryRow(versions[0],
-      ` · ${toolFlow(versions[0])}${versions.length > 1 ? ` · ${versions.length} versions` : ""}`, () => showTool(versions, mine))));
-    if (!rows.length) {
-      $("data-list").textContent = !mine ? "No public tools yet."
-        : NAMESPACES.includes(PLATFORM) ? "No tools of yours yet: Add › Tool… adds one from a container image." : "Tools are added by tool-authors.";
-    }
-  } catch (err) {
-    if (generation !== dataGeneration) return;
-    $("data-list").replaceChildren();
-    failed(err);
-  }
-}
+// ---- an entry's details in the panel: a tool, config, data or pipeline of the list, its versions and files
 
 /** "Add to pipeline" in an entry's details; off, saying why, while a published pipeline is on show (`add` null). */
 function addToPipeline(add) {
@@ -2341,15 +2250,6 @@ function toolDetails(versions, mine, picked, pick, add) {
     el("h5", "Outputs"), ports(picked.outputs), el("h5", "Resources"), el("p", runs.filter(Boolean).join(" · "), "muted small")];
 }
 
-/** A tool in the Library view's detail pane, with a way onto Build's canvas. */
-function showTool(versions, mine, picked = versions[0]) {
-  nextLoad($("datum"));
-  $("datum").replaceChildren(...toolDetails(versions, mine, picked, (v) => showTool(versions, mine, v), () => {
-    view("build");
-    if (placeTool(picked)) say(`${picked.id}@${picked.version} is on the canvas: link its inputs and outputs`);
-  }));
-}
-
 /** An entry's versions, newest first, each pickable (`pick(v)`); the user's own can be removed. */
 function versionList(versions, mine, picked, pick) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
@@ -2386,15 +2286,6 @@ function configDetails(versions, mine, picked, pick, add, openFull = null) {
           el("h5", `Settings of ${picked.version}`), settings, ...(full ? [full] : [])];
 }
 
-/** A config in the Library view's detail pane, with a way onto Build's canvas. */
-function showConfig(versions, mine, picked = versions[0]) {
-  nextLoad($("datum"));                                     // a data detail still loading lands nowhere
-  $("datum").replaceChildren(...configDetails(versions, mine, picked, (v) => showConfig(versions, mine, v), () => {
-    view("build");
-    if (placeData(picked)) say(`${picked.id}@${picked.version} is on the canvas: drag it to the input it feeds`);
-  }));
-}
-
 /** A published pipeline's details: about it, its versions (`pick(v)` shows one), and Open (as published: run it, or
  *  copy it to change). */
 function pipelineDetails(versions, picked, pick) {
@@ -2409,23 +2300,21 @@ function pipelineDetails(versions, picked, pick) {
   return [head, actions, el("h5", "Versions"), versionList(versions, false, picked, pick)];
 }
 
-/** Withdraws one of the user's config or tool versions, after asking: it leaves listings, past runs keep it. */
+/** Removes one of the user's config or tool versions, after asking: it leaves the list, past runs keep it. */
 async function withdrawEntry(entry, button) {
   const what = entry.kind === "tool"
     ? "It leaves every list and new pipelines can't use it; the registry refuses while a pipeline uses it."
     : "It leaves every list and can't be picked for new runs; pipelines and runs that name it keep it.";
   if (!confirm(`Remove ${entry.id}@${entry.version}? ${what} Its version number can't be published again.`)) return;
   button.disabled = true;                                   // one withdrawal per click
-  const pane = $("datum"), generation = loads.get(pane);
   try {
     await api.withdraw(idParts(entry.id), entry.version);
     answered();
     say(`removed ${entry.id}@${entry.version}`);
-    if (loads.get(pane) === generation) pane.replaceChildren();   // not another entry opened meanwhile
-    listLibrary();
     refreshCatalogue();                                     // Build's panel moves to the newest version left
   } catch (err) {
-    failed(err, say, "it may be removed already: Refresh shows");
+    failed(err, say, "it may be removed already");
+    refreshCatalogue();                                     // the panel shows what is left
     button.disabled = false;
   }
 }
@@ -2449,22 +2338,13 @@ function quota(usage) {
   $("quota-text").textContent = usage.quota != null ? `${size(usage.total)} / ${size(usage.quota)}` : size(usage.total);
 }
 
-/** Data in the Library view's detail pane. */
-function showDatum(entry, mine) {
-  return datumDetails($("datum"), entry, mine, { add: (detail) => {
-    view("build");
-    if (placeData(state.dataSources.find((e) => P.key(e) === P.key(detail)) ?? detail)) say(`${detail.id}@${detail.version} is on the canvas`);
-  } });
-}
-
 const datumCache = new Map();                               // id@version -> its detail (files), read once: a redraw shows it again
 
 /** Data's details into `box`: about it, Add to pipeline (`add(detail)`; null is off, while a published pipeline is on
  *  show), its `versions` (`pick(v)` shows one), catalog links, files, and (`mine`)
- *  Delete. Its files are read from /ogc; a newer call (another entry, a redraw) wins. */
+ *  Delete. Its files are read from /ogc once (datumCache); a redraw makes a new box, so an older load lands off the page. */
 async function datumDetails(box, entry, mine, { versions = null, pick = null, add = null } = {}) {
   const parts = idParts(entry.id);
-  const generation = nextLoad(box);                         // a load still in flight for this box lands nowhere
   if (!parts) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "field-problem", textContent: `${entry.id} isn't a data id the studio can open` }));
   const k = P.key(entry);
   const loading = document.createElement("p");
@@ -2477,7 +2357,6 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
   const forget = () => { if (datumCache.get(k) === asked) datumCache.delete(k); };   // not a newer ask's answer
   try { detail = await asked; } catch (err) {
     forget();                                               // asked again next time
-    if (loads.get(box) !== generation) return;
     failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
       const problem = document.createElement("p");
       problem.className = "field-problem";
@@ -2488,7 +2367,6 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
     return;
   }
   if (fileLinks(detail, () => null).unreadable) forget();   // storage down: asked again next time
-  if (loads.get(box) !== generation) return;              // another entry was opened, or the tab changed
   answered();
   box.replaceChildren();
   const head = document.createElement("div");
@@ -2546,8 +2424,7 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
         answered();
         say(deletedText(detail.id, detail.version, answer));
         datumCache.delete(k);
-        if (loads.get(box) === generation) box.replaceChildren();   // unless another entry is shown by now
-        listLibrary();
+        box.replaceChildren();                              // a box redrawn meanwhile is off the page: no harm
         refreshCatalogue();                                 // Build's list and panel: it is gone
       } catch (err) {
         failed(err, say, "it may be deleted already; deleting again is safe");
@@ -2604,7 +2481,6 @@ async function addConfig(form) {
     say(`published ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
         "it is under Mine in the library's Configs");
     refreshCatalogue();
-    listLibrary();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
   } finally {
@@ -2672,10 +2548,8 @@ async function addTool(form) {
     answered();
     $("upload-dialog").close();
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is in Build's Tools and the Library");
+        "it is under Mine in the library's Tools");
     refreshCatalogue();
-    if (shelfKind === "tools") { nextLoad($("datum")); $("datum").replaceChildren(); }   // its versions changed
-    listLibrary();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
   } finally {
@@ -3022,7 +2896,7 @@ function openUpload(kind) {
       busy(false);
       $("upload-dialog").close();
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
-      listLibrary();
+      refreshCatalogue();                                   // the library's Data has it
     } catch (err) {
       const show = (text) => { error.textContent = text; };
       if (err instanceof ApiError) {
@@ -3096,7 +2970,7 @@ async function refreshCatalogue() {
 /** Whether Delete is meant for the canvas: it is shown, and nothing else (a field, a dialog) has the focus. */
 function deleting() {
   const active = document.activeElement;
-  if ($("studio").dataset.view === "data" || viewing) return false;   // the config view: its block isn't on show
+  if (viewing) return false;                                // the config view: its block isn't on show
   return !active || active === document.body || $("canvas").contains(active);
 }
 
@@ -3106,7 +2980,7 @@ function wire() {
   menu("export", exportDraft);
   $("messages").addEventListener("click", () => say(""));       // the bar stays until replaced or dismissed
   menu("import-button", () => $("import").click());
-  for (const v of ["build", "runs", "data"]) $(`view-${v}`).addEventListener("click", () => view(v));
+  for (const v of ["build", "runs"]) $(`view-${v}`).addEventListener("click", () => view(v));
   $("pipeline-menu").addEventListener("beforetoggle", (e) => {     // under its button: popovers open centred
     if (e.newState !== "open") return;
     const at = $("pipeline-menu-button").getBoundingClientRect();
@@ -3208,12 +3082,7 @@ function wire() {
   $("start-pipelines").addEventListener("click", () => startWith("pipelines"));
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
-  $("refresh-data").addEventListener("click", listLibrary);
-  const shelfTab = (kind) => { shelfKind = kind; nextLoad($("datum")); $("datum").replaceChildren(); listLibrary(); };
-  $("shelf-data").addEventListener("click", () => shelfTab("data"));
-  $("shelf-configs").addEventListener("click", () => shelfTab("configs"));
-  $("shelf-tools").addEventListener("click", () => shelfTab("tools"));
-  for (const id of ["lib-add", "upload"]) $(id).addEventListener("click", (e) => placeAddMenu(e.currentTarget));
+  $("lib-add").addEventListener("click", (e) => placeAddMenu(e.currentTarget));
   $("add-menu").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-add]");
     if (!b || b.disabled) return;
@@ -3257,9 +3126,6 @@ function wire() {
     chosen = selection([...e.target.files], true);
     showChosen();
   });
-  const tab = (mine) => { dataMine = mine; nextLoad($("datum")); $("datum").replaceChildren(); listLibrary(); };
-  $("data-mine").addEventListener("click", () => tab(true));
-  $("data-public").addEventListener("click", () => tab(false));
   $("run-cancel").addEventListener("click", () => $("run-dialog").close());
   $("publish-cancel").addEventListener("click", () => $("publish-dialog").close());
   $("config-cancel").addEventListener("click", () => $("config-dialog").close());
@@ -3334,4 +3200,3 @@ else if (!Object.keys(state.drafts).length) newDraft(); else open(Object.keys(st
 refreshCatalogue();
 document.fonts?.ready.then(() => { refit(); canvas(); });   // titles were trimmed with the fallback font
 listJobs();
-listLibrary();
