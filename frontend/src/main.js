@@ -2224,7 +2224,7 @@ async function withdrawEntry(entry, button) {
 /** The header's storage bar: the total against the quota, full (and red) at the quota. */
 function quota(usage) {
   const share = usage.quota ? Math.min(1, usage.total / usage.quota) : 0;
-  $("quota-fill").style.width = `${Math.round(share * 100)}%`;
+  $("quota-fill").style.width = share > 0 ? `max(2px, ${share * 100}%)` : "0";   // a little stored still shows
   $("quota-fill").classList.toggle("full", atQuota(usage));
   $("quota-text").textContent = usage.quota != null ? `${size(usage.total)} / ${size(usage.quota)}` : size(usage.total);
 }

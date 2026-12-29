@@ -7,7 +7,7 @@
   /* Watershed Atlas: slate boundary ink on map paper, hydrography blue for water (data) and the one action */
   --slate: #22323a; --slate-ink: #eef3f1; --slate-muted: #b9cbd0; --slate-line: #6d8791;
   --bg: #f3f5f2; --panel: #fbfcfb; --sheet: #ffffff; --ink: #1c2a31; --muted: #4f6168; --line: #cfd8d4; --rule: #3d5059;
-  --accent: #1f6fb2; --danger: #a3261c; --ok: #2f7a4f; --run: #8a5a00; --skip: #5f6f75;
+  --accent: #1f6fb2; --danger: #a3261c; --ok: #276b43; --run: #8a5a00; --skip: #56656b;
   --node: #ffffff; --node-head: #d7e6e1; --edge: #1f6fb2; --grid: #dfe6e2; --field: #eef2ef;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   color-scheme: light;
