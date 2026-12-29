@@ -57,16 +57,32 @@ export function openInputs(draft, tools, stepName) {
 /** Whether `tool`, added as a new step, could feed one of the selected step's open inputs (in any format its
  *  output offers) or read one of its outputs: the same check a link drawn on the canvas gets. */
 export function toolFits(draft, tools, stepName, tool, dataSources = []) {
+  return fitLink(draft, tools, stepName, tool, dataSources) !== null;
+}
+
+/** The first link `tool`, added to the draft as P.addStep names it, would make with the selected step: its output
+ *  (in `format`, when it offers several) into one of the step's open inputs, side "before"; else one of the step's
+ *  outputs into its input, side "after". null when it fits neither way. */
+export function fitLink(draft, tools, stepName, tool, dataSources = []) {
   const open = openInputs(draft, tools, stepName);
-  if (!open) return false;
+  if (!open) return null;
   const added = P.addStep(draft, tool);
   const fits = (d, from, to) => !P.linkProblem(d, tools, from, to, dataSources);
-  const feeds = (o, port) => (o.formats?.length ? o.formats : [null]).some((format) =>
-    fits(format ? P.setFormat(added.draft, added.name, o.name, format) : added.draft,
-         { step: added.name, output: o.name }, { step: stepName, port: port.name }));
-  return open.ports.some((port) => tool.outputs.some((o) => feeds(o, port)))
-    || open.tool.outputs.some((o) => tool.inputs.some((port) =>
-      fits(added.draft, { step: stepName, output: o.name }, { step: added.name, port: port.name })));
+  for (const port of open.ports) {
+    for (const o of tool.outputs) {
+      const from = { step: added.name, output: o.name }, to = { step: stepName, port: port.name };
+      const format = (o.formats?.length ? o.formats : [null])
+        .find((f) => fits(f ? P.setFormat(added.draft, added.name, o.name, f) : added.draft, from, to));
+      if (format !== undefined) return { side: "before", from, to, format };
+    }
+  }
+  for (const o of open.tool.outputs) {
+    for (const port of tool.inputs) {
+      const from = { step: stepName, output: o.name }, to = { step: added.name, port: port.name };
+      if (fits(added.draft, from, to)) return { side: "after", from, to, format: null };
+    }
+  }
+  return null;
 }
 
 /** The data sources and configs that could fill one of the selected step's open inputs: "id@version" -> the
