@@ -127,6 +127,13 @@ export function shelf(entries, namespaces, mine) {
     .sort((a, b) => name(a).localeCompare(name(b)));
 }
 
+/** An entry on show in the panel: its versions, newest first, and the one to show: `version` while it is there, else
+ *  the newest (that one was removed), else null (the entry is gone). */
+export function entryOnShow(entries, id, version) {
+  const versions = entries.filter((e) => e.id === id).sort((a, b) => P.byVersion(b, a));
+  return { versions, picked: versions.find((v) => v.version === version) ?? versions[0] ?? null };
+}
+
 /** A tool's row in the Library: its input names → output names ("gpkg, basin_id → clipped"). */
 export function toolFlow(tool) {
   const names = (ports) => (ports ?? []).map((p) => p.name).join(", ") || "nothing";
