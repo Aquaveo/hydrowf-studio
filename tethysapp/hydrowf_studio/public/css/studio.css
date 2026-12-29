@@ -24,14 +24,14 @@ button:hover:not(:disabled), .button:hover { border-color: var(--rule); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .bar > button[aria-disabled="true"] { opacity: .55; }     /* Publish with problems: focusable, says why, shows where */
 .field-help { display: block; color: var(--muted); font-size: 12px; margin: 1px 0 4px; max-width: 60ch; }
-#datum .actions, .job-view .actions { display: flex; gap: 8px; padding: 0; margin: 12px 0 8px; }
+#panel .actions, .job-view .actions { display: flex; gap: 8px; padding: 0; margin: 12px 0 8px; }
 .jobs-filter { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 12px; }
 dl.summary dt { color: var(--muted); }
 dl.summary dd { margin: 0; overflow-wrap: anywhere; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button.danger { color: var(--danger); border-color: var(--danger); }
-.job-view > button.danger, #datum > button.danger { margin-top: 12px; }
+.job-view > button.danger { margin-top: 12px; }
 button.small { padding: 1px 8px; font-size: 12px; }
 select, input, textarea { background: var(--sheet); border: 1px solid #b9c6c1; border-radius: 5px; padding: 5px 8px; }
 input::placeholder, textarea::placeholder { color: #66777d; }
@@ -82,10 +82,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
 [hidden] { display: none !important; }                   /* a class's display never shows what the code hid */
 .studio { flex: 1; display: grid; grid-template-columns: var(--lib-w, 340px) 1fr 380px; position: relative; min-height: 0; }
 .studio.step-open[data-view="build"] { grid-template-columns: var(--lib-w, 340px) 1fr 460px; }
-.studio[data-view="data"] { grid-template-columns: 1fr; }
-.studio[data-view="build"] :is(.runs-only, .data-only),
-.studio[data-view="runs"] :is(.build-only, .data-only),
-.studio[data-view="data"] :is(.left, .canvas-box, .right) { display: none; }
+.studio[data-view="build"] .runs-only,
+.studio[data-view="runs"] .build-only { display: none; }
 /* the header's draft menu and its actions are the Build view's: Runs and Data show another pipeline, or none */
 #root:not([data-view="build"]) .bar .build-only { visibility: hidden; }   /* kept in place: the tabs never move */
 /* the config view (docs/design/config-view.md): in the canvas's and inspector's place while open */
@@ -184,9 +182,6 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .left, .right { background: var(--panel); overflow: auto; padding: 14px 16px 72px; min-height: 0; }   /* room under the message bar */
 .left { border-right: 1px solid var(--line); }
 .right { border-left: 1px solid var(--line); }
-.data-view { display: grid; grid-template-columns: minmax(320px, 440px) 1fr; min-height: 0; }
-.data-list-box { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 16px 72px; overflow: auto; }
-.data-view #datum { padding: 14px 24px 72px; overflow: auto; max-width: 960px; }
 /* the library: the user's own and the public entries as bordered boxes, narrowed by search and tag chips */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 10px; border: 1px solid #b9c6c1; border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 6px 4px; font-weight: 600; color: var(--muted); background: var(--sheet); white-space: nowrap; }
@@ -226,7 +221,6 @@ a { color: var(--accent); text-underline-offset: 2px; }
   touch-action: none; }
 .lib-resize:hover { background: rgb(31 111 178 / .35); }
 .lib-resize:focus-visible { background: rgb(31 111 178 / .35); outline: 2px solid var(--accent); outline-offset: -1px; }
-.studio[data-view="data"] .lib-resize { display: none; }
 .open-view { width: 100%; margin: 4px 0 8px; }
 .open-view + .hint { margin: -4px 0 10px; }
 .tag-chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--ink); font-size: 12px; }
@@ -261,7 +255,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .used:hover { text-decoration: underline; }
 .tool-list, .job-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .tool, .job { text-align: left; display: flex; flex-direction: column; gap: 2px; }
-.job[aria-pressed="true"] { background: var(--node-head); border-color: var(--rule); }   /* the open run, the picked data */
+.job[aria-pressed="true"] { background: var(--node-head); border-color: var(--rule); }   /* the open run */
 .tool small, .job small { color: var(--muted); }
 #template-filter, #tool-filter { width: 100%; }
 .canvas-box { position: relative; min-width: 0; background-color: #eef2ef;
@@ -383,7 +377,7 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .edge.data-edge { stroke-dasharray: 7 5; }
 @media (max-width: 900px) { .studio, .studio.step-open[data-view="build"] { grid-template-columns: 1fr; grid-auto-rows: minmax(300px, auto); }
   .lib-resize { display: none; }
-  .data-view { grid-template-columns: 1fr; } .bar { height: auto; flex-wrap: wrap; padding: 8px 12px; } }
+  .bar { height: auto; flex-wrap: wrap; padding: 8px 12px; } }
 
 /* an id field: the namespace picked, then the name typed */
 .ns-id { display: flex; align-items: center; gap: 4px; }

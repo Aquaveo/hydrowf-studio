@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { atQuota, catalogLinks, deletedText, fileLinks, idParts, sharedOrPublic, size, usageText } from "../src/data.js";
+import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "../src/data.js";
 
 test("sizes read as people read them", () => {
   for (const [bytes, text] of [[0, "0 B"], [999, "999 B"], [1500, "1.5 KB"], [340e6, "340 MB"], [1.25e9, "1.3 GB"],
@@ -41,10 +41,6 @@ test("file links go through the studio (as the user), never /ogc's own hrefs", (
   assert.deepEqual(fileLinks({ hosted: false }, hrefFor), { files: [], truncated: false, unreadable: false });
 });
 
-test("the shared tab shows what others share with a group or publish", () => {
-  const entries = [{ id: "a/x", visibility: "owner" }, { id: "b/y", visibility: "group" }, { id: "c/z", visibility: "public" }];
-  assert.deepEqual(sharedOrPublic(entries).map((l) => l.id), ["b/y", "c/z"]);
-});
 
 test("a delete says when the files stay because other data still uses them", () => {
   assert.equal(deletedText("alice/run", "1.0.0", { deleted: 143, kept_for: [] }), "deleted alice/run@1.0.0 (143 files)");

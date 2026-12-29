@@ -159,28 +159,6 @@ test("with a step selected, a config fits its open config input when the input l
   assert.ok(L.matches(configs[0], "ngen-realization"));                               // found by the schema it follows
 });
 
-test("the Library lists one row per config id, its versions newest first, mine or the rest, by title", () => {
-  const configs = [
-    { id: "alice/basin", version: "0.1.0", title: "Basin" },
-    { id: "bob/zeta", version: "1.0.0", title: "Alpha (bob's)" },
-    { id: "alice/basin", version: "0.10.0", title: "Basin" },
-    { id: "alice/a-run", version: "2.0.0", title: "Zulu run" },
-    { id: "alice/basin", version: "0.2.0", title: "Basin" },
-  ];
-  const rows = L.shelf(configs, ["alice"], true);
-  assert.deepEqual(rows.map((versions) => versions.map((v) => `${v.id}@${v.version}`)),
-    [["alice/basin@0.10.0", "alice/basin@0.2.0", "alice/basin@0.1.0"], ["alice/a-run@2.0.0"]]);
-  assert.deepEqual(L.shelf(configs, ["alice"], false).map((versions) => versions[0].id), ["bob/zeta"]);
-});
-
-test("the platform's entries are public for everyone, a tool-author too, and theirs as well", () => {
-  const tools = [{ id: "hydrowf/subset", version: "0.1.0" }, { id: "alice/mine", version: "1.0.0" }, { id: "bob/x", version: "1.0.0" }];
-  const ids = (rows) => rows.map((versions) => versions[0].id);
-  assert.deepEqual(ids(L.shelf(tools, ["alice", "hydrowf"], true)), ["alice/mine", "hydrowf/subset"]);
-  assert.deepEqual(ids(L.shelf(tools, ["alice", "hydrowf"], false)), ["bob/x", "hydrowf/subset"]);
-  assert.deepEqual(ids(L.shelf(tools, ["alice"], false)), ["bob/x", "hydrowf/subset"]);
-});
-
 test("the entry on show keeps its version across a redraw, moves to the newest when that one is gone, and is none when the entry is", () => {
   const entries = [{ id: "a/x", version: "1.9.0" }, { id: "b/y", version: "1.0.0" }, { id: "a/x", version: "1.10.0" }, { id: "a/x", version: "1.0.0" }];
   const shown = (id, version) => { const { versions, picked } = L.entryOnShow(entries, id, version); return [versions.map((v) => v.version), picked?.version]; };
@@ -189,10 +167,6 @@ test("the entry on show keeps its version across a redraw, moves to the newest w
   assert.deepEqual(shown("c/z", "1.0.0"), [[], undefined]);                            // gone
 });
 
-test("a tool's row reads its inputs → outputs, and says nothing for none", () => {
-  assert.equal(L.toolFlow({ inputs: [{ name: "gpkg" }, { name: "basin_id" }], outputs: [{ name: "clipped" }] }), "gpkg, basin_id → clipped");
-  assert.equal(L.toolFlow({ command: ["/uv"] }), "nothing → nothing");
-});
 
 test("a port's line: type, what it carries, list, optional and default", () => {
   assert.equal(L.portLine({ name: "g", type: "file", data: "hydrowf/hydrofabric", optional: true }), "file · hydrowf/hydrofabric · optional");

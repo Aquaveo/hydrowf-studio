@@ -35,7 +35,6 @@
 				<nav class="views" aria-label="Views">
 					<button id="view-build" aria-current="page">Build</button>
 					<button id="view-runs">Runs <span id="runs-count" class="num"></span></button>
-					<button id="view-data">Library</button>
 				</nav>
 				<span class="spacer"></span>
 				<span class="quota" title="Your storage: runs, kept outputs, data and uploads">
@@ -103,19 +102,6 @@
 						<div id="job" class="job-view"><p class="muted">Pick a run to see its steps; they show on the canvas while its pipeline is open.</p></div>
 					</div>
 				</aside>
-				<section class="data-view data-only" aria-label="Library">
-					<div class="data-list-box">
-						<h3>Library
-							<span class="seg inline" role="group" aria-label="Kind"><button id="shelf-tools" aria-pressed="false">Tools</button><button id="shelf-data" aria-pressed="true">Data</button><button id="shelf-configs" aria-pressed="false">Configs</button></span>
-							<span class="seg inline" role="group" aria-label="Show"><button id="data-mine" aria-pressed="true">Mine</button><button id="data-public" aria-pressed="false">Public</button></span>
-							<button id="refresh-data" class="small">Refresh</button>
-							<button id="upload" class="small add-button" popovertarget="add-menu">Add <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
-						</h3>
-						<p id="usage" class="muted small"></p>
-						<div id="data-list" class="job-list"></div>
-					</div>
-					<div id="datum" class="job-view"><p class="muted">Pick an entry to see it.</p></div>
-				</section>
 			</main>
 			<dialog id="run-dialog">
 				<form id="run-form" method="dialog">
