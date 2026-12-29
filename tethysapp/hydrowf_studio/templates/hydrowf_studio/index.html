@@ -61,10 +61,10 @@
 							<button id="lib-configs" aria-pressed="false">Configs <span id="configs-count" class="num"></span></button>
 							<button id="lib-pipelines" aria-pressed="false">Pipelines <span id="pipelines-count" class="num"></span></button>
 						</div>
-						<div class="lib-search"><input id="tool-filter" type="search" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library">
-							<details id="tag-menu" class="tag-menu" hidden><summary>Tags <span id="tags-picked" class="num"></span></summary>
-								<div><div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged"></div>
-								<button id="tags-clear" type="button" class="small">Clear tags</button></div></details>
+						<div class="lib-search">
+							<div class="tag-search"><span id="search-chips" class="search-chips"></span>
+								<input id="tool-filter" type="search" autocomplete="off" aria-controls="search-suggest" aria-expanded="false" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library: names, ids, datatypes and tags"></div>
+							<div id="search-suggest" class="tag-suggest-list" role="group" aria-label="Tags holding the word typed: pick one" hidden></div>
 							<button id="lib-add" type="button" class="add-button" popovertarget="add-menu">Add <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button></div>
 						<label id="fits-box" class="fits idle"><input id="fits" type="checkbox"> Only what connects to <b id="fits-step"></b></label>
 						<div id="tools" class="library-list"></div>

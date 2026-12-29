@@ -84,9 +84,11 @@ The API stays `withdraw` (the registry's word); only what users read changes.
 
 1. **Words and the Add menu:** §3.3 everywhere; Add ▾ in Build's list and the Library (until step 4); the dialog
    opened on a kind hides its switch.
-2. **Search with tag chips:** the box, suggestions, row tags as buttons; the Tags dropdown removed. Pure parts
-   (suggestions, chip add and drop) in `library.js`, node-tested.
-3. **Entry details in the right panel:** row click shows details, row Add places; `state.selected` entry kind;
+2. **Search with tag chips:** the box, suggestions; the Tags dropdown removed. (Row tags become buttons in step 3,
+   where rows stop being one button.) Pure parts
+   (the suggestions, and the search left once one is picked) in `library.js`, node-tested; adding and dropping a
+   chip is a Set's add and delete, in `main.js`.
+3. **Entry details in the right panel:** row click shows details, row Add places, row tags pick a tag; `state.selected` entry kind;
    `showTool`, `showConfig`, `showDatum` and a pipeline's details drawn into the panel; storage use at the list foot.
 4. **Remove the Library view:** header Build · Runs; `#view-data`, the data view, `listLibrary` and its shelf code
    go. Before removing it, check that Build's catalogue lists everything the Library's Mine lists (private data,
@@ -106,7 +108,7 @@ Later: "Save as config" on a run's output opens the same Add dialog (studio left
 
 ## 6. Tests
 
-- Node (pure): tag suggestions (match, order, limit, already-picked left out), chip add and drop, the entry
+- Node (pure): tag suggestions (match, order, limit, already-picked left out), the search left after a pick, the entry
   selection kept or dropped across a redraw.
 - Pytest: unchanged (no server change). `api/entries` DELETE still answers 204 for Remove.
 - Live, per step: add each kind from the menu; filter by typing, picking and clicking tags; open each kind's details
