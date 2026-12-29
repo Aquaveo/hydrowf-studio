@@ -262,6 +262,11 @@ button.entry.entry-main { width: 100%; }
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 32px 32px; }
 .canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.canvas-start { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); width: min(46ch, 80%); padding: 18px 20px;
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(34, 50, 58, .12); }
+.canvas-start h3 { margin: 0 0 6px; }
+.canvas-start p { margin: 0 0 12px; color: var(--muted); }
+.canvas-start .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; }
 .canvas-tools { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; }
 .canvas-tools .arrange { display: flex; }
 .canvas-tools .arrange button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
