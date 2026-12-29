@@ -2252,8 +2252,15 @@ async function showDatum(entry, mine) {
   head.innerHTML = "<h4></h4><p class='muted small'></p>";
   head.querySelector("h4").textContent = `${detail.title || detail.id} · ${detail.id}@${detail.version}`;
   head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
-                                         detail.visibility].filter(Boolean).join(" · ");
-  box.append(head);
+                                         detail.visibility === "owner" ? "only you" : detail.visibility].filter(Boolean).join(" · ");
+  const actions = Object.assign(document.createElement("menu"), { className: "actions" });   // beside what they act on
+  const use = Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: "Use in the pipeline" });
+  use.addEventListener("click", () => {
+    view("build");
+    if (placeData(state.dataSources.find((e) => P.key(e) === P.key(detail)) ?? detail)) say(`${detail.id}@${detail.version} is on the canvas`);
+  });
+  actions.append(use);
+  box.append(head, actions);
   const links = catalogLinks(entry, STAC_BROWSER);
   if (links.length) {
     const p = document.createElement("p");
@@ -2281,6 +2288,8 @@ async function showDatum(entry, mine) {
     }));
     box.append(list);
     if (truncated) box.append("(more files than shown)");
+    const sized = files.filter((f) => f.size != null);
+    if (sized.length) head.querySelector("p").append(` · ${size(sized.reduce((sum, f) => sum + f.size, 0))}${truncated ? " or more" : ""}`);
   }
   if (mine) {
     const remove = document.createElement("button");
@@ -2301,7 +2310,7 @@ async function showDatum(entry, mine) {
         remove.disabled = false;
       }
     });
-    box.append(remove);
+    actions.append(remove);
   }
 }
 
