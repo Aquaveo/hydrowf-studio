@@ -182,12 +182,12 @@ export class Editor {
                    ...P.dataBlocks(this.draft).map((k) => ({ ...this.at(P.blockId(k)), w: DATA_W, h: DATA_H })),
                    ...P.slots(this.draft, this.tools).map((s) => this.slotAt(s)).filter(Boolean).map((a) => ({ ...a, w: SLOT_W, h: SLOT_H }))];
     if (!boxes.length) return { x: 0, y: 0, k: 1 };
-    const pad = 32;
+    const pad = 32, padTop = 56;                              // the canvas toolbar sits in the top 50px
     // across, a return path's loops reach RETURN past the blocks: the fit keeps them on the canvas too
     const left = Math.min(...boxes.map((b) => b.x)) - RETURN, top = Math.min(...boxes.map((b) => b.y));
     const across = Math.max(...boxes.map((b) => b.x + b.w)) + RETURN - left, down = Math.max(...boxes.map((b) => b.y + b.h)) - top;
-    const k = Math.max(MIN_FIT, Math.min(1, (width - 2 * pad) / across, (height - 2 * pad) / down));
-    return { k, x: Math.max(pad, (width - across * k) / 2) - left * k, y: pad - top * k };
+    const k = Math.max(MIN_FIT, Math.min(1, (width - 2 * pad) / across, (height - pad - padTop) / down));
+    return { k, x: Math.max(pad, (width - across * k) / 2) - left * k, y: padTop - top * k };
   }
 
   /** How much room a pipeline may be laid out in, in canvas units, to fit the canvas at MIN_FIT. */

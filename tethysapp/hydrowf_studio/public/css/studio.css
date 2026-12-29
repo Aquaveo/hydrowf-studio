@@ -87,7 +87,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .studio[data-view="runs"] :is(.build-only, .data-only),
 .studio[data-view="data"] :is(.left, .canvas-box, .right) { display: none; }
 /* the header's draft menu and its actions are the Build view's: Runs and Data show another pipeline, or none */
-#root:not([data-view="build"]) .bar .build-only { display: none; }
+#root:not([data-view="build"]) .bar .build-only { visibility: hidden; }   /* kept in place: the tabs never move */
 /* the config view (docs/design/config-view.md): in the canvas's and inspector's place while open */
 .config-view { display: none; }
 .studio[data-view="build"][data-config] :is(.canvas-box, .right) { display: none; }
@@ -267,7 +267,9 @@ button.entry.entry-main { width: 100%; }
 .canvas-start h3 { margin: 0 0 6px; }
 .canvas-start p { margin: 0 0 12px; color: var(--muted); }
 .canvas-start .actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; }
-.canvas-tools { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px; }
+.canvas-tools { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 8px;
+  padding: 4px 6px; border-radius: 6px; background: rgb(243 245 242 / 0.92); }   /* readable over a panned block */
+.ready { color: var(--ok); }
 .canvas-tools .arrange { display: flex; }
 .canvas-tools .arrange button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .canvas-tools .arrange button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }

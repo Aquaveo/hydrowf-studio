@@ -219,9 +219,10 @@ export function renderStep(container, { step, tool, draft, dataSources, linkChoi
   const { required, optional } = groupFields(fields);
   const needed = fields.filter((f) => (f.mode === "unset" && f.required) || f.problem != null);   // a refused value blocks publishing
   const own = stepProblems(problems, step.name);
-  container.append(el("p", { class: own.length ? "field-problem" : "muted" },
+  const ready = !needed.length && !own.length;
+  container.append(el("p", { class: own.length ? "field-problem" : ready ? "ready" : "muted" },
                       needed.length ? `${needed.length} of ${fields.length} inputs still need a value`
-                        : own.length ? "every input is set; fix the problems below" : "every input is ready"));
+                        : own.length ? "every input is set; fix the problems below" : "✓ every input is ready"));
   if (own.length) container.append(el("ul", { class: "problems" }, ...own.map((p) => el("li", {}, p))));
   const titleOf = (id) => (dataSources ?? []).filter((e) => e.kind === "datatype" && e.id === id).sort(byVersion).at(-1)?.title;
   const row = (field) => inputRow(field, readOnly, onSource, titleOf);
