@@ -2464,17 +2464,19 @@ const datumCache = new Map();                               // id@version -> its
  *  Delete. Its files are read from /ogc; a newer call (another entry, a redraw) wins. */
 async function datumDetails(box, entry, mine, { versions = null, pick = null, add = null } = {}) {
   const parts = idParts(entry.id);
+  const generation = nextLoad(box);                         // a load still in flight for this box lands nowhere
   if (!parts) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "field-problem", textContent: `${entry.id} isn't a data id the studio can open` }));
   const k = P.key(entry);
-  const generation = nextLoad(box);
   const loading = document.createElement("p");
   loading.className = "muted";
   loading.textContent = `Loading ${entry.title || entry.id}…`;
   box.replaceChildren(loading);
   let detail;
   if (!datumCache.has(k)) datumCache.set(k, api.datum(parts, entry.version));
-  try { detail = await datumCache.get(k); } catch (err) {
-    datumCache.delete(k);                                   // asked again next time
+  const asked = datumCache.get(k);
+  const forget = () => { if (datumCache.get(k) === asked) datumCache.delete(k); };   // not a newer ask's answer
+  try { detail = await asked; } catch (err) {
+    forget();                                               // asked again next time
     if (loads.get(box) !== generation) return;
     failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
       const problem = document.createElement("p");
@@ -2485,7 +2487,7 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
     });
     return;
   }
-  if (fileLinks(detail, () => null).unreadable) datumCache.delete(k);   // storage down: asked again next time
+  if (fileLinks(detail, () => null).unreadable) forget();   // storage down: asked again next time
   if (loads.get(box) !== generation) return;              // another entry was opened, or the tab changed
   answered();
   box.replaceChildren();
@@ -2497,6 +2499,8 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
   box.append(head, addToPipeline(add && (() => add(detail))));
   if (versions) {
     box.append(Object.assign(document.createElement("h5"), { textContent: "Versions" }), versionList(versions, false, entry, pick));
+    // drawn after panel() looked for the version picked: focus goes back to it, not the page
+    if (document.activeElement === document.body) box.querySelector(".versions [aria-pressed='true']")?.focus();
   }
   const links = catalogLinks(entry, STAC_BROWSER);
   if (links.length) {
