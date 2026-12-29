@@ -945,6 +945,23 @@ function copyToEdit() {
   $("pipeline-menu-button").focus();                         // the button pressed is gone: focus the copy's name
 }
 
+/** What draft run `job` ran, opened as a new draft of the user's at a version not yet published (named after the
+ *  run's). Published unchanged, step values included, it runs what the job ran: Publish records that, and the job's
+ *  kept outputs can then be published naming it (docs/design/draft-runs.md 5.5). */
+function openWhatRan(job) {
+  const p = job.ran.pipeline;
+  const opened = P.arrange(P.fromPipeline(p), (s) => heightOf(s, state.tools));
+  const d = { ...opened, version: P.nextVersion(p.id, p.version, state.pipelineVersions ?? []), title: opened.title || p.id };
+  newDraft({ ...d, fromRun: { job: job.id, shape: P.pipelineShape(d, state.tools, state.dataSources, { defaults: true }) } });
+  view("build");
+}
+
+/** Publish what draft run `job` ran: opened as a draft (openWhatRan), then the usual Publish dialog. */
+function publishWhatRan(job) {
+  openWhatRan(job);
+  publish();
+}
+
 function newDraft(d = P.emptyDraft()) {
   const key = `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   state.drafts[key] = d;
@@ -1323,13 +1340,17 @@ async function publishConfirmed() {
   const key = state.current;
   const shape = P.pipelineShape(d, state.tools, state.dataSources);
   try {
+    // opened from a draft run and published as it ran (step values too): its kept outputs can name this version
+    const ran = d.fromRun && P.pipelineShape(d, state.tools, state.dataSources, { defaults: true }) === d.fromRun.shape
+      ? d.fromRun.job : null;
     const stored = await api.publish(P.toPipeline(d, state.tools, state.dataSources));
     answered();
     if (state.drafts[key]) {                                  // not deleted meanwhile; Run compares
-      state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape } };
+      state.drafts[key] = { ...state.drafts[key], published: { id: stored.id, version: stored.version, shape, ...(ran ? { ran } : {}) } };
       store();
     }
-    say(`published ${stored.id}@${stored.version}: Run turns on when it can run, within a minute (bump the version to publish changes)`);
+    say(ran ? `published ${stored.id}@${stored.version}, what job ${ran} ran: its kept outputs can be published from Runs within a minute`
+      : `published ${stored.id}@${stored.version}: Run turns on when it can run, within a minute (bump the version to publish changes)`);
     untilRunnable(stored.id, stored.version);
     refreshCatalogue();
   } catch (err) { failed(err); }
@@ -1358,6 +1379,7 @@ async function untilRunnable(id, version) {
     say(`${k} still can't run after three minutes: try Run, it says what is wrong`, "error");
   } finally {
     readying.delete(k);
+    if (state.job?.ran) jobPanel();                         // its kept outputs' Publish waits for this version
     canvas();
   }
 }
@@ -1771,8 +1793,22 @@ function jobPanel() {
     again.title = job.inputs ? "Start a new run of this draft as it ran, with this run's values, to change some"
       : "Start a new run of this draft as it ran (this run's values weren't recorded: its fields show the defaults)";
     again.addEventListener("click", () => runDialog(draftRun(job.ran.pipeline), job.inputs ?? {}, runDraft(job), "this run's"));
+    const opened = document.createElement("button");
+    opened.textContent = "Open as a draft";
+    opened.title = "Open the pipeline this run used as a new draft in Build, to change it or publish it";
+    opened.addEventListener("click", () => {
+      openWhatRan(job);
+      say(`opened what job ${job.id} ran as a draft: publish it unchanged to publish the run's kept outputs`);
+    });
+    const made = P.ranAs(state.drafts, job.id);
+    const publishRan = document.createElement("button");
+    publishRan.textContent = "Publish what ran";
+    publishRan.disabled = Boolean(made);
+    publishRan.title = made ? `Published as ${made.id}@${made.version}`
+      : "Publish the pipeline this run used, as it ran: then its kept outputs can be published";
+    publishRan.addEventListener("click", () => publishWhatRan(job));
     box.append(Object.assign(document.createElement("menu"), { className: "actions" }));
-    box.lastChild.append(again);
+    box.lastChild.append(again, opened, publishRan);
   }
   const dismiss = document.createElement("button");
   dismiss.className = "danger";
@@ -1917,6 +1953,7 @@ function keptList(job) {
   const list = document.createElement("ul");
   const done = job.record.status === "successful";
   const why = ACTIVE.includes(job.record.status) ? "once the job has succeeded" : `the job ${job.record.status}: nothing to publish`;
+  const { made, waiting } = whatRan(job);
   list.append(...job.kept.map((ref) => {
     const item = document.createElement("li");
     const name = document.createElement("code");
@@ -1926,10 +1963,10 @@ function keptList(job) {
     button.textContent = "Publish…";
     const gone = job.deleted.has(ref);
     const published = job.published.has(ref);
-    button.disabled = !done || gone || published || Boolean(job.ran);
-    button.title = gone ? "deleted" : published ? "published: it is your data now" : job.ran ? "a draft run's outputs are published through a published pipeline that runs what it ran: coming next"
-      : done ? "Publish it as a data source of yours" : why;
-    button.addEventListener("click", () => openPublish(job, ref));
+    button.disabled = !done || gone || published || waiting;
+    button.title = gone ? "deleted" : published ? "published: it is your data now" : !done ? why
+      : job.ran && !made ? FIRST_WHAT_RAN : waiting ? WAITING_WHAT_RAN : "Publish it as a data source of yours";
+    button.addEventListener("click", () => (job.ran && !made ? firstWhatRan(job) : openPublish(job, ref, made)));
     const remove = document.createElement("button");
     remove.className = "small danger";
     remove.textContent = "Delete";
@@ -1958,7 +1995,25 @@ function keptList(job) {
   return box;
 }
 
-function openPublish(job, ref) {
+/** For a draft run: the pipeline published from here that runs what it ran (null: none yet), and whether /ogc
+ *  doesn't offer it yet (just published). A published pipeline's run: neither. */
+function whatRan(job) {
+  const made = job.ran ? P.ranAs(state.drafts, job.id) : null;
+  return { made, waiting: Boolean(made) && readying.has(`${made.id}@${made.version}`) };
+}
+
+const FIRST_WHAT_RAN = "Publish what ran first: the published data names the pipeline that made it";
+const WAITING_WHAT_RAN = "What ran is published: this turns on when the run service has it, within a minute";
+
+/** A draft run's output, published or saved before what ran is: publish what ran first, said why. */
+function firstWhatRan(job) {
+  openWhatRan(job);
+  say(`first publish what job ${job.id} ran (unchanged): the data names the pipeline that made it. Then publish the output from Runs`);
+  publish();                                                // a problem it finds is said instead
+}
+
+/** Publish kept output `ref` of `job`; `made` ({id, version}) names the pipeline that runs what a draft run ran. */
+function openPublish(job, ref, made = null) {
   const jobId = job.id;
   const [step, output] = ref.split("/");
   const form = $("publish-form");
@@ -1975,7 +2030,7 @@ function openPublish(job, ref) {
     const start = $("publish-start");
     start.disabled = true;                                    // one publish per click
     try {
-      const stored = await api.publishOutput(jobId, step, output, publishBody(fields));
+      const stored = await api.publishOutput(jobId, step, output, { ...publishBody(fields), ...(made ? { pipeline: made } : {}) });
       answered();
       $("publish-dialog").close();
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
@@ -1993,7 +2048,7 @@ function openPublish(job, ref) {
 }
 
 /** A result saved as a config of the user's (configResults: a file whose datatype names its schema). */
-function openSaveConfig(job, { result, step, output, schema }) {
+function openSaveConfig(job, { result, step, output, schema }, made = null) {
   const form = $("config-form");
   form.reset();                                             // nothing carried over from another result's save
   namespaced(form.elements.id, "", "my-config");
@@ -2009,7 +2064,7 @@ function openSaveConfig(job, { result, step, output, schema }) {
     const start = $("config-start");
     start.disabled = true;                                    // one save per click
     try {
-      const stored = await api.saveOutputAsConfig(job.id, step, output, configBody(fields, schema));
+      const stored = await api.saveOutputAsConfig(job.id, step, output, { ...configBody(fields, schema), ...(made ? { pipeline: made } : {}) });
       answered();
       $("config-dialog").close();
       say(`saved ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
@@ -2027,7 +2082,8 @@ function openSaveConfig(job, { result, step, output, schema }) {
 
 function resultList(job) {
   const results = job.results;
-  const ran = (state.pipelineVersions ?? []).find((p) => p.id === job.pipeline?.id && p.version === job.pipeline?.version);
+  const ran = job.ran?.pipeline ?? (state.pipelineVersions ?? []).find((p) => p.id === job.pipeline?.id && p.version === job.pipeline?.version);
+  const { made, waiting } = whatRan(job);
   const saveable = Object.fromEntries(configResults(ran, state.tools, state.dataSources, job.branches, results)
     .map((r) => [r.result, r]));
   const list = document.createElement("ul");
@@ -2057,9 +2113,10 @@ function resultList(job) {
       const save = document.createElement("button");
       save.className = "small";
       save.textContent = "Save as config…";
-      save.disabled = Boolean(job.ran);
-      save.title = job.ran ? "a draft run's outputs are published through a published pipeline that runs what it ran: coming next" : `Save this file as a config of ${saveable[name].schema}: runs can choose it`;
-      save.addEventListener("click", () => openSaveConfig(job, saveable[name]));
+      save.disabled = waiting;
+      save.title = job.ran && !made ? FIRST_WHAT_RAN : waiting ? WAITING_WHAT_RAN
+        : `Save this file as a config of ${saveable[name].schema}: runs can choose it`;
+      save.addEventListener("click", () => (job.ran && !made ? firstWhatRan(job) : openSaveConfig(job, saveable[name], made)));
       item.append(" ", save);
     }
     list.append(item);
