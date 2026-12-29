@@ -17,6 +17,11 @@
 					<strong id="draft-name"></strong><span id="draft-id" class="num"></span>
 					<svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
 				</button>
+				<div id="add-menu" class="pipeline-menu add-menu" popover>
+					<button type="button" data-add="data"><span>Data…</span><small>Upload files or a folder</small></button>
+					<button type="button" data-add="config"><span>Config…</span><small>From a JSON or YAML file</small></button>
+					<button type="button" data-add="tool" hidden><span>Tool…</span><small>From a container image</small></button>
+				</div>
 				<div id="pipeline-menu" class="pipeline-menu" popover>
 					<p class="menu-label">Drafts in this browser</p>
 					<div id="drafts" class="menu-drafts"></div>
@@ -59,9 +64,9 @@
 						<div class="lib-search"><input id="tool-filter" type="search" placeholder="Search names, ids, datatypes, tags" aria-label="Search the library">
 							<details id="tag-menu" class="tag-menu" hidden><summary>Tags <span id="tags-picked" class="num"></span></summary>
 								<div><div id="tag-chips" class="tag-chips" role="group" aria-label="Show only entries tagged"></div>
-								<button id="tags-clear" type="button" class="small">Clear tags</button></div></details></div>
-						<button id="lib-add" type="button" class="small lib-add" hidden></button>
-						<label id="fits-box" class="fits idle"><input id="fits" type="checkbox"> Only what fits <b id="fits-step"></b></label>
+								<button id="tags-clear" type="button" class="small">Clear tags</button></div></details>
+							<button id="lib-add" type="button" class="add-button" popovertarget="add-menu">Add <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button></div>
+						<label id="fits-box" class="fits idle"><input id="fits" type="checkbox"> Only what connects to <b id="fits-step"></b></label>
 						<div id="tools" class="library-list"></div>
 					</section>
 					<section class="runs-only" aria-label="Runs">
@@ -103,7 +108,7 @@
 							<span class="seg inline" role="group" aria-label="Kind"><button id="shelf-tools" aria-pressed="false">Tools</button><button id="shelf-data" aria-pressed="true">Data</button><button id="shelf-configs" aria-pressed="false">Configs</button></span>
 							<span class="seg inline" role="group" aria-label="Show"><button id="data-mine" aria-pressed="true">Mine</button><button id="data-public" aria-pressed="false">Public</button></span>
 							<button id="refresh-data" class="small">Refresh</button>
-							<button id="upload" class="small">+ Add…</button>
+							<button id="upload" class="small add-button" popovertarget="add-menu">Add <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
 						</h3>
 						<p id="usage" class="muted small"></p>
 						<div id="data-list" class="job-list"></div>
@@ -126,12 +131,7 @@
 			</dialog>
 			<dialog id="upload-dialog">
 				<form id="upload-form" method="dialog">
-					<h3>Add to the library</h3>
-					<div id="add-kind" class="seg add-kind" role="group" aria-label="What is it?">
-						<button type="button" data-kind="data" aria-pressed="true">Data</button>
-						<button type="button" data-kind="config" aria-pressed="false">Config</button>
-						<button type="button" data-kind="tool" aria-pressed="false" hidden>Tool</button>
-					</div>
+					<h3 id="add-title">Add data</h3>
 					<fieldset id="add-data" class="add-part">
 						<legend>Source</legend>
 						<p class="muted small">Files go straight to storage, then are published as your data. An upload not published goes after a day or two.</p>
@@ -206,7 +206,7 @@
 				<form id="publish-pipeline-form" method="dialog">
 					<h3 id="publish-pipeline-title">Publish</h3>
 					<dl id="publish-pipeline-summary" class="summary"></dl>
-					<p class="muted small">A published version is permanent: its number can't be published again, even after it is withdrawn. To change the pipeline later, publish a new version.</p>
+					<p class="muted small">A published version is permanent: its number can't be published again, even after it is removed. To change the pipeline later, publish a new version.</p>
 					<menu><button type="button" id="publish-pipeline-cancel">Cancel</button><button type="submit" id="publish-pipeline-start" class="primary">Publish</button></menu>
 				</form>
 			</dialog>

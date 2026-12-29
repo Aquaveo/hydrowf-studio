@@ -49,7 +49,7 @@ test("the shared tab shows what others share with a group or publish", () => {
 test("a delete says when the files stay because other data still uses them", () => {
   assert.equal(deletedText("alice/run", "1.0.0", { deleted: 143, kept_for: [] }), "deleted alice/run@1.0.0 (143 files)");
   assert.equal(deletedText("alice/run", "1.0.0", { deleted: 0, kept_for: ["alice/run@2.0.0"] }),
-               "withdrew alice/run@1.0.0; its files stay, since alice/run@2.0.0 still use them");
+               "removed alice/run@1.0.0; its files stay, since alice/run@2.0.0 still use them");
 });
 
 test("an entry id splits into its two path parts", () => {
