@@ -133,3 +133,21 @@ test("the Library lists one row per config id, its versions newest first, mine o
     [["alice/basin@0.10.0", "alice/basin@0.2.0", "alice/basin@0.1.0"], ["alice/a-run@2.0.0"]]);
   assert.deepEqual(L.shelf(configs, ["alice"], false).map((versions) => versions[0].id), ["bob/zeta"]);
 });
+
+test("a tool's row reads its inputs → outputs, and says nothing for none", () => {
+  assert.equal(L.toolFlow({ inputs: [{ name: "gpkg" }, { name: "basin_id" }], outputs: [{ name: "clipped" }] }), "gpkg, basin_id → clipped");
+  assert.equal(L.toolFlow({ command: ["/uv"] }), "nothing → nothing");
+});
+
+test("a port's line: type, what it carries, list, optional and default", () => {
+  assert.equal(L.portLine({ name: "g", type: "file", data: "hydrowf/hydrofabric", optional: true }), "file · hydrowf/hydrofabric · optional");
+  assert.equal(L.portLine({ name: "o", type: "file", formats: ["a/gpkg", "a/parquet"] }), "file · formats a/gpkg, a/parquet");
+  assert.equal(L.portLine({ name: "c", type: "config", schemas: [{ id: "a/s", version: "1.0.0" }] }), "config · a/s@1.0.0");
+  assert.equal(L.portLine({ name: "m", type: "enum", symbols: ["a", "b"], many: true, default: ["a"] }), "list of enum · one of a, b · default a");
+  assert.equal(L.portLine({ name: "f", type: "boolean", default: false }), "boolean · default false");
+  assert.equal(L.portLine({ name: "s", type: "string" }), "string");
+  assert.equal(L.portLine({ name: "s", type: "string", many: true, default: "" }), 'list of string · default ""');
+  assert.equal(L.portLine({ name: "c", type: "config", schemas: [{ id: "a/s", version: "1.0.0" }, { id: "a/s", version: "2.0.0" }] }),
+    "config · a/s@1.0.0, a/s@2.0.0");
+  assert.equal(L.portLine({ name: "o", type: "file", data: "a/x", formats: ["a/y", "a/z"] }), "file · formats a/y, a/z");   // formats win
+});
