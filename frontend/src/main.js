@@ -2100,7 +2100,7 @@ function openPublish(job, ref, made = null) {
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
       job.published.add(ref);
       if (state.job === job) jobPanel();
-      refreshCatalogue();                                     // the list's Data has it
+      refreshCatalogue();                                     // the library's Data has it
     } catch (err) {
       failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
     } finally {
@@ -2189,9 +2189,6 @@ function resultList(job) {
 }
 
 // ---- an entry's details in the panel: a tool, config, data or pipeline of the list, its versions and files
-
-const loads = new WeakMap();                                // a detail box -> its latest load: a newer detail wins there
-function nextLoad(box) { const n = (loads.get(box) ?? 0) + 1; loads.set(box, n); return n; }
 
 /** "Add to pipeline" in an entry's details; off, saying why, while a published pipeline is on show (`add` null). */
 function addToPipeline(add) {
@@ -2316,7 +2313,8 @@ async function withdrawEntry(entry, button) {
     say(`removed ${entry.id}@${entry.version}`);
     refreshCatalogue();                                     // Build's panel moves to the newest version left
   } catch (err) {
-    failed(err, say, "it may be removed already: reload the page to see");
+    failed(err, say, "it may be removed already");
+    refreshCatalogue();                                     // the panel shows what is left
     button.disabled = false;
   }
 }
@@ -2344,10 +2342,9 @@ const datumCache = new Map();                               // id@version -> its
 
 /** Data's details into `box`: about it, Add to pipeline (`add(detail)`; null is off, while a published pipeline is on
  *  show), its `versions` (`pick(v)` shows one), catalog links, files, and (`mine`)
- *  Delete. Its files are read from /ogc; a newer call (another entry, a redraw) wins. */
+ *  Delete. Its files are read from /ogc once (datumCache); a redraw makes a new box, so an older load lands off the page. */
 async function datumDetails(box, entry, mine, { versions = null, pick = null, add = null } = {}) {
   const parts = idParts(entry.id);
-  const generation = nextLoad(box);                         // a load still in flight for this box lands nowhere
   if (!parts) return box.replaceChildren(Object.assign(document.createElement("p"), { className: "field-problem", textContent: `${entry.id} isn't a data id the studio can open` }));
   const k = P.key(entry);
   const loading = document.createElement("p");
@@ -2360,7 +2357,6 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
   const forget = () => { if (datumCache.get(k) === asked) datumCache.delete(k); };   // not a newer ask's answer
   try { detail = await asked; } catch (err) {
     forget();                                               // asked again next time
-    if (loads.get(box) !== generation) return;
     failed(err, (text) => {                                 // in the panel that failed, not the bar at the bottom
       const problem = document.createElement("p");
       problem.className = "field-problem";
@@ -2371,7 +2367,6 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
     return;
   }
   if (fileLinks(detail, () => null).unreadable) forget();   // storage down: asked again next time
-  if (loads.get(box) !== generation) return;              // another entry was opened, or the tab changed
   answered();
   box.replaceChildren();
   const head = document.createElement("div");
@@ -2429,7 +2424,7 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
         answered();
         say(deletedText(detail.id, detail.version, answer));
         datumCache.delete(k);
-        if (loads.get(box) === generation) box.replaceChildren();   // unless another entry is shown by now
+        box.replaceChildren();                              // a box redrawn meanwhile is off the page: no harm
         refreshCatalogue();                                 // Build's list and panel: it is gone
       } catch (err) {
         failed(err, say, "it may be deleted already; deleting again is safe");
@@ -2484,7 +2479,7 @@ async function addConfig(form) {
     answered();
     $("upload-dialog").close();
     say(`published ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is under Mine in the list's Configs");
+        "it is under Mine in the library's Configs");
     refreshCatalogue();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
@@ -2553,7 +2548,7 @@ async function addTool(form) {
     answered();
     $("upload-dialog").close();
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is under Mine in the list's Tools");
+        "it is under Mine in the library's Tools");
     refreshCatalogue();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
@@ -2901,7 +2896,7 @@ function openUpload(kind) {
       busy(false);
       $("upload-dialog").close();
       say(`published ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"})`);
-      refreshCatalogue();                                   // the list's Data has it
+      refreshCatalogue();                                   // the library's Data has it
     } catch (err) {
       const show = (text) => { error.textContent = text; };
       if (err instanceof ApiError) {

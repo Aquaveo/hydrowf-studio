@@ -167,7 +167,6 @@ test("the entry on show keeps its version across a redraw, moves to the newest w
   assert.deepEqual(shown("c/z", "1.0.0"), [[], undefined]);                            // gone
 });
 
-
 test("a port's line: type, what it carries, list, optional and default", () => {
   assert.equal(L.portLine({ name: "g", type: "file", data: "hydrowf/hydrofabric", optional: true }), "file · hydrowf/hydrofabric · optional");
   assert.equal(L.portLine({ name: "o", type: "file", formats: ["a/gpkg", "a/parquet"] }), "file · formats a/gpkg, a/parquet");

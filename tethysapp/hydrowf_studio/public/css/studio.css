@@ -24,7 +24,7 @@ button:hover:not(:disabled), .button:hover { border-color: var(--rule); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .bar > button[aria-disabled="true"] { opacity: .55; }     /* Publish with problems: focusable, says why, shows where */
 .field-help { display: block; color: var(--muted); font-size: 12px; margin: 1px 0 4px; max-width: 60ch; }
-#panel .actions, .job-view .actions { display: flex; gap: 8px; padding: 0; margin: 12px 0 8px; }
+.panel .actions, .job-view .actions { display: flex; gap: 8px; padding: 0; margin: 12px 0 8px; }
 .jobs-filter { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
 dl.summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 4px 0 12px; }
 dl.summary dt { color: var(--muted); }
@@ -84,7 +84,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .studio.step-open[data-view="build"] { grid-template-columns: var(--lib-w, 340px) 1fr 460px; }
 .studio[data-view="build"] .runs-only,
 .studio[data-view="runs"] .build-only { display: none; }
-/* the header's draft menu and its actions are the Build view's: Runs and Data show another pipeline, or none */
+/* the header's draft menu and its actions are the Build view's: Runs shows another pipeline, or none */
 #root:not([data-view="build"]) .bar .build-only { visibility: hidden; }   /* kept in place: the tabs never move */
 /* the config view (docs/design/config-view.md): in the canvas's and inspector's place while open */
 .config-view { display: none; }
@@ -444,7 +444,7 @@ textarea.mono { font: 12px/1.45 var(--mono); }
 .add-menu { width: 260px; }
 .pipeline-menu.add-menu button { flex-direction: column; justify-content: flex-start; gap: 0; }
 
-/* a config in the Library view (docs/design/library.md): its versions and its settings */
+/* an entry's details in the panel: its versions and a config's settings */
 .results.versions li { display: flex; align-items: center; gap: 10px; }
 .results.versions li .danger { margin-left: auto; }
 .results.versions button[aria-pressed="true"] { background: var(--slate); color: #fff; }

@@ -41,7 +41,6 @@ test("file links go through the studio (as the user), never /ogc's own hrefs", (
   assert.deepEqual(fileLinks({ hosted: false }, hrefFor), { files: [], truncated: false, unreadable: false });
 });
 
-
 test("a delete says when the files stay because other data still uses them", () => {
   assert.equal(deletedText("alice/run", "1.0.0", { deleted: 143, kept_for: [] }), "deleted alice/run@1.0.0 (143 files)");
   assert.equal(deletedText("alice/run", "1.0.0", { deleted: 0, kept_for: ["alice/run@2.0.0"] }),

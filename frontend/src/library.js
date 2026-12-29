@@ -121,7 +121,6 @@ export function entryOnShow(entries, id, version) {
   return { versions, picked: versions.find((v) => v.version === version) ?? versions[0] ?? null };
 }
 
-
 /** A port as a tool's pane lists it: its type, what it carries (datatype, formats, schema versions, values), and
  *  list / optional / default ("file · hydrowf/hydrofabric · optional"). */
 export function portLine(port) {
