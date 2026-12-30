@@ -2254,21 +2254,31 @@ function toolDetails(versions, mine, picked, pick, add) {
 /** An entry's versions, newest first, each pickable (`pick(v)`); the user's own can be removed. */
 function versionList(versions, mine, picked, pick) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
-  const list = el("ul", "", "results versions");
+  const table = el("table", "", "versions"), head = el("tr");
+  head.append(el("th", "Version"), el("th", "Seen by"), el("th"), ...(mine ? [el("th")] : []));
+  for (const th of head.children) th.scope = "col";
+  table.append(el("thead"), el("tbody"));
+  table.tHead.append(head);
   for (const v of versions) {
-    const li = el("li"), choose = Object.assign(el("button", v.version, "small"), { type: "button" });
+    const row = el("tr", "", v === picked ? "picked" : ""), choose = Object.assign(el("button", v.version, "version-pick num"), { type: "button" });
     choose.setAttribute("aria-pressed", String(v === picked));
     choose.setAttribute("aria-label", `version ${v.version}`);
-    choose.addEventListener("click", () => pick(v));
-    li.append(choose, el("span", `${v.visibility === "public" ? "public" : "only you"}${v === versions[0] ? " · newest" : ""}`, "muted small"));
+    choose.addEventListener("click", () => {
+      pick(v);                                              // redraws the panel: focus goes to the version now on show
+      $("panel").querySelector(".versions [aria-pressed='true']")?.focus();
+    });
+    const cell = (...nodes) => { const td = el("td"); td.append(...nodes); return td; };
+    row.append(cell(choose), cell(el("span", v.visibility === "public" ? "public" : "only you", "muted small")),
+      cell(...(v === versions[0] ? [el("span", "newest", "badge")] : [])));
     if (mine) {
-      const withdraw = Object.assign(el("button", "Remove", "small danger"), { type: "button" });
+      const withdraw = Object.assign(el("button", "Remove", "remove"), { type: "button" });
+      withdraw.setAttribute("aria-label", `Remove version ${v.version}`);
       withdraw.addEventListener("click", () => withdrawEntry(v, withdraw));
-      li.append(withdraw);
+      row.append(cell(withdraw));
     }
-    list.append(li);
+    table.tBodies[0].append(row);
   }
-  return list;
+  return table;
 }
 
 /** A config's details: about it, Add to pipeline, its versions (the user's own can be removed; `pick(v)` shows one),
