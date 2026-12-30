@@ -146,22 +146,19 @@
 						</div>
 						<p id="add-tool-pinned" class="muted small" aria-live="polite"></p>
 						<button type="button" id="add-tool-use-label" hidden>Use its label</button>
-						<button type="button" id="add-tool-describe" class="small">Describe how it runs myself</button>
-						<div id="add-tool-how" hidden>
+						<details id="add-tool-how" class="tool-how-box">
+						<summary><span class="field-title">How it runs:</span> <span id="add-tool-summary" class="muted">not described yet</span></summary>
 						<div class="tool-how">
-							<span class="field-title">How it runs</span>
-							<span id="add-tool-from" class="muted small">from its label</span>
 							<div id="add-tool-tabs" class="seg" role="group" aria-label="How it runs, edited as">
 								<button type="button" data-tool-tab="form" aria-pressed="true">Form</button><button type="button" data-tool-tab="text" aria-pressed="false">JSON / YAML</button>
 							</div>
 							<button type="button" id="add-tool-copy" title="the contract as one line of JSON, for LABEL org.hydrowf.tool in the image's Dockerfile">Copy as label</button>
 						</div>
-						<p id="add-tool-summary" class="tool-summary"><span id="add-tool-summary-text"></span><button type="button" id="add-tool-edit" aria-describedby="add-tool-summary-text">Edit</button></p>
 						<div id="add-tool-form"></div>
 						<label id="add-tool-text" class="field" hidden><span class="field-title">contract <span class="muted">(JSON or YAML: command, args, inputs, outputs, cpu, ram_mb, workdir, env, files…)</span></span><textarea id="add-tool-contract" rows="12" spellcheck="false" class="mono"></textarea></label>
 						<p id="add-tool-more" class="muted small"></p>
+						</details>
 						<ul id="add-tool-problems" class="problems" aria-live="polite"></ul>
-						</div>
 						<datalist id="tool-datatypes"></datalist><datalist id="tool-schemas"></datalist>
 					</fieldset>
 					<fieldset class="add-part">

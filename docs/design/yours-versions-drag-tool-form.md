@@ -101,15 +101,21 @@ Add a tool
                                                [Cancel] [Publish tool]
 ```
 
-- **Before Read:** only Image and About it show, with a line under Image: "Read the image first; if it carries an
-  org.hydrowf.tool label, how it runs comes from there." A link "Describe how it runs myself" opens the form at once.
-- **After Read, with a label:** How it runs is the one-line summary (inputs → outputs, cpu, memory; a pure helper in
-  `toolform.js`, node-tested) and an **Edit** button that opens the full form. Problems in the label open the form
-  with them shown.
-- **After Read, no label (or Edit):** the form opens, reordered to what the tool takes before how it is called:
-  **Inputs, Outputs, Command and args** (the insert chips then already hold the input names), **Resources** (cpu,
-  memory), and **Advanced** folded: reads the internet, same inputs give the same outputs, runs on. Form | JSON / YAML
-  and Copy as label stay on the How it runs heading.
+- **How it runs is one disclosure** (`<details>`, step 5; it replaced step 4's Edit and "Describe how it runs myself"
+  buttons, which left no way back). Folded, its line is the heading and what the tool does: "not described yet", the
+  one-line summary (inputs → outputs, cpu, memory; `summaryLine` in `toolform.js`, node-tested), or "edited as
+  JSON / YAML". Clicking it opens the form and folds it again.
+- **Before Read:** folded, "not described yet", with a line under Image: "Read it first: … if it carries an
+  org.hydrowf.tool label, how it runs comes from there."
+- **After Read, with a label:** folded to the summary line. A label with problems, or one only the JSON / YAML view
+  can show, opens it. **No label:** it opens.
+- **Problems** are listed below the disclosure, so folding never hides one; a Publish they stop opens it.
+- **The form**, reordered to what the tool takes before how it is called: **Inputs, Outputs, Command and args**,
+  **Resources** (cpu, memory), and **Advanced** folded: reads the internet, same inputs give the same outputs, runs on.
+  Form | JSON / YAML and Copy as label head it.
+- **The chips under args** ("put in args:") each put a placeholder in args: `{name}` for each input, `{x_format}` for an
+  output with formats, and the runtime's `{workdir}`, `{cpu}`, `{run}`. A line under them says what replaces them when
+  it runs, and each chip's tooltip says it for that one.
 - **About it:** id, version, title and visibility open; description and tags under **Details** (opened when the label
   filled them). The id placeholder is `my-tool`.
 - **The button** says **Publish tool** (it says Publish today for configs and tools, Upload and publish for data).
@@ -123,6 +129,7 @@ Add a tool
    this target does" (kind, target step, fits) in `library.js`, node-tested.
 4. **Tool form:** the summary line and Edit, the reorder, Advanced and Details folded, the before-Read note, the button
    word.
+5. **How it runs folds back:** one disclosure in place of Edit and "Describe how it runs myself"; the chips explained.
 
 ## 7. Edge cases
 
