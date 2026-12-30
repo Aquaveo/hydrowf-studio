@@ -139,24 +139,29 @@
 					</fieldset>
 					<fieldset id="add-tool" class="add-part" disabled hidden>
 						<legend>Image</legend>
-						<p class="muted small">A public container image. Read pins it to its linux/amd64 digest and fills in how it runs from its <code>org.hydrowf.tool</code> label, if it has one.</p>
+						<p class="muted small">A public container image. Read it first: it is pinned to its linux/amd64 digest, and if it carries an <code>org.hydrowf.tool</code> label, how it runs comes from there.</p>
 						<div class="field-row">
 							<label class="field"><span class="field-title">image *</span><input id="add-tool-image" spellcheck="false" placeholder="ghcr.io/you/clip-basin:1.0.0"></label>
 							<button type="button" id="add-tool-read">Read</button>
 						</div>
 						<p id="add-tool-pinned" class="muted small" aria-live="polite"></p>
 						<button type="button" id="add-tool-use-label" hidden>Use its label</button>
+						<button type="button" id="add-tool-describe" class="small">Describe how it runs myself</button>
+						<div id="add-tool-how" hidden>
 						<div class="tool-how">
 							<span class="field-title">How it runs</span>
-							<div class="seg" role="group" aria-label="How it runs, edited as">
+							<span id="add-tool-from" class="muted small">from its label</span>
+							<div id="add-tool-tabs" class="seg" role="group" aria-label="How it runs, edited as">
 								<button type="button" data-tool-tab="form" aria-pressed="true">Form</button><button type="button" data-tool-tab="text" aria-pressed="false">JSON / YAML</button>
 							</div>
 							<button type="button" id="add-tool-copy" title="the contract as one line of JSON, for LABEL org.hydrowf.tool in the image's Dockerfile">Copy as label</button>
 						</div>
+						<p id="add-tool-summary" class="tool-summary"><span id="add-tool-summary-text"></span><button type="button" id="add-tool-edit" aria-describedby="add-tool-summary-text">Edit</button></p>
 						<div id="add-tool-form"></div>
 						<label id="add-tool-text" class="field" hidden><span class="field-title">contract <span class="muted">(JSON or YAML: command, args, inputs, outputs, cpu, ram_mb, workdir, env, files…)</span></span><textarea id="add-tool-contract" rows="12" spellcheck="false" class="mono"></textarea></label>
 						<p id="add-tool-more" class="muted small"></p>
 						<ul id="add-tool-problems" class="problems" aria-live="polite"></ul>
+						</div>
 						<datalist id="tool-datatypes"></datalist><datalist id="tool-schemas"></datalist>
 					</fieldset>
 					<fieldset class="add-part">
@@ -164,8 +169,10 @@
 						<label class="field"><span class="field-title">id *</span><input name="id" spellcheck="false" placeholder="your-namespace/my-data" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
 						<label class="field"><span class="field-title">version *</span><input name="version" spellcheck="false" value="1.0.0"></label>
 						<label class="field"><span class="field-title">title *</span><input name="title"></label>
+						<details id="add-about-more" class="optional" open><summary>Details</summary>
 						<label class="field"><span class="field-title">description</span><textarea name="description" rows="2"></textarea></label>
 						<label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin" title="Words that help find it: lower-case letters, digits and dashes, commas or spaces between"></label>
+						</details>
 						<label class="field"><span class="field-title">visibility</span><select name="visibility"><option value="owner">only me</option><option value="public">public (in the catalog)</option></select></label>
 					</fieldset>
 					<progress id="upload-progress" value="0" max="1" hidden></progress>

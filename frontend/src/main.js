@@ -9,7 +9,7 @@ import { PLATFORM, dataFits, dropPlan, entryOnShow, fitLink, groups, matches, po
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, RUNTIME_NAMES, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
-  withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
+  summaryLine, withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
 import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices,
   publishBody, publishProblem, schemaChoices, toolBody } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
@@ -881,9 +881,9 @@ function namespaced(input, id, example) {
     row.append(pick, Object.assign(document.createElement("span"), { textContent: "/", ariaHidden: "true" }), input);
     input.setAttribute("aria-label", "id: name (required)");
     input.setAttribute("aria-describedby", pick.id);                // the namespace, read even when there's no choice
-    input.placeholder = example;
     input.title = "a name: lower-case letters, digits and dashes (type namespace/name for another namespace)";
   }
+  input.placeholder = example;                              // every time: one dialog adds data, configs and tools
   pick.replaceChildren(...parts.choices.map((ns) => new Option(ns, ns)));
   pick.value = parts.ns;
   pick.disabled = parts.choices.length === 1;              // one namespace: shown, nothing to pick
@@ -2486,6 +2486,7 @@ let readTurn = 0;                   // bumped by an edit or a new dialog: a Read
 let labelText = "";                 // the contract as the last label filled it (JSON)
 let toolWork = { value: {}, text: null, tab: "form" };   // the contract both views edit; text: the JSON / YAML view's, unread
 let toolImage = null;               // what Read found: the entrypoint, command's hint
+let toolHow = "hidden";             // How it runs: hidden before a Read, a label's "summary" line, or the "full" form
 
 /** The Add dialog's kind: its source shows and is sent; the other's fieldset is disabled, so FormData leaves it out. */
 function setAddKind(kind) {
@@ -2494,7 +2495,8 @@ function setAddKind(kind) {
   for (const [k, id] of [["data", "add-data"], ["config", "add-config"], ["tool", "add-tool"]]) {
     Object.assign($(id), { hidden: k !== kind, disabled: k !== kind });
   }
-  $("upload-start").textContent = kind === "data" ? "Upload and publish" : "Publish";
+  $("upload-start").textContent = { data: "Upload and publish", config: "Publish", tool: "Publish tool" }[kind];
+  $("add-about-more").open = kind !== "tool";               // a tool's description and tags wait under Details
   $("upload-error").textContent = "";
 }
 
@@ -2542,11 +2544,14 @@ async function readImage() {
     const untouched = toolWork.text === null && [labelText, "{}"].includes(JSON.stringify(toolWork.value));
     $("add-tool-use-label").hidden = !found.contract || untouched;   // a label never replaces what was typed unasked
     if (found.contract && untouched) useLabel();
-    else if (!found.contract && untouched) {
-      toolWork = { value: {}, text: null, tab: toolWork.tab };   // another image's label, untouched: not this one's
-      labelText = "";
+    else {
+      if (!found.contract && untouched) {
+        toolWork = { value: {}, text: null, tab: toolWork.tab };   // another image's label, untouched: not this one's
+        labelText = "";
+      }
+      if (!found.contract) toolHow = "full";               // no label: the author says how it runs
+      drawTool();
     }
-    drawTool();
     const ignored = found.ignored.length ? ` (its ${found.ignored.join(", ")} ignored: the studio sets them)` : "";
     const entry = found.entrypoint ? ` Its entrypoint, run when command is left out: ${JSON.stringify(found.entrypoint)}.` : "";
     note.textContent = `pinned: ${found.image}. ` + (found.contract && !untouched ? "Its label differs from what you've typed: Use its label replaces it."
@@ -2557,6 +2562,7 @@ async function readImage() {
     fill("title", found.title);
     fill("description", found.description);
     fill("tags", found.tags.join(", "));
+    if (form.elements.description.value.trim() || form.elements.tags.value.trim()) $("add-about-more").open = true;
     const version = form.elements.version;                 // starts at 1.0.0: replaced only while untouched
     if (found.version && version.value === version.defaultValue) version.value = found.version;
   } catch (err) {
@@ -2572,6 +2578,7 @@ async function readImage() {
 async function addTool(form) {
   const error = $("upload-error"), fields = idFields(form), image = pinnedImage;
   const problem = (image ? null : "read the image first: publishing pins it to a digest") ?? publishProblem(fields, "tool");
+  if (problem && problem === readTags(fields.tags).problem) $("add-about-more").open = true;   // the field it names, shown
   if (problem) { error.textContent = problem; return; }
   const start = $("upload-start");
   start.disabled = true;                                    // one publish per click
@@ -2648,11 +2655,28 @@ function drawTool() {
   const { datatypes, schemas } = knownRefs();
   $("tool-datatypes").replaceChildren(...[...(datatypes ?? [])].sort().map((id) => new Option(id)));
   $("tool-schemas").replaceChildren(...[...(schemas ?? [])].map((k) => new Option(k)));
-  $("add-tool-form").hidden = toolWork.tab !== "form";
-  $("add-tool-text").hidden = toolWork.tab !== "text";
   if (toolWork.tab === "text") $("add-tool-contract").value = toolWork.text ?? JSON.stringify(toolWork.value, null, 2);
-  else $("add-tool-form").replaceChildren(runPart(), portsPart("inputs"), portsPart("outputs"), resourcesPart());
-  toolChecks();
+  else {
+    const opened = $("add-tool-form").querySelector(":scope > details")?.open;   // a redraw keeps Advanced as the user left it
+    $("add-tool-form").replaceChildren(portsPart("inputs"), portsPart("outputs"), runPart(), resourcesPart(), advancedPart(opened));
+  }
+  const problems = toolChecks();
+  if (toolHow === "summary" && (toolWork.tab === "text" || problems.some((p) => !p.warn))) toolHow = "full";   // shown
+  const full = toolHow === "full";
+  $("add-tool-how").hidden = toolHow === "hidden";
+  $("add-tool-describe").hidden = toolHow !== "hidden";
+  $("add-tool-summary").hidden = $("add-tool-from").hidden = toolHow !== "summary";
+  $("add-tool-summary").firstElementChild.textContent = toolHow === "summary" ? summaryLine(toolWork.value) : "";
+  $("add-tool-tabs").hidden = $("add-tool-copy").hidden = $("add-tool-more").hidden = !full;
+  $("add-tool-form").hidden = !full || toolWork.tab !== "form";
+  $("add-tool-text").hidden = !full || toolWork.tab !== "text";
+}
+
+/** Edit, or Describe how it runs myself: the full form, its first field focused. */
+function openToolForm() {
+  toolHow = "full";
+  drawTool();
+  (toolWork.tab === "text" ? $("add-tool-contract") : $("add-tool-form").querySelector("input, select, textarea, button"))?.focus();
 }
 
 /** A contract change from the form: drawn again when the form's shape changes, else only checked (keeps focus). */
@@ -2664,11 +2688,11 @@ function setContract(value, redraw = false) {
 
 function runPart() {
   const part = document.createElement("div");
-  part.innerHTML = `<label class="field"><span class="field-title">command</span><input class="mono" spellcheck="false" data-at="command"></label>
+  part.innerHTML = `<h4>Command and args</h4><label class="field"><span class="field-title">command</span><input class="mono" spellcheck="false" data-at="command"></label>
     <label class="field"><span class="field-title">args <span class="muted">(words; "a word with spaces" in quotes)</span></span><textarea rows="3" class="mono" spellcheck="false" data-at="args"></textarea></label>
     <div class="tool-chips"><span class="muted small">insert:</span></div>`;
   const v = toolWork.value;
-  const command = part.querySelector("input"), args = part.querySelector("textarea");
+  const command = part.querySelector("input"), args = part.querySelector("textarea");   // after the ports: chips hold their names
   const entry = toolImage?.entrypoint;
   command.placeholder = entry?.length ? `empty: the image's own, ${JSON.stringify(entry)}` : "empty: the image's own entrypoint";
   for (const [field, name] of [[command, "command"], [args, "args"]]) {
@@ -2798,17 +2822,27 @@ function resourcesPart() {
   const part = document.createElement("div");
   part.innerHTML = `<h4>Resources</h4><div class="field-row">
       <label class="field"><span class="field-title">cpu</span><input type="number" min="0" step="any" data-at="cpu"></label>
-      <label class="field"><span class="field-title">ram MB</span><input type="number" min="1" step="1" data-at="ram_mb"></label></div>
-    <label class="tool-check"><input type="checkbox" data-s="network"> reads the internet</label>
-    <label class="tool-check"><input type="checkbox" data-s="memoizable"> same inputs give the same outputs (runs reuse them)</label>
-    <div data-at="runs_on"><span class="muted small">runs on</span> <label class="tool-check"><input type="checkbox" data-run="argo"> argo</label>
-      <label class="tool-check"><input type="checkbox" data-run="hpc"> hpc</label></div>`;
+      <label class="field"><span class="field-title">ram MB</span><input type="number" min="1" step="1" data-at="ram_mb"></label></div>`;
   const v = toolWork.value;
   for (const name of ["cpu", "ram_mb"]) {
     const field = part.querySelector(`[data-at=${name}]`);
     field.value = v[name] ?? DEFAULTS[name];
     field.addEventListener("input", () => setContract(withSetting(toolWork.value, name, field.value === "" ? null : Number(field.value))));
   }
+  return part;
+}
+
+/** Advanced, folded unless a setting differs from Tool's default: the internet, reuse, where it runs. */
+function advancedPart(opened = false) {
+  const part = document.createElement("details");
+  part.className = "optional";
+  part.innerHTML = `<summary>Advanced</summary>
+    <label class="tool-check"><input type="checkbox" data-s="network"> reads the internet</label>
+    <label class="tool-check"><input type="checkbox" data-s="memoizable"> same inputs give the same outputs (runs reuse them)</label>
+    <div data-at="runs_on"><span class="muted small">runs on</span> <label class="tool-check"><input type="checkbox" data-run="argo"> argo</label>
+      <label class="tool-check"><input type="checkbox" data-run="hpc"> hpc</label></div>`;
+  const v = toolWork.value;
+  part.open = opened || Boolean(v.network || v.memoizable) || (v.runs_on !== undefined && String(v.runs_on) !== String(DEFAULTS.runs_on));
   for (const box of part.querySelectorAll("[data-s]")) {
     box.checked = Boolean(v[box.dataset.s]);
     box.addEventListener("change", () => setContract(withSetting(toolWork.value, box.dataset.s, box.checked)));
@@ -2826,6 +2860,7 @@ function useLabel() {
   toolWork = { value: toolImage.contract, text: null, tab: unreadable(toolImage.contract).length ? "text" : "form" };
   labelText = JSON.stringify(toolImage.contract);
   $("add-tool-use-label").hidden = true;
+  if (toolHow === "hidden") toolHow = "summary";            // drawTool opens the form when the label has problems
   drawTool();
 }
 
@@ -2884,6 +2919,8 @@ function openUpload(kind) {
   $("add-tool-use-label").hidden = true;
   toolWork = { value: {}, text: null, tab: "form" };
   labelText = "";
+  toolHow = "hidden";
+  $("add-tool-form").replaceChildren();                    // the last dialog's form: its Advanced isn't carried over
   drawTool();
   readTurn++;
   $("add-tool-pinned").textContent = "";
@@ -3148,6 +3185,8 @@ function wire() {
   });
   $("add-tool-read").addEventListener("click", readImage);
   $("add-tool-copy").addEventListener("click", copyLabel);
+  $("add-tool-edit").addEventListener("click", openToolForm);
+  $("add-tool-describe").addEventListener("click", openToolForm);
   $("add-tool-use-label").addEventListener("click", useLabel);
   $("add-tool-form").addEventListener("keydown", (e) => {   // Enter in a port field would submit the dialog: publish
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
