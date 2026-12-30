@@ -28,8 +28,9 @@ browser ── studio page (plain JS) ──► studio api/ (Tethys, as the logg
   from the output's manifest), or deleted. A kept output outlives its job: dismissing the job leaves it, counting
   against the user's storage, and the studio then has no way to reach it, so the job panel warns first. What
   was published or deleted is remembered while the page is open (/ogc keeps listing it under the job's `kept`).
-- **Data.** The Data panel lists the user's own data sources (Mine), or all group and public data they may use,
-  with the user's storage against the quota (left out when /ogc can't say it). A data source shows its files, linked
+- **Data.** Build's list, on its Data tab, holds the user's own data sources (Yours) and the public ones, with the
+  user's storage against the quota at its foot (left out when /ogc can't say it). Picked, a data source shows in the
+  right panel with its files, linked
   through the studio (`api/data/.../file/?path=`: a redirect to a presigned address, found as the user, so private
   files open too), its STAC Item when it is public, and a link to a STAC Browser when the optional
   `stac_browser_url` setting names one. The user's own data can be deleted: withdrawn (runs naming it are

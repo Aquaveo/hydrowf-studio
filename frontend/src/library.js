@@ -23,13 +23,16 @@ export function matches(entry, query, picked = []) {
 }
 
 /** The user's own entries (in one of their namespaces) and the public ones (the rest they can see), each in name
- *  order; an empty group is left out: [{key: "mine"|"public", label, entries}]. */
+ *  order; an empty group is left out: [{key: "mine"|"public", label, hint, entries}]. Yours' hint names the namespaces
+ *  its entries are in. */
 export function groups(entries, mine = []) {
   const name = (e) => (e.title || e.id).toLowerCase();
   const sorted = (list) => list.sort((a, b) => name(a).localeCompare(name(b)));
   const own = (e) => mine.includes(namespace(e));
-  return [{ key: "mine", label: "Mine", entries: sorted(entries.filter(own)) },
-          { key: "public", label: "Public", entries: sorted(entries.filter((e) => !own(e))) }].filter((g) => g.entries.length);
+  const yours = sorted(entries.filter(own));
+  const hint = `in ${[...new Set(yours.map(namespace))].sort().join(", ")}`;
+  return [{ key: "mine", label: "Yours", hint, entries: yours },
+          { key: "public", label: "Public", hint: "", entries: sorted(entries.filter((e) => !own(e))) }].filter((g) => g.entries.length);
 }
 
 /** The tags `entries` carry: official ones first (carried by an entry in the platform's namespace), then the rest,

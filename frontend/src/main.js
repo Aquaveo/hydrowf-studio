@@ -1268,6 +1268,7 @@ function basin(group, entry, searching) {
   box.open = searching || !collapsed.has(group.key);        // a search shows its matches; closing stays remembered
   box.innerHTML = "<summary><span></span><span class='num'></span></summary>";
   box.querySelector("summary span").textContent = group.label;
+  if (group.hint) box.querySelector("summary").title = group.hint;
   box.querySelector("summary .num").textContent = group.entries.length;
   box.addEventListener("toggle", () => {
     if (searching) return;
@@ -2479,7 +2480,7 @@ async function addConfig(form) {
     answered();
     $("upload-dialog").close();
     say(`published ${stored.id}@${stored.version} as a config (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is under Mine in the library's Configs");
+        "it is under Yours in the library's Configs");
     refreshCatalogue();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
@@ -2548,7 +2549,7 @@ async function addTool(form) {
     answered();
     $("upload-dialog").close();
     say(`published the tool ${stored.id}@${stored.version} (${stored.visibility === "public" ? "public" : "only you"}): ` +
-        "it is under Mine in the library's Tools");
+        "it is under Yours in the library's Tools");
     refreshCatalogue();
   } catch (err) {
     failed(err, (text) => { error.textContent = text; }, "publishing again answers that it exists if it went through");
