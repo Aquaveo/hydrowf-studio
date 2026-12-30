@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SUMMARY_NAMES, summaryLine, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable, withPortField, withSetting,
+import { RUNTIME_NAMES, SUMMARY_NAMES, chipMeanings, summaryLine, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable, withPortField, withSetting,
   withType, words, wordsText } from "../src/toolform.js";
 
 const at = (problems) => problems.map((p) => p.at);
@@ -199,4 +199,17 @@ test("a label written in full, its unset keys null or empty, holds no more setti
   assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], many: true }] }), ["run's many"]);   // set: said
   assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], pattern: "" }] }), ["run's pattern"]);   // "" matches only ""
   assert.deepEqual(moreSettings({ ...full, workdir: null, env: { A: "1" } }), ["workdir", "env"]);   // null is no workdir: core refuses it
+});
+
+test("each args chip says what it puts in: inputs, outputs with formats, then every runtime name", () => {
+  assert.deepEqual(Object.keys(chipMeanings({})), RUNTIME_NAMES);
+  assert.ok(Object.values(chipMeanings({})).every((m) => m !== "filled by the runtime"));   // a name core adds needs its meaning
+  const contract = { workdir: "/io", inputs: [{ name: "gpkg", type: "file" }, { type: "int" }],
+    outputs: [{ name: "out", type: "file", formats: ["a/netcdf", "a/csv"] }, { name: "log", type: "file" }] };
+  const meanings = chipMeanings(contract);
+  assert.deepEqual(Object.keys(meanings), ["gpkg", "out_format", ...RUNTIME_NAMES]);   // unnamed input and one-format output: none
+  assert.equal(meanings.gpkg, "the value of the input gpkg");
+  assert.match(meanings.out_format, /datatype the step picks for the output out/);
+  assert.equal(meanings.workdir, "the working folder (/io)");
+  assert.equal(chipMeanings({ workdir: { odd: 1 } }).workdir, "the working folder (/work)");   // only a text workdir is shown
 });

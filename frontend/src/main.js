@@ -9,7 +9,7 @@ import { PLATFORM, dataFits, dropPlan, entryOnShow, fitLink, groups, matches, po
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
-  summaryLine, withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
+  chipMeanings, summaryLine, withPortField, withSetting, withType, words, wordsText } from "./toolform.js";
 import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, configValueProblem, keepChoices,
   publishBody, publishProblem, schemaChoices, toolBody } from "./outputs.js";
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
@@ -2583,9 +2583,9 @@ async function addTool(form) {
   start.disabled = true;                                    // one publish per click
   error.textContent = "";
   try {
-    if (!(await readToolText(false))) return;
+    if (!(await readToolText(false))) { $("add-tool-how").open = true; return; }   // the text to fix, shown
     const cant = unreadable(toolWork.value);
-    if (cant.length) { error.textContent = cant.join("; "); return; }
+    if (cant.length) { $("add-tool-how").open = true; error.textContent = cant.join("; "); return; }
     if (toolChecks().some((p) => !p.warn)) {
       $("add-tool-how").open = true;
       error.textContent = "fix what's listed under How it runs first";
@@ -2682,7 +2682,7 @@ function runPart() {
   part.innerHTML = `<h4>Command and args</h4><label class="field"><span class="field-title">command</span><input class="mono" spellcheck="false" data-at="command"></label>
     <label class="field"><span class="field-title">args <span class="muted">(words; "a word with spaces" in quotes)</span></span><textarea rows="3" class="mono" spellcheck="false" data-at="args"></textarea></label>
     <div class="tool-chips"></div>
-    <p class="muted small">Each {name} is replaced when it runs: an input's name by its value, {workdir} by the working folder, {cpu} by the cpu count, {run} by the run's id.</p>`;
+    <p class="muted small">Each {name} is replaced when it runs: an input's name by its value, an output's {name_format} by the datatype its step picks, {workdir} by the working folder, {cpu} by the cpu count, {run} by the run's id.</p>`;
   const v = toolWork.value;
   const command = part.querySelector("input"), args = part.querySelector("textarea");   // after the ports: chips hold their names
   const entry = toolImage?.entrypoint;
@@ -2701,14 +2701,8 @@ function runPart() {
 /** The insert chips: {name} for each input, each output's format, and the runtime's names. Refilled alone when a name
  *  changes: drawing the whole form then would swallow the click that took the focus away. */
 function fillChips(chips, args) {
-  const v = toolWork.value;
-  const formats = (v.outputs ?? []).filter((p) => p.formats?.length).map((p) => `${p.name}_format`);
   chips.replaceChildren(Object.assign(document.createElement("span"), { className: "muted small", textContent: "put in args:" }));
-  const meaning = {
-    ...Object.fromEntries((v.inputs ?? []).filter((p) => p.name).map((p) => [p.name, `the value of the input ${p.name}`])),
-    ...Object.fromEntries(formats.map((f) => [f, `the format chosen for the output ${f.slice(0, -"_format".length)}`])),
-    workdir: `the working folder (${v.workdir || "/work"})`, cpu: "the cpu count (Resources)", run: "this run's id",
-  };
+  const meaning = chipMeanings(toolWork.value);
   for (const name of Object.keys(meaning)) {
     const chip = Object.assign(document.createElement("button"), { type: "button", textContent: `{${name}}`, disabled: args.disabled,
       title: `put {${name}} in args: ${meaning[name]}` });

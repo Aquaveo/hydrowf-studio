@@ -258,3 +258,20 @@ export function summaryLine(contract) {
   return `takes ${names(contract.inputs)} → gives ${names(contract.outputs)} · cpu ${contract.cpu ?? DEFAULTS.cpu} · ` +
     `${contract.ram_mb ?? DEFAULTS.ram_mb} MB`;
 }
+
+/** What each args chip puts in, by its name: an input's value, an output's chosen format, and the runtime's names
+ *  (hydrowf-core's argo adapter fills them). One meaning per RUNTIME_NAMES name: a new one without it fails a test. */
+const RUNTIME_MEANINGS = {
+  workdir: (c) => `the working folder (${typeof c.workdir === "string" && c.workdir ? c.workdir : WORKDIR})`,
+  cpu: () => "the cpu count (Resources)",
+  run: () => "this run's id",
+};
+export function chipMeanings(contract) {
+  const ports = (side) => (Array.isArray(contract[side]) ? contract[side] : []).filter((p) => p?.name);
+  return {
+    ...Object.fromEntries(ports("inputs").map((p) => [p.name, `the value of the input ${p.name}`])),
+    ...Object.fromEntries(ports("outputs").filter((p) => p.formats?.length).map((p) => [`${p.name}_format`,
+      `the name (without its namespace) of the datatype the step picks for the output ${p.name}, else its first format`])),
+    ...Object.fromEntries(RUNTIME_NAMES.map((n) => [n, RUNTIME_MEANINGS[n]?.(contract) ?? "filled by the runtime"])),
+  };
+}
