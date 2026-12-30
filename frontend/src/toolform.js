@@ -21,6 +21,9 @@ const ABOUT = ["title", "description", "tags"];             // the About fields'
 export const DEFAULTS = { cpu: 1, ram_mb: 1024, network: false, memoizable: false, runs_on: ["argo", "hpc"] };
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+/** A key holding something: a label written in full (null, false, "", [] or {} for what is unset) sets nothing with
+ *  those, Tool's defaults. */
+const holds = (v) => v !== undefined && v !== null && v !== false && v !== "" && !(Array.isArray(v) && !v.length) && !(plain(v) && !Object.keys(v).length);
 const sideName = (side) => (side === "inputs" ? "input" : "output");
 
 /** The types a port on `side` may have: only inputs read a config. */
@@ -165,14 +168,15 @@ export function moreSettings(contract) {
   const ports = [...(contract.inputs ?? []), ...(contract.outputs ?? [])];
   const unshown = ["inputs", "outputs"].flatMap((side) => (contract[side] ?? []).flatMap((p) => {
     const shown = [...COMMON, ...portFields(side, p.type), "pattern"];        // pattern: counted below
-    return Object.keys(p).filter((k) => !shown.includes(k) && !(k === "formats" && side === "outputs")).map((k) => `${p.name}'s ${k}`);
+    return Object.keys(p).filter((k) => holds(p[k]) && !shown.includes(k) && !(k === "formats" && side === "outputs"))
+      .map((k) => `${p.name}'s ${k}`);
   }));
   return [
-    ...MORE_KEYS.filter((k) => k in contract),
+    ...MORE_KEYS.filter((k) => holds(contract[k])),
     ...((contract.args ?? []).some((a) => typeof a !== "string") ? ["args added when an input is set"] : []),
     ...(wordsText((contract.args ?? []).filter((a) => typeof a === "string")) === null ? ["args holding a \""] : []),
     ...(wordsText(contract.command ?? []) === null ? ["command holding a \""] : []),
-    ...ports.filter((p) => "pattern" in p).map((p) => `${p.name}'s pattern`),
+    ...ports.filter((p) => holds(p.pattern)).map((p) => `${p.name}'s pattern`),
     ...unshown,
   ];
 }
@@ -237,4 +241,18 @@ export function toolProblems(contract, known = { datatypes: null, schemas: null 
 export function labelJson(contract, about = {}) {
   const given = Object.fromEntries(Object.entries(about).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
   return JSON.stringify(Object.fromEntries(Object.entries({ ...contract, ...given }).filter(([k]) => !SET_BY_STUDIO.includes(k))));
+}
+
+/** How it runs in one line, for a contract read from a label: what it takes and gives (names, the first SUMMARY_NAMES
+ *  of each), its cpu and memory. */
+export const SUMMARY_NAMES = 4;
+export function summaryLine(contract) {
+  const names = (ports) => {
+    const named = (ports ?? []).map((p) => p?.name).filter(Boolean);
+    if (!named.length) return "nothing";
+    const more = named.length - SUMMARY_NAMES;
+    return named.slice(0, SUMMARY_NAMES).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  };
+  return `takes ${names(contract.inputs)} → gives ${names(contract.outputs)} · cpu ${contract.cpu ?? DEFAULTS.cpu} · ` +
+    `${contract.ram_mb ?? DEFAULTS.ram_mb} MB`;
 }

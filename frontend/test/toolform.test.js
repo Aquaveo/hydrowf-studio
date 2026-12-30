@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable, withPortField, withSetting,
+import { SUMMARY_NAMES, summaryLine, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable, withPortField, withSetting,
   withType, words, wordsText } from "../src/toolform.js";
 
 const at = (problems) => problems.map((p) => p.at);
@@ -104,7 +104,7 @@ test("what the form can't read sends the author to the JSON / YAML view", () => 
 });
 
 test("the settings the form doesn't show are counted", () => {
-  const contract = { workdir: "/io", env: {}, args: ["a", { when: "x", args: ["--x"] }], inputs: [{ name: "x", type: "string", pattern: "a+" }] };
+  const contract = { workdir: "/io", env: { A: "1" }, args: ["a", { when: "x", args: ["--x"] }], inputs: [{ name: "x", type: "string", pattern: "a+" }] };
   assert.deepEqual(moreSettings(contract), ["workdir", "env", "args added when an input is set", "x's pattern"]);
   const misplaced = { inputs: [{ name: "f", type: "file", data: "a/b", many: true }], outputs: [{ name: "o", type: "string", default: "x" }] };
   assert.deepEqual(moreSettings(misplaced), ["f's many", "o's default"]);
@@ -176,4 +176,23 @@ test("the form's fields write back what they show, and leave what they don't sho
 test("Copy as label: one line of the contract and the About fields given, never what the studio sets", () => {
   assert.equal(labelJson({ command: ["/x"], image: "i", id: "a/b" }, { title: "T", description: "", tags: [] }),
     '{"command":["/x"],"title":"T"}');
+});
+
+test("the summary line: what a tool takes and gives, then its cpu and memory, the defaults when unset", () => {
+  const port = (name) => ({ name, type: "string" });
+  assert.equal(summaryLine({ inputs: [port("gpkg"), port("basin_id")], outputs: [port("clipped")], cpu: 2, ram_mb: 4096 }),
+    "takes gpkg, basin_id → gives clipped · cpu 2 · 4096 MB");
+  assert.equal(summaryLine({}), "takes nothing → gives nothing · cpu 1 · 1024 MB");
+  const many = Array.from({ length: SUMMARY_NAMES + 2 }, (_, i) => port(`in${i}`));
+  assert.equal(summaryLine({ inputs: [...many, { type: "int" }] }),
+    "takes in0, in1, in2, in3 and 2 more → gives nothing · cpu 1 · 1024 MB");   // an unnamed port isn't counted
+});
+
+test("a label written in full, its unset keys null or empty, holds no more settings than its set ones", () => {
+  const full = { command: ["run"], workdir: null, env: {}, files: [], inputs: [{ name: "run", type: "directory", data: "x/y", path: "run",
+    schemas: [], file_format: null, symbols: [], pattern: null, default: null, default_from: null, many: false, description: "" }],
+    outputs: [{ name: "out", type: "directory", data: "x/y", path: "out", formats: [], pattern: "", schemas: [] }] };
+  assert.deepEqual(moreSettings(full), []);
+  assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], many: true }] }), ["run's many"]);   // set: said
+  assert.deepEqual(moreSettings({ ...full, workdir: "/w", env: { A: "1" } }), ["workdir", "env"]);
 });
