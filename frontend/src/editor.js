@@ -119,13 +119,22 @@ export class Editor {
     svg.addEventListener("lostpointercapture", () => this.cancelDrag());
     svg.addEventListener("wheel", (e) => this.zoom(e), { passive: false });
     // a canvas that changes size (a step's wider inspector, a narrow window) fits again, until the reader moves it
-    new ResizeObserver(() => { if (!this.moved) this.fitView(); }).observe(svg);
+    new ResizeObserver(() => {
+      const { width, height } = svg.getBoundingClientRect();
+      const held = this.kept;
+      this.kept = null;                                         // once: a later resize to the same size still refits
+      if (width === held?.width && height === held?.height) return;   // the inspector's: keepView() held the view
+      if (!this.moved) this.fitView();
+    }).observe(svg);
     svg.addEventListener("keydown", (e) => {                    // a step or block is a button: Enter or Space selects it
       const hit = e.target.closest?.(".node");
       if (hit && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
         this.focusAfter = focusKey(hit);
         this.select(selectionOf(hit));
+      } else if (e.key === "Escape") {                         // closes the inspector from the keyboard, an entry's too
+        e.preventDefault();
+        this.select(null);
       }
     });
   }
@@ -156,7 +165,9 @@ export class Editor {
     return P.links(this.draft).some((l) => linkKey(l) === id) || P.dataLinks(this.draft).some((l) => dataLinkKey(l) === id);
   }
 
-  select(selection) {
+  /** Selects `selection` (or nothing); `focus` puts the keyboard on its node once drawn. */
+  select(selection, { focus = false } = {}) {
+    if (focus && selection) this.focusAfter = `${selection.kind === "data" ? "block" : selection.kind}:${selection.id}`;   // focusKey's form
     this.selected = selection;
     this.onSelect(selection);
     this.render();
@@ -166,6 +177,29 @@ export class Editor {
     this.draft = draft;
     this.render();
     this.onChange(draft);
+  }
+
+  /** The canvas changed width because the inspector opened or closed: the view stays where the user is looking, and
+   *  that resize doesn't refit. It only pans left, to bring the selected step or block out from under the inspector. */
+  keepView() {
+    const { width, height } = this.svg.getBoundingClientRect();
+    this.kept = { width, height };
+    const box = width && this.boxOf(this.selected);
+    if (!box) return;
+    const right = this.view.x + (box.x + box.w) * this.view.k, pad = 32;
+    if (right > width - pad) { this.view = { ...this.view, x: this.view.x - (right - (width - pad)) }; this.render(); }
+  }
+
+  /** Where a selected step, block or slot is drawn, in canvas units; null for anything else. */
+  boxOf(selection) {
+    if (selection?.kind === "step") {
+      const step = this.draft.steps.find((s) => s.name === selection.id);
+      return step ? { ...this.at(step.name), w: WIDTH, h: heightOf(step, this.tools) } : null;
+    }
+    if (selection?.kind === "data") return { ...this.at(P.blockId(selection.id)), w: DATA_W, h: DATA_H };
+    const slot = selection?.kind === "slot" && P.slots(this.draft, this.tools).find((s) => s.id === selection.id);
+    const at = slot && this.slotAt(slot);
+    return at ? { ...at, w: SLOT_W, h: SLOT_H } : null;
   }
 
   /** Shows the whole pipeline at the next render the canvas has a size for (hidden, it can't be measured). */
@@ -440,7 +474,6 @@ export class Editor {
 
   pointerDown(e) {
     if (e.button !== 0 || this.drag) return;                    // one gesture at a time
-    const at = this.toGraph(e.clientX, e.clientY);
     const port = e.target.closest?.("[data-side]");
     const linkHit = e.target.closest?.("[data-link]");
     const stepHit = e.target.closest?.(".node");
@@ -469,11 +502,12 @@ export class Editor {
       const block = stepHit.dataset.block;
       const name = block ? P.blockId(block) : stepHit.dataset.step;   // its name in the layout
       const p = this.at(name);
-      this.drag = { kind: "move", name, dx: at.x - p.x, dy: at.y - p.y, moved: false, origin: p };
+      // by how far the pointer goes on screen: a view that moves under the press (keepView) doesn't move the step
+      this.drag = { kind: "move", name, cx: e.clientX, cy: e.clientY, from: p, moved: false, origin: p };
       this.select(block ? { kind: "data", id: block } : { kind: "step", id: name });
     } else {
       this.drag = { kind: "pan", x: e.clientX - this.view.x, y: e.clientY - this.view.y };
-      if (this.selected) this.select(null);
+      this.select(null);                                        // a library entry's panel closes too: main knows it
     }
     this.svg.setPointerCapture(e.pointerId);
     this.render();
@@ -488,8 +522,8 @@ export class Editor {
       this.moved = true;
       this.viewport.setAttribute("transform", `translate(${this.view.x},${this.view.y}) scale(${this.view.k})`);
     } else if (drag.kind === "move") {                          // read-only too: a view's own layout
-      const at = this.toGraph(e.clientX, e.clientY);
-      this.draft = P.moveStep(this.draft, drag.name, at.x - drag.dx, at.y - drag.dy);
+      const { k } = this.view;
+      this.draft = P.moveStep(this.draft, drag.name, drag.from.x + (e.clientX - drag.cx) / k, drag.from.y + (e.clientY - drag.cy) / k);
       drag.moved = true;
       this.render();
     } else if (drag.kind === "wire") {
@@ -558,6 +592,8 @@ export class Editor {
     e.preventDefault();
     this.view = zoomed(this.view, e, this.svg.getBoundingClientRect());
     this.moved = true;
+    // a step being dragged: from where it is now, so it stays under the pointer (origin stays the press's, for pointerUp)
+    if (this.drag?.kind === "move") Object.assign(this.drag, { from: this.at(this.drag.name), cx: e.clientX, cy: e.clientY });
     this.render();
   }
 }

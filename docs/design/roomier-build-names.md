@@ -21,14 +21,21 @@ Decided on 2026-12-29:
 
 ## 2. The right column: for a selection only
 
-- **The column** shows while something is selected: a step, a data block, a slot, a link or a library entry. With
+- **The column** shows while something with a panel is selected: a step, a data block, a slot or a library entry.
+  A link has no panel, so selecting one leaves the column closed (Delete removes it). A step whose tool the registry
+  doesn't give gets a small panel saying so, with Remove step: before, selecting it showed the pipeline's fields. With
   nothing selected, `.studio` drops the column (`var(--lib-w) 1fr`) and the canvas takes the width. Clicking empty
   canvas clears the selection, as today (`editor.js` `pointerDown`). Escape on the canvas clears it too, which is new:
-  it is the keyboard's way to close the column.
-- **A published pipeline:** its panel becomes a one-line bar above the canvas. The bar names it (title, version and
-  who published it, with the description as the tooltip) and carries **Copy to edit**. Run is already in the header.
-- **The help** ("Select a step… Delete removes…") joins the canvas toolbar's hint: "Drag to pan · wheel to zoom ·
-  click a step to set its inputs".
+  it is the keyboard's way to close the column. Both close a library entry's panel too.
+- **The canvas view stays** when the column opens or closes: no refit, so nothing moves under the pointer. It only
+  pans left to bring the selected step or block out from under the column (`editor.keepView`). A step being dragged
+  follows the pointer's movement on screen, so a view change during a press can't make it jump.
+- **A published pipeline:** no bar. The header already names it (title, `id@version · published`) and carries
+  **Copy to edit** and **Run**, so its panel goes. The header picker's tooltip adds who published it, its description,
+  and "run it as it is, or Copy to edit to change it".
+- **The help** ("Select a step… Delete removes…") becomes the tooltip of the canvas toolbar's hint: "Drag to pan ·
+  wheel to zoom · click a step to set it up". The hint hides while the column is open, so the toolbar keeps to one
+  line on a narrow canvas.
 - **The pipeline's fields** move into the **Publish dialog**, which today only confirms:
 
 ```
@@ -42,15 +49,17 @@ Publish a pipeline
  steps (5) subset, prepare-model-data, …
  run inputs  basin (asked)
  who can see it  only you
-                                   [Cancel] [Publish 0.1.0]
+                                    [Close] [Publish 0.1.0]
 ```
 
-  - The fields write the draft as they're typed, one Undo each, as the column's do today. Cancel keeps what was
-    typed.
+  - The fields write the draft as each one changes, one Undo each, as the column's did. Close keeps what was typed.
   - "Before publishing" lists every problem, and updates as fields change. A step's problem has **Show**, which
     closes the dialog and selects the step. Publish is disabled while any problem is listed.
-  - The header's Publish always opens the dialog. Today it refuses with the first problem.
-  - An empty id name is suggested from the title (lower-case, dashes), as the Add dialog suggests one from the image.
+  - The header's Publish always opens the dialog. Before, it refused with the first problem.
+  - Publish in the dialog is a plain button, not the form's submit: Enter in a field never publishes.
+  - Run's problem in the pipeline's fields (an empty id, say) opens the same dialog, headed "Pipeline details".
+  - An empty id name is suggested from the title (`nameFrom` in `ids.js`, which the Add dialog's name from the image
+    uses too). The title and the suggested id are one edit.
 
 ## 3. Short names in the library
 
@@ -107,7 +116,7 @@ Publish a pipeline
 ## 5. Steps (one PR each)
 
 1. **Selection-only column:** the column only for a selection; the Publish dialog with the pipeline's fields and
-   "Before publishing"; the published pipeline's bar; the help moved into the toolbar.
+   "Before publishing"; the published pipeline's panel gone (the header has it); the help moved into the toolbar.
 2. **Short names:** `rowName`, the two-line rows, tags in the details panel, the header picker.
 3. **Rename in place:** on the canvas (double-click, F2) and the pipeline's name in the menu.
 4. **Edit details** of a published entry, which publishes the next patch version.

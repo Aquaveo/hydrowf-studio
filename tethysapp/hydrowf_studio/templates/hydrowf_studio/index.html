@@ -78,13 +78,14 @@
 					</section>
 				</aside>
 				<section class="canvas-box">
-					<svg id="canvas" class="canvas" role="application" aria-label="Pipeline editor"></svg>
+					<svg id="canvas" class="canvas" role="application" aria-label="Pipeline editor" aria-describedby="canvas-help"></svg>
+					<p id="canvas-help" hidden>Select a step (click it, or Tab to it and press Enter) to set its inputs; Escape or a click on empty canvas closes it. Drag from an output (right) to an input (left) to link steps, or pick "linked" in an input's panel. Delete removes the selected step, data block or link.</p>
 					<section id="canvas-start" class="canvas-start" aria-labelledby="canvas-start-title" hidden>
 						<h3 id="canvas-start-title">Start a pipeline</h3>
 						<p>Pick a tool in the library on the left: it lands here as a step, and its inputs open on the right. Steps link output to input.</p>
 						<menu class="actions"><button id="start-tools" type="button" class="primary">Pick a tool</button><button id="start-pipelines" type="button">Start from a published pipeline</button></menu>
 					</section>
-					<div class="canvas-tools"><span class="muted small">Drag to pan · wheel to zoom</span><span id="undo-tools" class="arrange" role="group" aria-label="Undo and redo"><button id="undo" class="small" title="Undo the last change (Ctrl+Z)">Undo</button><button id="redo" class="small" title="Redo what was undone (Ctrl+Shift+Z)">Redo</button></span><button id="fit" class="small" title="Show the whole pipeline">Fit</button><span class="arrange" role="group" aria-label="Arrange the steps"><button id="arrange" class="small" title="Arrange the steps in columns, inputs on the left">Left to right</button><button id="arrange-down" class="small" title="Arrange the steps in rows, inputs at the top">Top to bottom</button></span></div>
+					<div class="canvas-tools"><span class="muted small" title="Select a step (click it, or Tab to it and press Enter) to set its inputs; Escape or a click on empty canvas closes it. Drag from an output (right) to an input (left) to link steps, or pick &quot;linked&quot; in an input's panel. Delete removes the selected step, data block or link.">Drag to pan · wheel to zoom · click a step to set it up</span><span id="undo-tools" class="arrange" role="group" aria-label="Undo and redo"><button id="undo" class="small" title="Undo the last change (Ctrl+Z)">Undo</button><button id="redo" class="small" title="Redo what was undone (Ctrl+Shift+Z)">Redo</button></span><button id="fit" class="small" title="Show the whole pipeline">Fit</button><span class="arrange" role="group" aria-label="Arrange the steps"><button id="arrange" class="small" title="Arrange the steps in columns, inputs on the left">Left to right</button><button id="arrange-down" class="small" title="Arrange the steps in rows, inputs at the top">Top to bottom</button></span></div>
 				</section>
 				<section id="config-view" class="config-view" aria-label="Config view" data-layout="both">
 					<div class="config-view-head"><button id="config-back" class="small">← Back to the pipeline</button>
@@ -196,9 +197,12 @@
 			<dialog id="publish-pipeline-dialog" aria-labelledby="publish-pipeline-title">
 				<form id="publish-pipeline-form" method="dialog">
 					<h3 id="publish-pipeline-title">Publish</h3>
+					<div id="publish-pipeline-fields"></div>
+					<h4>Before <span class="for-publish">publishing</span><span class="for-run">running</span></h4>
+					<ul id="publish-pipeline-problems" class="problems" aria-live="polite"></ul>
 					<dl id="publish-pipeline-summary" class="summary"></dl>
-					<p class="muted small">A published version is permanent: its number can't be published again, even after it is removed. To change the pipeline later, publish a new version.</p>
-					<menu><button type="button" id="publish-pipeline-cancel">Cancel</button><button type="submit" id="publish-pipeline-start" class="primary">Publish</button></menu>
+					<p class="muted small for-publish">A published version is permanent: its number can't be published again, even after it is removed. To change the pipeline later, publish a new version.</p>
+					<menu><button type="button" id="publish-pipeline-cancel">Close</button><button type="button" id="publish-pipeline-start" class="primary">Publish</button></menu>
 				</form>
 			</dialog>
 			<dialog id="config-dialog">

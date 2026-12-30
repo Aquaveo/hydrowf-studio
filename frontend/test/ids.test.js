@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_TAGS, composeId, cutMiddle, readTags, splitId } from "../src/ids.js";
+import { MAX_TAGS, composeId, cutMiddle, nameFrom, readTags, splitId } from "../src/ids.js";
 
 const MINE = ["alice", "studio-a"];
 
@@ -21,6 +21,16 @@ test("the stored id joins namespace and name; a typed namespace wins; no namespa
   assert.equal(composeId("", "studio-a/sixmile"), "studio-a/sixmile");
   assert.equal(composeId("", "sixmile"), "sixmile");                                     // the registry refuses it
   assert.equal(composeId("alice", "  "), "");
+});
+
+test("a name is suggested from a title or an image as an entry id's name can be", () => {
+  assert.equal(nameFrom("Compare NGIAB and OWP runs"), "compare-ngiab-and-owp-runs");
+  assert.equal(nameFrom("  --Sixmile (2024)!  "), "sixmile-2024");
+  assert.equal(nameFrom("ngen_run.owp"), "ngen-run-owp");             // a name may hold dots, but not ".-" or "-."
+  assert.equal(nameFrom(`${"a".repeat(62)} b`), "a".repeat(62));       // cut at 63, never ending with a dash
+  assert.equal(nameFrom("Débit à Montréal"), "debit-a-montreal");      // accents dropped, the letters kept
+  assert.equal(nameFrom("¡!"), "");
+  assert.equal(nameFrom(undefined), "");
 });
 
 test("an id is cut in its middle: the namespace's start and the @version always show", () => {
