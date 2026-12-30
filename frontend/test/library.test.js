@@ -40,11 +40,15 @@ test("a search matches every word in an id, title, description or datatype, igno
   assert.ok(L.matches(DATA.find((e) => e.id === "hydrowf/hf-conus"), "hydrofabric"));                                   // data by its type
 });
 
-test("entries split into the user's own (Yours) and the public, each in name order; an empty group is left out", () => {
-  const shown = (mine) => L.groups([...LIST], mine).map((g) => [g.label, g.entries.map((e) => e.title)]);
-  assert.deepEqual(shown(["alice"]), [["Yours", ["Another run reader"]],
-                                      ["Public", ["Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
-  assert.deepEqual(shown([]), [["Public", ["Another run reader", "Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
+test("entries split into the user's own (Yours) and the public, each in the order of the name in their id; an empty group is left out", () => {
+  const shown = (mine) => L.groups([...LIST], mine).map((g) => [g.label, g.entries.map((e) => e.id)]);
+  assert.deepEqual(shown(["alice"]), [["Yours", ["alice/zz-run-reader"]],
+                                      ["Public", ["hydrowf/ngiab-preprocess", "hydrowf/ngiab-run", "hydrowf/ngiab-to-cng", "ciroh-byu/teehr-metrics"]]]);
+  assert.deepEqual(shown([]).map(([, ids]) => ids.at(-1)), ["alice/zz-run-reader"]);   // by name, not by its title "Another…"
+  const twins = L.groups([{ id: "studio-a/subset" }, { id: "hydrowf/subset" }]).map((g) => g.entries.map((e) => e.id));
+  assert.deepEqual(twins, [["hydrowf/subset", "studio-a/subset"]]);                     // one name: by namespace
+  const prefix = L.groups([{ id: "a/run-owp" }, { id: "z/run" }]).map((g) => g.entries.map((e) => e.id));
+  assert.deepEqual(prefix, [["z/run", "a/run-owp"]]);                                   // the name first, whatever the namespace
 });
 
 test("Yours says which namespaces its entries are in, each once, in name order; Public says nothing", () => {
@@ -154,6 +158,16 @@ test("a drop places a tool, or anything off a step, at the drop point; data on a
   assert.equal(L.dropPlan("configs", hf, d, TOOLS, "ngiab-preprocess", DATA).feed.name, "hydrofabric");                // a config: data's rules
   assert.deepEqual(L.dropPlan("data", other, d, TOOLS, "ngiab-preprocess", [...DATA, other]),
                    { place: true, why: "bob/x@1.0.0 fits no open input of ngiab-preprocess" });
+});
+
+test("a row is called by the name in its id; the whole id when another namespace has that name too", () => {
+  const peers = [{ id: "hydrowf/ngiab-subset" }, { id: "hydrowf/teehr-evaluate" }, { id: "studio-a/teehr-evaluate" },
+                 { id: "hydrowf/ngiab-run" }, { id: "hydrowf/ngiab-run" }];   // two versions of one entry: no clash
+  assert.equal(L.rowName(peers[0], peers), "ngiab-subset");
+  assert.equal(L.rowName(peers[1], peers), "hydrowf/teehr-evaluate");
+  assert.equal(L.rowName(peers[2], peers), "studio-a/teehr-evaluate");
+  assert.equal(L.rowName(peers[3], peers), "ngiab-run");
+  assert.equal(L.rowName({ id: "alice/sixmile" }, []), "sixmile");
 });
 
 test("the steps using a tool, whatever its version", () => {

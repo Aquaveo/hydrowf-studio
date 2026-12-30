@@ -4,6 +4,8 @@
 import * as P from "./pipeline.js";
 
 const namespace = (entry) => String(entry.id).split("/")[0];
+/** The name in an entry's id: what follows its namespace. */
+export const nameOf = (entry) => entry.id.slice(entry.id.indexOf("/") + 1);
 export const PLATFORM = "hydrowf";                              // the platform's namespace: its tags are the official ones
 
 /** The datatypes an entry is about: a tool's ports (their `data` and output `formats`), a data source's type. */
@@ -22,12 +24,11 @@ export function matches(entry, query, picked = []) {
     && picked.every((tag) => tags.includes(tag));
 }
 
-/** The user's own entries (in one of their namespaces) and the public ones (the rest they can see), each in name
- *  order; an empty group is left out: [{key: "mine"|"public", label, hint, entries}]. Yours' hint names the namespaces
- *  its entries are in. */
+/** The user's own entries (in one of their namespaces) and the public ones (the rest they can see), each in the
+ *  order of the name in their id, as the rows show it (rowName), then by namespace; an empty group is left out:
+ *  [{key: "mine"|"public", label, hint, entries}]. Yours' hint names the namespaces its entries are in. */
 export function groups(entries, mine = []) {
-  const name = (e) => (e.title || e.id).toLowerCase();
-  const sorted = (list) => list.sort((a, b) => name(a).localeCompare(name(b)));
+  const sorted = (list) => list.sort((a, b) => nameOf(a).localeCompare(nameOf(b)) || namespace(a).localeCompare(namespace(b)));
   const own = (e) => mine.includes(namespace(e));
   const yours = sorted(entries.filter(own));
   const hint = `in ${[...new Set(yours.map(namespace))].sort().join(", ")}`;
@@ -121,6 +122,13 @@ export function dropPlan(kind, entry, draft, tools, step, dataSources = []) {
   if (kind === "tools" || !step) return { place: true };
   const port = dataFits(draft, tools, step, dataSources).get(P.key(entry));
   return port ? { feed: port } : { place: true, why: `${entry.id}@${entry.version} fits no open input of ${step}` };
+}
+
+/** What a list row calls an entry: the name in its id, or the whole id when another entry in `peers` (the list's
+ *  entries of its kind, whatever the search shows) has that name in another namespace. */
+export function rowName(entry, peers) {
+  const name = nameOf(entry);
+  return peers.some((e) => e.id !== entry.id && nameOf(e) === name) ? entry.id : name;
 }
 
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
