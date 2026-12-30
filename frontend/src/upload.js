@@ -154,7 +154,7 @@ export function nextStep(chosen, written) {
  *  "publish". A publish's 404: the upload is gone (published by a request whose answer was lost, or past its day). */
 export function uploadFailure(phase, status, outcome) {
   if (phase === "start") return { keep: false, hint: "start again: no files were written" };
-  if (status === 404) return { keep: false, hint: "the upload is gone: it may have been published (look under Yours in the Data list); otherwise upload again" };
+  if (status === 404) return { keep: false, hint: "the upload is gone: it may have been published (look under Yours in the library's Data); otherwise upload again" };
   if (outcome === "unknown") return { keep: true, hint: "try again: it publishes the files already uploaded, or says the data exists if it went through" };
   return { keep: true, hint: "" };
 }

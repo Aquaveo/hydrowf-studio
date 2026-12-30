@@ -163,14 +163,14 @@ components:
 
 **Creative North Star: "The Watershed Atlas"**
 
-The studio is drawn like a USGS hydrologic unit map. A slate title block runs across the top, the working surface is pale map paper ruled with a 32px survey grid, and everything that is data is hydrography blue, the colour maps reserve for water. The library is two basins, bordered regions: Mine (your namespaces) and Public (everything else you can see), narrowed by search and tag chips. Steps are white survey boxes inked in slate; data runs into them as blue water along dashed lines, and one step hands its output to the next along solid ones.
+The studio is drawn like a USGS hydrologic unit map. A slate title block runs across the top, the working surface is pale map paper ruled with a 32px survey grid, and everything that is data is hydrography blue, the colour maps reserve for water. The library is two basins, bordered regions: Yours (your namespaces) and Public (everything else you can see), narrowed by search and tag chips. Steps are white survey boxes inked in slate; data runs into them as blue water along dashed lines, and one step hands its output to the next along solid ones.
 
 It is an operating tool, dense and calm. Panels are flat, ink lines carry structure, and colour is spent on meaning: blue for water and the one primary action, three muted survey tints for depth and sources, four status colours for runs. Every id@version, count and number speaks in one tabular monospace voice, so a hydrologist reading `hydrowf/ngiab-run@1.0.0` sees an address, not prose.
 
 **Key Characteristics:**
 - Slate header (52px) over map paper; three columns below (library, canvas, inspector).
 - Hydrography blue means water: data blocks, links, ports, the selection ring and the single primary action.
-- Ownership reads as two basins, Mine and Public; tags (official ones from the platform's namespace first) narrow either.
+- Ownership reads as two basins, Yours and Public; tags (official ones from the platform's namespace first) narrow either.
 - Run status reads by line form as well as colour: solid done, dashed waiting, doubled running.
 - One monospace voice (IBM Plex Mono, tabular) for every id, version, count and log line.
 - Light theme only in the shipped build.
@@ -193,7 +193,7 @@ A map palette: slate boundary ink on cool paper, one saturated blue for water, t
 - **Basin Heather** (basin-heather): kept in the palette; the config outline no longer uses it (it was the second-level card).
 - **Basin Sand** (basin-sand): kept in the palette; nothing uses it since the Connections graph was removed.
 
-No tint stands for a namespace: who owns an entry is the basin it sits in (Mine or Public) and its id.
+No tint stands for a namespace: who owns an entry is the basin it sits in (Yours or Public) and its id.
 
 ### Neutral
 - **Map Paper** (map-paper): page ground.
@@ -213,7 +213,7 @@ No tint stands for a namespace: who owns an entry is the basin it sits in (Mine 
 ### Named Rules
 **The Water Rule.** Hydrography Blue is water and the one action. It never decorates; a blue thing either carries data or is the primary button. A config is settings, not water: it is a sheet with its top-right corner folded, in survey ink (Sheet fill, Rule stroke, Ink title), so its shape alone tells it from a data pill; the dashed link it feeds an input along stays blue like every link. Each kind of block has its own outline: a tool is a squared box, data a round pill, a config a folded sheet, a slot a dashed box.
 
-**The Name Leads Rule.** A tint is a cue, never the only signal. A basin prints its name (Mine, Public); a step prints its tool's id; an official tag chip is bold and outlined, and its tooltip says so.
+**The Name Leads Rule.** A tint is a cue, never the only signal. A basin prints its name (Yours, Public); a step prints its tool's id; an official tag chip is bold and outlined, and its tooltip says so.
 
 ## Typography
 
@@ -316,7 +316,7 @@ Dialogs: Sheet, 1px Rule border, 8px radius, at least 380px, actions right-align
 
 ### Do:
 - **Do** keep Hydrography Blue for water (data pills, links, ports) and the single primary action per surface.
-- **Do** let ownership read from the basin an entry sits in (Mine or Public) and its id, never from a colour.
+- **Do** let ownership read from the basin an entry sits in (Yours or Public) and its id, never from a colour.
 - **Do** show run status by line form as well as colour: solid done, dashed waiting, doubled running.
 - **Do** set every id@version, count, size and log line in IBM Plex Mono with tabular figures.
 - **Do** draw data links dashed and step links solid, in the same blue.
