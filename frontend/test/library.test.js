@@ -151,6 +151,7 @@ test("a drop places a tool, or anything off a step, at the drop point; data on a
   assert.deepEqual(L.dropPlan("tools", tool("hydrowf/ngiab-run"), d, TOOLS, "ngiab-preprocess", DATA), { place: true });   // no link made
   assert.deepEqual(L.dropPlan("data", hf, d, TOOLS, null, DATA), { place: true });                                       // empty canvas
   assert.equal(L.dropPlan("data", hf, d, TOOLS, "ngiab-preprocess", DATA).feed.name, "hydrofabric");
+  assert.deepEqual(L.dropPlan("configs", hf, d, TOOLS, null, DATA), { place: true });                                    // a config: data's rules
   assert.deepEqual(L.dropPlan("data", other, d, TOOLS, "ngiab-preprocess", [...DATA, other]),
                    { place: true, why: "bob/x@1.0.0 fits no open input of ngiab-preprocess" });
 });

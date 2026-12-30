@@ -1237,6 +1237,7 @@ function entryRow(kind, entry, actions, extra = null) {
     row.draggable = true;
     row.addEventListener("dragstart", (e) => {
       dragged = { kind, entry, warned: false };
+      e.dataTransfer.setData(DRAG_TYPE, "");                // marks the studio's own drags: a file or text dragged in isn't one
       e.dataTransfer.setData("text/plain", `${entry.id}@${entry.version}`);
       e.dataTransfer.effectAllowed = "copy";
     });
@@ -1246,15 +1247,18 @@ function entryRow(kind, entry, actions, extra = null) {
 }
 
 let dragged = null;                                         // the list entry being dragged: {kind, entry, warned}
+const DRAG_TYPE = "application/x-hydrowf-entry";
 
 /** A list entry dropped on the canvas at `at` (graph units), on `step` or on none: placed there, or (data or a config
  *  on a step) feeding the step's first open input it fits, as its row's Add would with that step selected. */
 function dropEntry(kind, entry, step, at) {
   const plan = dropPlan(kind, entry, draft(), state.tools, step, state.dataSources);
   if (plan.feed) return addData(entry, step, plan.feed);
-  const want = { x: at.x - WIDTH / 2, y: at.y - P.BLOCK_H / 2 };   // its middle under the pointer
+  const there = kind !== "tools" && P.dataBlocks(draft()).includes(P.key(entry));   // placeData only selects it then
+  const want = { x: at.x - WIDTH / 2, y: at.y - 20 };       // the pointer over its title strip
   const placed = kind === "tools" ? placeTool(entry, want) : placeData(entry, want);
-  if (placed && plan.why) say(`${plan.why}: placed beside it`);
+  if (placed && there) say(`${entry.id}@${entry.version} is on the canvas already: selected`);
+  else if (placed && plan.why) say(`${plan.why}: placed beside it`);
   return placed;
 }
 
@@ -3116,9 +3120,9 @@ function wire() {
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
   $("lib-add").addEventListener("click", (e) => placeAddMenu(e.currentTarget));
-  const canvasEl = $("canvas");
-  canvasEl.addEventListener("dragover", (e) => {
-    if (!dragged || $("studio").dataset.view !== "build" || viewing) return;
+  const canvasEl = $("canvas"), dropBox = canvasEl.parentElement;   // the box: its start card and toolbar sit over the svg
+  dropBox.addEventListener("dragover", (e) => {
+    if (!dragged || !e.dataTransfer.types.includes(DRAG_TYPE) || $("studio").dataset.view !== "build" || viewing) return;
     if (draft()?.readOnly) {                                // not allowed: the cursor says so, the message bar says why once
       if (!dragged.warned) { dragged.warned = true; refusedReadOnly(); }
       return;
@@ -3127,11 +3131,11 @@ function wire() {
     e.dataTransfer.dropEffect = "copy";
     canvasEl.classList.add("drop-here");
   });
-  canvasEl.addEventListener("dragleave", (e) => { if (!canvasEl.contains(e.relatedTarget)) canvasEl.classList.remove("drop-here"); });
-  canvasEl.addEventListener("drop", (e) => {
+  dropBox.addEventListener("dragleave", (e) => { if (!dropBox.contains(e.relatedTarget)) canvasEl.classList.remove("drop-here"); });
+  dropBox.addEventListener("drop", (e) => {
     e.preventDefault();
     canvasEl.classList.remove("drop-here");
-    if (!dragged) return;
+    if (!dragged || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
     const { kind, entry } = dragged, node = e.target.closest?.(".node");
     dragged = null;
     dropEntry(kind, entry, node && !node.dataset.slot && !node.dataset.block ? node.dataset.step : null, editor.toGraph(e.clientX, e.clientY));
