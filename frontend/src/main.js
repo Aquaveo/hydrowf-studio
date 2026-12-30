@@ -2,9 +2,9 @@
 // Drafts live in this browser (localStorage), with export and import as JSON files; everything else lives in
 // the services. While a job is shown, its steps are read every poll-seconds; nothing here runs a pipeline.
 import { Api, ApiError, newest } from "./api.js";
-import { Editor, heightOf, refit } from "./editor.js";
+import { Editor, WIDTH, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
-import { PLATFORM, dataFits, entryOnShow, fitLink, groups, matches, portLine, stepsUsing, tagChoices, tagSuggestions, toolFits,
+import { PLATFORM, dataFits, dropPlan, entryOnShow, fitLink, groups, matches, portLine, stepsUsing, tagChoices, tagSuggestions, toolFits,
   withoutLastWord } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
@@ -1233,7 +1233,29 @@ function entryRow(kind, entry, actions, extra = null) {
   }
   main.append(pick, line, ...(extra ? [extra] : []));
   row.append(main, ...actions);
+  if (kind !== "pipelines") {                               // onto the canvas: placed where it's dropped (dropEntry)
+    row.draggable = true;
+    row.addEventListener("dragstart", (e) => {
+      dragged = { kind, entry, warned: false };
+      e.dataTransfer.setData("text/plain", `${entry.id}@${entry.version}`);
+      e.dataTransfer.effectAllowed = "copy";
+    });
+    row.addEventListener("dragend", () => { dragged = null; $("canvas").classList.remove("drop-here"); });
+  }
   return row;
+}
+
+let dragged = null;                                         // the list entry being dragged: {kind, entry, warned}
+
+/** A list entry dropped on the canvas at `at` (graph units), on `step` or on none: placed there, or (data or a config
+ *  on a step) feeding the step's first open input it fits, as its row's Add would with that step selected. */
+function dropEntry(kind, entry, step, at) {
+  const plan = dropPlan(kind, entry, draft(), state.tools, step, state.dataSources);
+  if (plan.feed) return addData(entry, step, plan.feed);
+  const want = { x: at.x - WIDTH / 2, y: at.y - P.BLOCK_H / 2 };   // its middle under the pointer
+  const placed = kind === "tools" ? placeTool(entry, want) : placeData(entry, want);
+  if (placed && plan.why) say(`${plan.why}: placed beside it`);
+  return placed;
 }
 
 /** A small button at a row's end: `text` shown, `label` read out (rows have many "Add"s), `act` on a press. */
@@ -1294,13 +1316,13 @@ function idLine(entry) {
 
 /** Adds `tool` as a step, clear of the others, selected; false when the draft refuses (published). With a step selected that it fits, it lands beside that step (left when it feeds it, right
  *  when it reads it), linked through the first link that fits: one undo takes back both. */
-function placeTool(tool) {
+function placeTool(tool, dropped = null) {
   const d = draft();
   const selected = contextStep(d);
-  const join = selected ? fitLink(d, state.tools, selected, tool, state.dataSources) : null;
+  const join = selected && !dropped ? fitLink(d, state.tools, selected, tool, state.dataSources) : null;   // a drop links nothing
   const added = P.addStep(d, tool);
   const beside = join && editor.at(selected);
-  const want = beside ? { x: beside.x + (join.side === "after" ? 1 : -1) * (P.WIDEST + STEP_GAP), y: beside.y } : editor.centre();
+  const want = dropped ?? (beside ? { x: beside.x + (join.side === "after" ? 1 : -1) * (P.WIDEST + STEP_GAP), y: beside.y } : editor.centre());
   const at = editor.place(want, heightOf(added.draft.steps.at(-1), state.tools), true);
   let next = P.moveStep(added.draft, added.name, at.x, at.y);
   if (join) {
@@ -1352,10 +1374,10 @@ function dataEntry(d, data, step, fitData) {
 /** Puts `data` (a data source or config) on the canvas and selects it: left of the selected step, which it may feed
  *  next, else left of where a new step goes; never on a node. One already there is just selected. Whether it is
  *  there now: a published pipeline is refused (update says so). */
-function placeData(data) {
+function placeData(data, dropped = null) {
   if (P.dataBlocks(draft()).includes(P.key(data))) { editor.select({ kind: "data", id: P.key(data) }); return true; }
   const step = contextStep(draft()), selected = step && draft().layout[step];
-  const want = selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y };
+  const want = dropped ?? (selected ? { x: selected.x - BLOCK_LEFT, y: selected.y } : { x: editor.centre().x - BLOCK_LEFT, y: editor.centre().y });
   if (!update(P.addData(draft(), data, editor.place(want, P.BLOCK_H)))) return false;
   editor.select({ kind: "data", id: P.key(data) });
   return true;
@@ -3094,6 +3116,26 @@ function wire() {
   $("refresh-jobs").addEventListener("click", listJobs);
   $("jobs-filter").addEventListener("change", listJobs);
   $("lib-add").addEventListener("click", (e) => placeAddMenu(e.currentTarget));
+  const canvasEl = $("canvas");
+  canvasEl.addEventListener("dragover", (e) => {
+    if (!dragged || $("studio").dataset.view !== "build" || viewing) return;
+    if (draft()?.readOnly) {                                // not allowed: the cursor says so, the message bar says why once
+      if (!dragged.warned) { dragged.warned = true; refusedReadOnly(); }
+      return;
+    }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    canvasEl.classList.add("drop-here");
+  });
+  canvasEl.addEventListener("dragleave", (e) => { if (!canvasEl.contains(e.relatedTarget)) canvasEl.classList.remove("drop-here"); });
+  canvasEl.addEventListener("drop", (e) => {
+    e.preventDefault();
+    canvasEl.classList.remove("drop-here");
+    if (!dragged) return;
+    const { kind, entry } = dragged, node = e.target.closest?.(".node");
+    dragged = null;
+    dropEntry(kind, entry, node && !node.dataset.slot && !node.dataset.block ? node.dataset.step : null, editor.toGraph(e.clientX, e.clientY));
+  });
   $("add-menu").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-add]");
     if (!b || b.disabled) return;
