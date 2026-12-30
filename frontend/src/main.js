@@ -15,7 +15,7 @@ import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, conf
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
-import { composeId, readTags, splitId } from "./ids.js";
+import { composeId, nameFrom, readTags, splitId } from "./ids.js";
 import { asShown } from "./logs.js";
 import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, widenTo, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
 import { caretLine, drawCrumbs, drawnAt, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
@@ -111,6 +111,7 @@ const editor = new Editor($("canvas"), {
       if (step && state.job.logStep !== step) openStepLog(state.job, step);
       return;
     }
+    if (!selection && !state.selected) return;               // a pan's press with nothing selected: nothing to redraw
     const before = state.selected?.id;
     state.selected = selection;
     panel();
@@ -213,7 +214,6 @@ function canvas() {
     || P.dataBlocks(d).length > 0;                          // an empty draft: how to begin
   $("publish").hidden = Boolean(d.readOnly);
   const blocking = d.readOnly ? [] : P.problems(d, state.tools, state.dataSources);
-  $("publish").setAttribute("aria-disabled", String(blocking.length > 0));   // still focusable: a click shows the problem
   $("publish").title = blocking.length ? `Not yet: ${blocking[0]}` : "Publish this version: check it first in the next step";
   const waiting = readying.has(`${d.id}@${d.version}`);    // just published: /ogc runs it within a minute
   $("run").disabled = waiting;
@@ -227,6 +227,8 @@ function canvas() {
   $("redo").disabled = !history.future.length;
   $("draft-name").textContent = d.title || d.id || "untitled";
   $("draft-id").textContent = d.id ? `${d.id}@${d.version}${d.readOnly ? " · published" : ""}` : "not published";
+  $("pipeline-menu-button").title = d.readOnly ? [`${d.id}@${d.version}${d.owner ? `, published by ${d.owner}` : ""}`,
+    d.description, "Published: run it as it is, or Copy to edit to change it."].filter(Boolean).join("\n") : "";
   $("export").textContent = d.readOnly ? "Export this pipeline" : "Export this draft";
   $("delete-draft").hidden = Boolean(d.readOnly);         // nothing of the user's to delete
 }
@@ -236,6 +238,7 @@ function show() {
   panel();
   palette();
   if (viewing) configView();
+  if ($("publish-pipeline-dialog").open) pipelineDialog();
 }
 
 /** The page shows one view: "build" (library, canvas, inspector) or "runs" (runs, canvas, a run). Only the
@@ -270,11 +273,18 @@ function panel() {
 }
 
 function drawPanel() {
-  const d = draft();
-  const box = $("panel");
+  const studio = document.querySelector(".studio");
+  const was = studio.className;
+  const shown = fillPanel(draft(), $("panel"));
+  studio.classList.toggle("no-panel", !shown);              // nothing selected: the canvas takes the room
+  if (studio.className !== was) editor.keepView();          // the canvas changed width: no jump under the pointer
+}
+
+/** Draws what is selected into the inspector `box`; false when nothing is, and the column goes. */
+function fillPanel(d, box) {
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
-  if (state.selected?.kind === "entry") return box.replaceChildren(...entryPanel(d, state.selected));
+  if (state.selected?.kind === "entry") { box.replaceChildren(...entryPanel(d, state.selected)); return true; }
   if (step && state.tools[P.key(step.tool)]) {
     // callbacks read draft() and name when they run: a click waits for the redraw (panel()), after another field's change
     let name = step.name;
@@ -304,26 +314,31 @@ function drawPanel() {
     const presets = presetSection(d, step, state.tools[P.key(step.tool)]);
     const first = box.querySelector("h4");                  // above the inputs: a preset fills them
     if (presets && first) first.before(presets); else if (presets) box.append(presets);
-    return;
+    return true;
   }
-  if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) return box.replaceChildren(blockPanel(d, state.selected.id));
+  if (step) { box.replaceChildren(lostToolPanel(d, step)); return true; }
+  if (state.selected?.kind === "data" && P.dataBlocks(d).includes(state.selected.id)) {
+    box.replaceChildren(blockPanel(d, state.selected.id));
+    return true;
+  }
   const slot = state.selected?.kind === "slot" && P.slots(d, state.tools).find((s) => s.id === state.selected.id);
-  if (slot) return box.replaceChildren(slotPanel(d, slot));
-  box.replaceChildren(d.readOnly ? publishedPanel(d) : settingsForm(d));
+  if (slot) { box.replaceChildren(slotPanel(d, slot)); return true; }
+  box.replaceChildren();
+  return false;
 }
 
-/** What the open published pipeline is, and the two things to do with it. */
-function publishedPanel(d) {
+/** A step whose tool the registry doesn't give (removed, or not visible to the user): what it ran, and Remove. */
+function lostToolPanel(d, step) {
   const form = document.createElement("div");
-  form.innerHTML = `<h3></h3><p class="muted num"></p><p class="description"></p>
-    <p class="muted small">Published, so it can't be changed here. Run it as it is, or copy it to change it and publish
-    it under your own name.</p><menu class="actions"><button type="button" class="copy">Copy to edit</button>
-    <button type="button" class="primary run">Run…</button></menu>`;
-  form.querySelector("h3").textContent = d.title || d.id;
-  form.querySelector(".num").textContent = `${d.id}@${d.version}${d.owner ? ` · published by ${d.owner}` : ""}`;
-  form.querySelector(".description").textContent = d.description ?? "";
-  form.querySelector(".copy").addEventListener("click", copyToEdit);
-  form.querySelector(".run").addEventListener("click", openRun);
+  form.innerHTML = `<h3></h3><p class="muted small"></p><button type="button" class="danger">Remove step</button>`;
+  form.querySelector("h3").textContent = step.name;
+  const loading = !Object.keys(state.tools).length;         // no tools at all: not read yet, or the registry failed
+  form.querySelector("p").textContent = loading ? "The tools are still loading, or couldn't be read: reload the page if this stays."
+    : `Its tool ${P.key(step.tool)} isn't in the registry, or you can't see it`
+      + (d.readOnly ? "." : ": remove the step, and add a tool from the library in its place.");
+  const remove = form.querySelector("button");
+  if (d.readOnly || loading) remove.remove();
+  else remove.addEventListener("click", () => { state.selected = null; update(P.removeStep(draft(), step.name)); });
   return form;
 }
 
@@ -866,14 +881,14 @@ async function saveConfig(k, config, id, version, tagsText = "") {
 /** Put a namespace picker (the user's namespaces) before an id input, which then asks for the name alone: built
  *  once per input, refilled from `id` each time. None when the page knows no namespaces: the input takes the
  *  whole id as before. Returns the picker. */
-function namespaced(input, id, example) {
+function namespaced(input, id, example, prefix = null) {
   const parts = splitId(id, NAMESPACES);
-  if (!parts.choices.length) return null;
+  if (!parts.choices.length) { input.value = id ?? ""; return null; }   // no namespaces known: the id as it is
   let pick = input.parentElement.querySelector(".ns-pick");
   if (!pick) {
     pick = document.createElement("select");
     pick.className = "ns-pick";
-    pick.id = `${input.form?.id ?? "settings"}-ns`;
+    pick.id = `${prefix ?? input.form?.getAttribute("id") ?? "settings"}-ns`;   // not form.id: a control named id shadows it
     pick.setAttribute("aria-label", "id: namespace");
     const row = document.createElement("span");
     row.className = "ns-id";
@@ -896,39 +911,87 @@ function idFields(form) {
   return { ...Object.fromEntries(new FormData(form)), id: composeId(form.querySelector(".ns-pick")?.value, form.elements.id.value) };
 }
 
-function settingsForm(d) {
+/** The pipeline's own fields, as the Publish dialog shows them: each change is one edit (one Undo). */
+function pipelineFields(d) {
   const form = document.createElement("div");
-  form.innerHTML = `<h3>Pipeline</h3>
-    <label class="field"><span class="field-title">id</span><input name="id" spellcheck="false" placeholder="your-namespace/my-pipeline" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
+  form.innerHTML = `<label class="field"><span class="field-title">id</span><input name="id" spellcheck="false" placeholder="your-namespace/my-pipeline" title="&lt;namespace&gt;/&lt;name&gt;: your username or one of your groups, then a name"></label>
     <label class="field"><span class="field-title">version</span><input name="version" spellcheck="false"></label>
     <label class="field"><span class="field-title">title</span><input name="title"></label>
+    <details class="optional"><summary>Details (description, tags)</summary>
     <label class="field"><span class="field-title">description</span><textarea name="description" rows="3"></textarea></label>
     <label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin"></label>
-    <h4>Before publishing</h4><ul class="problems"></ul>
-    <p class="muted small">Select a step (click it, or Tab to it and press Enter) to set its inputs. Drag from an
-    output (right) to an input (left) to link steps, or pick "linked" in an input's panel; Delete removes the
-    selected step, data block or link.</p>`;
+    </details>`;
+  const id = form.querySelector("[name=id]");
+  const pick = namespaced(id, d.id, "my-pipeline", "pipeline");
+  for (const part of [id, pick].filter(Boolean)) {
+    part.addEventListener("change", () => update({ ...draft(), id: composeId(pick?.value, id.value) }));
+  }
   for (const name of ["version", "title", "description"]) {
     const input = form.querySelector(`[name=${name}]`);
     input.value = d[name] ?? "";
-    input.addEventListener("change", () => update({ ...draft(), [name]: input.value.trim() }));
+    input.addEventListener("change", () => {
+      const value = input.value.trim();
+      const named = name === "title" && !id.value.trim() && nameFrom(value);   // no name yet: one from the title
+      if (named) id.value = named;
+      update({ ...draft(), [name]: value, ...(named ? { id: composeId(pick?.value, named) } : {}) });
+    });
   }
   const tags = form.querySelector("[name=tags]");
   tags.value = (d.tags ?? []).join(", ");
   tags.addEventListener("change", () => update({ ...draft(), tags: readTags(tags.value).tags }));   // problems() says a bad one
   tagHelp(tags);
-  const id = form.querySelector("[name=id]");
-  const pick = namespaced(id, d.id, "my-pipeline");
-  for (const part of [id, pick].filter(Boolean)) {
-    part.addEventListener("change", () => update({ ...draft(), id: composeId(pick?.value, id.value) }));
-  }
-  const problems = P.problems(d, state.tools, state.dataSources);
-  form.querySelector(".problems").append(...(problems.length ? problems : ["nothing: ready to publish"]).map((p) => {
-    const li = document.createElement("li");
-    li.textContent = p;
-    return li;
-  }));
+  form.querySelector("details").open = Boolean(d.description || d.tags?.length);
   return form;
+}
+
+let pipelineForRun = false;                                 // Run opened the Publish dialog: it runs, never publishes
+
+/** Opens the pipeline's fields in the Publish dialog: from Publish, or (`forRun`) where Run found a problem in them. */
+function openPipelineDialog(forRun = false) {
+  pipelineForRun = forRun;
+  $("publish-pipeline-dialog").dataset.for = forRun ? "run" : "publish";   // Run's says nothing about publishing
+  $("publish-pipeline-fields").replaceChildren(pipelineFields(draft()));
+  delete $("publish-pipeline-problems").dataset.said;       // drawn afresh, even with no problems
+  pipelineDialog();
+  $("publish-pipeline-dialog").showModal();
+}
+
+/** The Publish dialog besides its fields, after each edit: the problems (a step's with Show), what would be
+ *  published, and whether Publish can go. */
+function pipelineDialog() {
+  const d = draft();
+  const problems = P.problems(d, state.tools, state.dataSources);
+  $("publish-pipeline-title").textContent = pipelineForRun ? "Pipeline details" : `Publish ${d.id || "a pipeline"}`;
+  const list = $("publish-pipeline-problems");
+  if (list.dataset.said !== problems.join("\n")) {         // unchanged: keep the Show being pressed
+    list.dataset.said = problems.join("\n");
+    list.replaceChildren(...(problems.length ? problems : ["nothing: ready to publish"]).map((p) => {
+      const li = Object.assign(document.createElement("li"), { textContent: p });
+      const step = problems.length && problemStep(d, p);
+      if (step) {
+        const show = Object.assign(document.createElement("button"), { type: "button", className: "small", textContent: "Show" });
+        show.setAttribute("aria-label", `Show the step ${step.name}`);
+        show.addEventListener("click", () => {
+          $("publish-pipeline-dialog").close();
+          editor.select({ kind: "step", id: step.name }, { focus: true });   // the keyboard lands on the step, beside its panel
+        });
+        li.append(" ", show);
+      }
+      return li;
+    }));
+  }
+  const row = (term, detail) => [Object.assign(document.createElement("dt"), { textContent: term }),
+                                 Object.assign(document.createElement("dd"), { textContent: detail })];
+  const rows = [...(pipelineForRun ? [] : row("who can see it", "only you: you can run it, and share it later")),
+                ...row(`steps (${d.steps.length})`, d.steps.map((s) => s.name).join(", ") || "none")];
+  if (!problems.length) {                                   // toPipeline needs a draft without problems
+    const pipeline = P.toPipeline(d, state.tools, state.dataSources);
+    rows.push(...row("run inputs", pipeline.inputs.map((i) => (i.default === undefined ? `${i.name} (asked)`
+      : `${i.name} = ${Array.isArray(i.default) ? i.default.join(" ") : i.default}`)).join(", ") || "none"));
+  }
+  $("publish-pipeline-summary").replaceChildren(...rows);
+  $("publish-pipeline-start").disabled = problems.length > 0;
+  $("publish-pipeline-start").textContent = pipelineForRun ? "Run…" : `Publish ${d.version}`;
 }
 
 // ---- drafts
@@ -1394,31 +1457,17 @@ const BLOCK_LEFT = 300;                                     // a new block's off
 function publish() {
   const d = draft();
   if (d.readOnly) return say(`${d.id}@${d.version} is published: Copy to edit to publish your own`, "error");
-  const problems = P.problems(d, state.tools, state.dataSources);
-  if (problems.length) {
-    showProblem(d, problems[0]);
-    return say(`not yet: ${problems[0]}`, "error");
-  }
-  const pipeline = P.toPipeline(d, state.tools, state.dataSources);
-  const row = (term, detail) => [Object.assign(document.createElement("dt"), { textContent: term }),
-                                 Object.assign(document.createElement("dd"), { textContent: detail })];
-  $("publish-pipeline-title").textContent = `Publish ${d.id}@${d.version}?`;
-  $("publish-pipeline-summary").replaceChildren(
-    ...row("title", d.title),
-    ...row("who can see it", "only you: you can run it, and share it later"),
-    ...row(`steps (${d.steps.length})`, d.steps.map((s) => s.name).join(", ")),
-    ...row("run inputs", pipeline.inputs.map((i) => (i.default === undefined ? `${i.name} (asked)`
-      : `${i.name} = ${Array.isArray(i.default) ? i.default.join(" ") : i.default}`)).join(", ") || "none"));
-  $("publish-pipeline-start").textContent = `Publish ${d.version}`;
-  $("publish-pipeline-dialog").showModal();
+  openPipelineDialog();
 }
 
-/** Takes the user to where `problem` is: the step it names (problems about a step start with its name), else the
- *  pipeline's own fields. */
+/** The step a problem is about: problems about a step start with its name. */
+const problemStep = (d, problem) => d.steps.find((s) => P.stepProblems([problem], s.name).length);
+
+/** Takes the user to where `problem` is: the step it names, else the pipeline's own fields. */
 function showProblem(d, problem) {
-  const step = d.steps.find((s) => P.stepProblems([problem], s.name).length);
+  const step = problemStep(d, problem);
   if (step) editor.select({ kind: "step", id: step.name });
-  else editor.select(null);
+  else openPipelineDialog(true);
 }
 
 /** Publishes the draft as it is now, once the user said yes in the Publish dialog. */
@@ -2557,7 +2606,7 @@ async function readImage() {
       : found.contract ? `How it runs comes from its label${ignored}.`
       : `${found.label_problem ?? "It has no org.hydrowf.tool label: describe how it runs below."}${entry}`);
     const fill = (name, value) => { if (value && !form.elements[name].value.trim()) form.elements[name].value = value; };
-    fill("id", ref.split("@")[0].split("/").pop().split(":")[0].toLowerCase().replace(/[^a-z0-9-]+/g, "-"));
+    fill("id", nameFrom(ref.split("@")[0].split("/").pop().split(":")[0]));
     fill("title", found.title);
     fill("description", found.description);
     fill("tags", found.tags.join(", "));
@@ -3079,7 +3128,10 @@ function wire() {
   window.addEventListener("blur", released);
   $("publish").addEventListener("click", publish);
   $("publish-pipeline-cancel").addEventListener("click", () => $("publish-pipeline-dialog").close());
-  $("publish-pipeline-form").addEventListener("submit", () => { publishConfirmed(); });   // method=dialog closes it
+  $("publish-pipeline-start").addEventListener("click", () => {   // a button, not submit: Enter in a field never publishes
+    $("publish-pipeline-dialog").close();
+    if (pipelineForRun) openRun(); else publishConfirmed();
+  });
   $("copy-to-edit").addEventListener("click", copyToEdit);
   $("run").addEventListener("click", openRun);
   $("import").addEventListener("change", (e) => {
@@ -3259,7 +3311,7 @@ function wire() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
-    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && state.selected.kind !== "entry" && deleting() && !$("run-dialog").open) {
+    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && state.selected.kind !== "entry" && deleting() && !document.querySelector("dialog[open]")) {
       e.preventDefault();
       const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and what it fed)` }[state.selected.kind]
         ?? "a link";

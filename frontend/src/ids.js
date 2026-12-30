@@ -19,6 +19,12 @@ export function composeId(ns, name) {
   return typed.includes("/") || !ns ? typed : `${ns}/${typed}`;
 }
 
+/** A name suggested from a title or an image: lower case, dashes between words, at most 63 characters, starting and
+ *  ending with a letter or digit, as an entry id's name is. "" when nothing in it can be a name. */
+export function nameFrom(text) {
+  return String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 63).replace(/-+$/, "");
+}
+
 /** `id@version` with `n` characters taken out of the middle of the id, an ellipsis in their place: the start (the
  *  namespace) and the `@version` always show. Without an @, the middle of the whole text. */
 export function cutMiddle(text, n) {
