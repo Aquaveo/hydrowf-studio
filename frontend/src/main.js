@@ -2920,6 +2920,7 @@ function openUpload(kind) {
   toolWork = { value: {}, text: null, tab: "form" };
   labelText = "";
   toolHow = "hidden";
+  $("add-tool-form").replaceChildren();                    // the last dialog's form: its Advanced isn't carried over
   drawTool();
   readTurn++;
   $("add-tool-pinned").textContent = "";

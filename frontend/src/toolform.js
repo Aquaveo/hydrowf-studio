@@ -17,6 +17,7 @@ const COMMON = ["name", "type", "optional", "description"];
 const PORT_KEYS = [...new Set([...COMMON, ...Object.values(FIELDS).flat(), "default_from"])];
 const FORM_KEYS = ["command", "args", "inputs", "outputs", "cpu", "ram_mb", "network", "memoizable", "runs_on"];
 const MORE_KEYS = ["workdir", "env", "files"];              // Tool's, edited in the JSON / YAML view
+const WORKDIR = "/work";                                    // Tool's workdir when none is given
 const ABOUT = ["title", "description", "tags"];             // the About fields' (a label may carry them)
 export const DEFAULTS = { cpu: 1, ram_mb: 1024, network: false, memoizable: false, runs_on: ["argo", "hpc"] };
 
@@ -172,7 +173,8 @@ export function moreSettings(contract) {
       .map((k) => `${p.name}'s ${k}`);
   }));
   return [
-    ...MORE_KEYS.filter((k) => contract[k] === null || holds(contract[k])),   // workdir, env, files: null isn't Tool's
+    ...MORE_KEYS.filter((k) => contract[k] === null                          // workdir, env, files: null isn't Tool's
+      || (holds(contract[k]) && !(k === "workdir" && contract[k] === WORKDIR))),
     ...((contract.args ?? []).some((a) => typeof a !== "string") ? ["args added when an input is set"] : []),
     ...(wordsText((contract.args ?? []).filter((a) => typeof a === "string")) === null ? ["args holding a \""] : []),
     ...(wordsText(contract.command ?? []) === null ? ["command holding a \""] : []),
