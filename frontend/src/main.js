@@ -5,7 +5,7 @@ import { Api, ApiError, newest } from "./api.js";
 import { Editor, WIDTH, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { PLATFORM, dataFits, dropPlan, entryOnShow, fitLink, groups, matches, portLine, stepsUsing, tagChoices, tagSuggestions, toolFits,
-  withoutLastWord } from "./library.js";
+  nameOf, rowName, withoutLastWord } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
@@ -225,10 +225,10 @@ function canvas() {
   $("undo-tools").hidden = $("studio").dataset.view !== "build" || Boolean(d.readOnly);
   $("undo").disabled = !history.past.length;
   $("redo").disabled = !history.future.length;
-  $("draft-name").textContent = d.title || d.id || "untitled";
-  $("draft-id").textContent = d.id ? `${d.id}@${d.version}${d.readOnly ? " · published" : ""}` : "not published";
-  $("pipeline-menu-button").title = d.readOnly ? [`${d.id}@${d.version}${d.owner ? `, published by ${d.owner}` : ""}`,
-    d.description, "Published: run it as it is, or Copy to edit to change it."].filter(Boolean).join("\n") : "";
+  $("draft-name").textContent = d.title || nameOf(d) || "untitled";
+  $("draft-id").textContent = `${d.version}${d.readOnly ? " · published" : ""}`;
+  $("pipeline-menu-button").title = [d.id ? `${d.id}@${d.version}${d.owner ? `, published by ${d.owner}` : ""}` : "no id yet: set it when publishing",
+    d.readOnly && d.description, d.readOnly && "Published: run it as it is, or Copy to edit to change it."].filter(Boolean).join("\n");
   $("export").textContent = d.readOnly ? "Export this pipeline" : "Export this draft";
   $("delete-draft").hidden = Boolean(d.readOnly);         // nothing of the user's to delete
 }
@@ -1101,9 +1101,9 @@ function deleteDraft(key) {
 }
 
 /** A published pipeline: picked, it opens as published, to run as it is or copy to change. */
-function pipelineEntry(p) {
+function pipelineEntry(p, peers) {
   return entryRow("pipelines", p, [rowButton("Open", `Open ${p.title || p.id}`, "Open it as published: run it, or copy it to change",
-                                             () => openPublished(p), `open:${P.key(p)}`)]);
+                                             () => openPublished(p), `open:${P.key(p)}`)], peers);
 }
 
 /** Under a tags field: the tags in use (official first), each adding itself to the field; ones typed are left out. */
@@ -1189,8 +1189,9 @@ function palette() {
     $(`lib-${kind}`).setAttribute("aria-pressed", String(libraryKind === kind));
   }
   const shown = shownOf[libraryKind];
-  const entry = libraryKind === "tools" ? (t) => toolEntry(d, t)
-    : libraryKind === "pipelines" ? pipelineEntry : (e) => dataEntry(d, e, step, fitData);
+  const peers = all[libraryKind];                          // a name shared across namespaces shows whole, whatever is searched
+  const entry = libraryKind === "tools" ? (t) => toolEntry(d, t, peers)
+    : libraryKind === "pipelines" ? (p) => pipelineEntry(p, peers) : (e) => dataEntry(d, e, step, fitData, peers);
   const searching = query.trim() !== "" || picked.length > 0;
   $("lib-usage").hidden = libraryKind !== "data";
   $("tools").replaceChildren(...groups(shown, NAMESPACES).map((group) => basin(group, entry, searching)));
@@ -1263,9 +1264,10 @@ function showEntry(kind, entry) {
   palette();
 }
 
-/** A row of the list: its title, whose button covers the row (a press anywhere shows the entry in the panel), its
- *  id@version and tags (each picks that tag), `extra` under them, then `actions` (Add, Open, on canvas ×N). */
-function entryRow(kind, entry, actions, extra = null) {
+/** A row of the list: one button covering the row (a press anywhere shows the entry in the panel) with its name and
+ *  version, its title under them, then `actions` (Add, Open, on canvas ×N). The full id, description, type and tags are
+ *  in its tooltip and the panel. `peers`: the list's entries of this kind, for rowName. */
+function entryRow(kind, entry, actions, peers) {
   const row = document.createElement("div");
   const shown = state.selected?.kind === "entry" && state.selected.entryKind === kind && state.selected.id === entry.id;
   row.className = `entry${shown ? " picked" : ""}`;
@@ -1275,26 +1277,17 @@ function entryRow(kind, entry, actions, extra = null) {
   pick.type = "button";
   pick.className = "entry-pick";
   pick.dataset.focus = `${kind}:${P.key(entry)}`;
-  pick.title = `${entry.id}@${entry.version}\n${entry.description ? `${entry.description}\n` : ""}Show it in the panel`;
+  const type = entry.type?.id && `${entry.type.id}${entry.type.version ? `@${entry.type.version}` : ""}`;
+  pick.title = [`${entry.id}@${entry.version}`, entry.title, entry.description, type && `${kind === "configs" ? "follows " : ""}${type}`,
+                entry.tags?.length && `tags: ${entry.tags.join(", ")}`, "Show it in the panel"].filter(Boolean).join("\n");
   if (shown) pick.setAttribute("aria-current", "true");
-  pick.append(Object.assign(document.createElement("span"), { textContent: entry.title || entry.id }));
+  pick.innerHTML = "<span class='entry-name'><b></b> <span class='version num'></span></span><span class='entry-title'></span>";
+  const name = rowName(entry, peers);
+  pick.querySelector("b").textContent = name;
+  pick.querySelector(".version").textContent = entry.version;
+  pick.querySelector(".entry-title").textContent = [entry.id, nameOf(entry), name].includes(entry.title) ? "" : entry.title ?? "";   // never the name twice
   pick.addEventListener("click", () => showEntry(kind, entry));
-  const line = idLine(entry);
-  if (entry.tags?.length) {
-    const tags = document.createElement("span");
-    tags.className = "entry-tags";
-    tags.title = `tags: ${entry.tags.join(", ")}`;
-    entry.tags.forEach((tag, i) => {
-      const button = Object.assign(document.createElement("button"), { type: "button", className: "row-tag", textContent: tag });
-      button.dataset.focus = `tag:${kind}:${P.key(entry)}:${tag}`;
-      button.setAttribute("aria-label", `Show only entries tagged ${tag}`);
-      button.tabIndex = -1;                              // the search box picks tags from the keyboard; a cut-off tag isn't a stop
-      button.addEventListener("click", () => { pickedTags.add(tag); palette(); });
-      tags.append(...(i ? [" · ", button] : [button]));
-    });
-    line.append(tags);
-  }
-  main.append(pick, line, ...(extra ? [extra] : []));
+  main.append(pick);
   row.append(main, ...actions);
   if (kind !== "pipelines") {                               // onto the canvas: placed where it's dropped (dropEntry)
     row.draggable = true;
@@ -1367,18 +1360,30 @@ function basin(group, entry, searching) {
   return box;
 }
 
-/** An entry's id@version on one line: the id gives way (an ellipsis) before the @version does. */
-function idLine(entry) {
-  const line = document.createElement("small");
-  line.className = "id-line num";
-  const id = document.createElement("span"), version = document.createElement("span");
-  id.className = "id";
-  version.className = "version";
-  id.textContent = entry.id;
-  version.textContent = `@${entry.version}`;
-  line.title = `${entry.id}@${entry.version}`;
-  line.append(id, version);
-  return line;
+/** An entry's tags in its panel, each a chip that narrows the list of its `kind` (opened if another is) to the
+ *  entries carrying it; null without tags. The list filters on each entry's newest version: a tag only an older one
+ *  (on show) carries is plain text, not a chip that would do nothing. */
+function tagButtons(tags, kind, newest = tags) {
+  if (!tags?.length) return null;
+  const box = Object.assign(document.createElement("p"), { className: "tag-chips" });
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "Tags");
+  box.append(Object.assign(document.createElement("span"), { className: "muted small", textContent: "tags", ariaHidden: "true" }));
+  box.append(...tags.map((tag) => {
+    if (!newest?.includes(tag)) return Object.assign(document.createElement("span"), { className: "tag-chip", textContent: tag });
+    const chip = Object.assign(document.createElement("button"), { type: "button", className: "tag-chip", textContent: tag,
+                                                                   title: `Show only entries tagged ${tag}` });
+    chip.addEventListener("click", () => { pickedTags.add(tag); showLibrary(kind); });
+    return chip;
+  }));
+  return box;
+}
+
+/** Opens the library's list of `kind`. */
+function showLibrary(kind) {
+  libraryKind = kind;
+  palette();
+  if (kind === "data") readUsage();
 }
 
 /** Adds `tool` as a step, clear of the others, selected; false when the draft refuses (published). With a step selected that it fits, it lands beside that step (left when it feeds it, right
@@ -1405,7 +1410,7 @@ function placeTool(tool, dropped = null) {
 
 const STEP_GAP = 40;                                        // between a step's slots and the step placed beside it
 
-function toolEntry(d, tool) {
+function toolEntry(d, tool, peers) {
   const actions = [];
   const using = stepsUsing(d, tool.id);
   if (using.length) {
@@ -1423,19 +1428,18 @@ function toolEntry(d, tool) {
   }
   actions.push(rowButton("Add", `Add ${tool.title || tool.id} to the pipeline`, "Add it to the canvas", () => placeTool(tool),
                          `add:tools:${P.key(tool)}`));
-  return entryRow("tools", tool, actions);
+  return entryRow("tools", tool, actions, peers);
 }
 
 /** A data source or config: Add with a step selected feeds the first open input of that step it fits; otherwise it
  *  places it on the canvas as a block. */
-function dataEntry(d, data, step, fitData) {
+function dataEntry(d, data, step, fitData, peers) {
   const kind = data.kind === "config" ? "configs" : "data";
   const port = fitData.get(P.key(data));
-  const type = data.type?.id ? Object.assign(document.createElement("small"), { textContent: data.type.id }) : null;
   const add = rowButton("Add", `Add ${data.title || data.id} to the pipeline`,
                         port ? `Feed ${step}.${port.name} with it` : "Place it on the canvas, then drag it to an input",
                         () => addData(data, step, port), `add:${kind}:${P.key(data)}`);
-  return entryRow(kind, data, [add], type);
+  return entryRow(kind, data, [add], peers);
 }
 
 /** Puts `data` (a data source or config) on the canvas and selects it: left of the selected step, which it may feed
@@ -2307,7 +2311,7 @@ function toolDetails(versions, mine, picked, pick, add) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
-              el("p", [picked.description, picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "tools", versions[0]?.tags)].filter(Boolean));
   const ports = (list) => {
     const ul = el("ul", "", "results");
     ul.append(...(list?.length ? list.map((port) => {
@@ -2362,8 +2366,8 @@ function configDetails(versions, mine, picked, pick, add, openFull = null) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
-              el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`,
-                       picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+              el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`].filter(Boolean).join(" · "), "muted small"),
+              ...[tagButtons(picked.tags, "configs", versions[0]?.tags)].filter(Boolean));
   const settings = el("div", "", "library-peek");
   drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
   const full = openFull && Object.assign(el("button", "Open full view", "small open-view"), { type: "button" });
@@ -2378,7 +2382,7 @@ function pipelineDetails(versions, picked, pick) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
-              el("p", [picked.description, picked.tags?.length && `tags: ${picked.tags.join(", ")}`].filter(Boolean).join(" · "), "muted small"));
+              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "pipelines", versions[0]?.tags)].filter(Boolean));
   const open = Object.assign(el("button", "Open", "primary"), { type: "button", title: "Open it as published: run it, or copy it to change" });
   open.addEventListener("click", () => openPublished(picked));
   const actions = el("div", "", "entry-use");
@@ -2460,6 +2464,8 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
   head.querySelector("h4").textContent = `${detail.title || detail.id} · ${detail.id}@${detail.version}`;
   head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
                                          detail.visibility === "owner" ? "only you" : detail.visibility].filter(Boolean).join(" · ");
+  const tags = tagButtons(entry.tags, "data", versions?.[0]?.tags ?? entry.tags);   // the library entry's, which the list filters on
+  if (tags) head.append(tags);
   box.append(head, addToPipeline(add && (() => add(detail))));
   if (versions) {
     box.append(Object.assign(document.createElement("h5"), { textContent: "Versions" }), versionList(versions, false, entry, pick));
@@ -3187,7 +3193,7 @@ function wire() {
   });
   $("fits").addEventListener("change", palette);
   for (const kind of KINDS) {
-    $(`lib-${kind}`).addEventListener("click", () => { libraryKind = kind; palette(); if (kind === "data") readUsage(); });
+    $(`lib-${kind}`).addEventListener("click", () => showLibrary(kind));
   }
   const startWith = (kind) => {                              // everything of that kind: no old search or tags
     libraryKind = kind;

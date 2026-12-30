@@ -65,15 +65,20 @@ Publish a pipeline
 
 - **A row** has two lines. Line 1: the name (the id after its namespace) in bold, the version muted, "on canvas ×N",
   and Add or Open. Line 2: the title, muted, cut to one line.
-- **The full id**, version, description and tags show in the tooltip and in the details panel.
-- **A name clash:** when two rows in one list share a name (different namespaces), those rows show
-  `namespace/name`.
-- **Tags** leave the rows. The details panel shows them as buttons that filter the list, which is what the row tags
-  did. The search still matches ids, titles, descriptions and tags.
-- **The header's pipeline picker** shows the draft's title (or its name) and its version. The full id is in its
-  tooltip and in the menu.
+- **The full id**, version, description, type (a data source's datatype, a config's schema) and tags show in the
+  tooltip and in the details panel. The type line under a data or config row goes too: the rows are two lines for
+  every kind.
+- **Order:** each group sorts by the name the rows show, then by namespace (`groups()`); before, by title, which
+  read as no order once names lead.
+- **A name clash:** when two entries of one kind share a name (different namespaces), their rows show
+  `namespace/name`. Checked against every entry of the kind, not only those a search shows, so a name doesn't change
+  as you type.
+- **Tags** leave the rows. The details panel shows them as chips that filter the list, which is what the row tags
+  did; a data source's panel shows them too (it showed none before). The search still matches ids, titles, descriptions and tags.
+- **The header's pipeline picker** shows the draft's title (or its name) and its version ("· published" for a
+  published one). The full `id@version` is in its tooltip and in the menu.
 - **The canvas** is unchanged: steps are already named after their tool.
-- **A pure helper** `rowName(entry, entries)` in `library.js` gives the name, or `namespace/name` on a clash. It is
+- **A pure helper** `rowName(entry, peers)` in `library.js` gives the name, or `namespace/name` on a clash. It is
   node-tested.
 
 ## 4. Renaming
