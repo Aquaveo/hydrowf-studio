@@ -145,6 +145,17 @@ test("data fits an open input it could fill, named with that input", () => {
   assert.equal(L.dataFits(d, TOOLS, null, DATA).size, 0);                           // nothing selected
 });
 
+test("a drop places a tool, or anything off a step, at the drop point; data on a step feeds the input it fits", () => {
+  const d = P.addStep(P.emptyDraft(), tool("hydrowf/ngiab-preprocess")).draft;
+  const hf = DATA.find((e) => e.id === "hydrowf/hf-conus"), other = { kind: "data", id: "bob/x", version: "1.0.0", type: { id: "nothing-reads-it" } };
+  assert.deepEqual(L.dropPlan("tools", tool("hydrowf/ngiab-run"), d, TOOLS, "ngiab-preprocess", DATA), { place: true });   // no link made
+  assert.deepEqual(L.dropPlan("data", hf, d, TOOLS, null, DATA), { place: true });                                       // empty canvas
+  assert.equal(L.dropPlan("data", hf, d, TOOLS, "ngiab-preprocess", DATA).feed.name, "hydrofabric");
+  assert.equal(L.dropPlan("configs", hf, d, TOOLS, "ngiab-preprocess", DATA).feed.name, "hydrofabric");                // a config: data's rules
+  assert.deepEqual(L.dropPlan("data", other, d, TOOLS, "ngiab-preprocess", [...DATA, other]),
+                   { place: true, why: "bob/x@1.0.0 fits no open input of ngiab-preprocess" });
+});
+
 test("the steps using a tool, whatever its version", () => {
   let d = withRun();
   d = P.addStep(d, { ...tool("hydrowf/ngiab-run"), version: "2.0.0" }).draft;

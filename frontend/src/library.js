@@ -114,6 +114,15 @@ export function dataFits(draft, tools, stepName, dataSources = []) {
   return fits;
 }
 
+/** What dropping a list entry on the canvas does: a tool, or anything dropped off a step, is placed where it was
+ *  dropped ({place}); data or a config dropped on `step` feeds that step's first open input it fits ({feed: port}),
+ *  else is placed and `why` says so. */
+export function dropPlan(kind, entry, draft, tools, step, dataSources = []) {
+  if (kind === "tools" || !step) return { place: true };
+  const port = dataFits(draft, tools, step, dataSources).get(P.key(entry));
+  return port ? { feed: port } : { place: true, why: `${entry.id}@${entry.version} fits no open input of ${step}` };
+}
+
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
 

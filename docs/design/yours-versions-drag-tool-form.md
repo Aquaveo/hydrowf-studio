@@ -60,10 +60,11 @@ Versions
 
 ## 4. Drag onto the canvas
 
-- Each list row (`.entry`) is `draggable`. Dragging carries its kind and `id@version` in `dataTransfer`
-  (`application/x-hydrowf-entry`, plus the `id@version` as text).
-- The canvas (`#canvas`) accepts it: `dragover` allows the drop and marks the canvas; `drop` turns the pointer into
-  graph units (`editor.toGraph`) and places there:
+- Each list row (`.entry`) is `draggable`. The entry dragged is kept in the page (`dragged`: a drag's data can't be
+  read until the drop); `dataTransfer` carries the type `application/x-hydrowf-entry`, which marks the studio's own
+  drags (a file or text dragged in is ignored), and the `id@version` as text.
+- The canvas box (`.canvas-box`: the svg, the "Start a pipeline" card and the toolbar) takes it: `dragover` allows
+  the drop and marks the canvas; `drop` turns the pointer into graph units (`editor.toGraph`) and places there:
   - **On empty canvas:** a tool becomes a step, data or a config a block, at the drop point (`editor.place(want)` nudges
     it to the nearest clear spot, as for new nodes today).
   - **On a step:** a data source or config feeds that step's first open input it fits, as the row's Add does with
@@ -135,9 +136,10 @@ Add a tool
 
 ## 8. Tests
 
-- Node: the drop decision (empty canvas, a step it fits, a step it doesn't, read-only), the How it runs summary line
+- Node: the drop decision (empty canvas, a step it fits, a step it doesn't, a config), the How it runs summary line
   (inputs, outputs, resources, none), `groups()` label.
 - Pytest: the page test still finds every id the script looks up.
 - Live, per step: Yours in each kind's list; versions of a tool with three versions, Remove on a test version; drag a
-  tool, data and a config onto empty canvas and onto a step, Undo each; add a tool from an image with a label and one
+  tool, data and a config onto empty canvas (the start card too) and onto a step, Undo each; a published pipeline refuses;
+  add a tool from an image with a label and one
   without.
