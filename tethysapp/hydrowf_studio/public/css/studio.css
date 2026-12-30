@@ -431,8 +431,8 @@ textarea.mono { font: 12px/1.45 var(--mono); }
 .tool-how .seg { margin: 0; }
 .tool-how > button { margin-left: auto; }
 #add-tool-form h4 { margin: 12px 0 4px; }
-.tool-summary { display: flex; gap: 10px; align-items: baseline; margin: 2px 0 6px; }
-.tool-summary span { flex: 1; min-width: 0; overflow-wrap: anywhere; }   /* port names, as the label gives them */
+.tool-how-box > summary { margin: 12px 0 4px; cursor: pointer; overflow-wrap: anywhere; }   /* port names, as the label gives them */
+.tool-how-box[open] > summary { margin-bottom: 0; }
 .port-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .port-row > input, .port-row .port-fields input { min-width: 0; }
 .port-row .port-name { width: 9em; font-family: var(--mono); }

@@ -250,7 +250,7 @@ export function labelJson(contract, about = {}) {
 export const SUMMARY_NAMES = 4;
 export function summaryLine(contract) {
   const names = (ports) => {
-    const named = (ports ?? []).map((p) => p?.name).filter(Boolean);
+    const named = (Array.isArray(ports) ? ports : []).map((p) => p?.name).filter(Boolean);
     if (!named.length) return "nothing";
     const more = named.length - SUMMARY_NAMES;
     return named.slice(0, SUMMARY_NAMES).join(", ") + (more > 0 ? ` and ${more} more` : "");

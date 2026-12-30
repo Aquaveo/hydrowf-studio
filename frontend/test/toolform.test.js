@@ -183,6 +183,7 @@ test("the summary line: what a tool takes and gives, then its cpu and memory, th
   assert.equal(summaryLine({ inputs: [port("gpkg"), port("basin_id")], outputs: [port("clipped")], cpu: 2, ram_mb: 4096 }),
     "takes gpkg, basin_id → gives clipped · cpu 2 · 4096 MB");
   assert.equal(summaryLine({}), "takes nothing → gives nothing · cpu 1 · 1024 MB");
+  assert.equal(summaryLine({ inputs: "x" }), "takes nothing → gives nothing · cpu 1 · 1024 MB");   // typed JSON that isn't a list
   const many = Array.from({ length: SUMMARY_NAMES + 2 }, (_, i) => port(`in${i}`));
   assert.equal(summaryLine({ inputs: [...many, { type: "int" }] }),
     "takes in0, in1, in2, in3 and 2 more → gives nothing · cpu 1 · 1024 MB");   // an unnamed port isn't counted
