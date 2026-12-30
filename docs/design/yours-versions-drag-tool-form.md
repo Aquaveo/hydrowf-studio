@@ -1,6 +1,6 @@
 # Yours, version table, drag onto the canvas, and a shorter tool form
 
-Status: proposed 2026-12-29, after UI feedback on the merged Build view (studio #93). "Yours" chosen by the user.
+Status: approved 2026-12-29, after UI feedback on the merged Build view (studio #93). "Yours" chosen by the user.
 
 ## 1. Summary
 
@@ -25,8 +25,8 @@ Generic: nothing here knows a model.
 
 - `library.js` `groups()`: label "Mine" → "Yours". The key stays `mine`, so the groups people closed stay closed.
 - Messages: "it is under Mine in the library's Configs/Tools" → "it is under Yours in the library's Configs/Tools".
-- "Yours" holds what is in the user's namespaces, public or not, as "Mine" did. The group shows the namespace on
-  hover (`title`: "in studio-a"; several namespaces: "in studio-a, team-x").
+- "Yours" holds what is in the user's namespaces, public or not, as "Mine" did. The group shows on hover the namespaces
+  its entries are in (`title`: "in studio-a"; several: "in studio-a, team-x"), from `groups()`' `hint`.
 
 ## 3. The version table
 

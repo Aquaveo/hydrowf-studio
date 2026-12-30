@@ -40,11 +40,17 @@ test("a search matches every word in an id, title, description or datatype, igno
   assert.ok(L.matches(DATA.find((e) => e.id === "hydrowf/hf-conus"), "hydrofabric"));                                   // data by its type
 });
 
-test("entries split into the user's own and the public, each in name order; an empty group is left out", () => {
+test("entries split into the user's own (Yours) and the public, each in name order; an empty group is left out", () => {
   const shown = (mine) => L.groups([...LIST], mine).map((g) => [g.label, g.entries.map((e) => e.title)]);
-  assert.deepEqual(shown(["alice"]), [["Mine", ["Another run reader"]],
+  assert.deepEqual(shown(["alice"]), [["Yours", ["Another run reader"]],
                                       ["Public", ["Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
   assert.deepEqual(shown([]), [["Public", ["Another run reader", "Preprocess", "Run", "TEEHR metrics", "To CNG"]]]);
+});
+
+test("Yours says which namespaces its entries are in, each once, in name order; Public says nothing", () => {
+  const entries = [{ id: "team-x/b" }, { id: "alice/a" }, { id: "team-x/c" }, { id: "bob/d" }];
+  const hints = L.groups(entries, ["team-x", "alice", "carol"]).map((g) => [g.label, g.hint]);
+  assert.deepEqual(hints, [["Yours", "in alice, team-x"], ["Public", ""]]);   // carol holds nothing: not named
 });
 
 const TAGGED = [
