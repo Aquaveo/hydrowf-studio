@@ -21,9 +21,9 @@ const ABOUT = ["title", "description", "tags"];             // the About fields'
 export const DEFAULTS = { cpu: 1, ram_mb: 1024, network: false, memoizable: false, runs_on: ["argo", "hpc"] };
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-/** A key holding something: a label written in full (null, false, "", [] or {} for what is unset) sets nothing with
- *  those, Tool's defaults. */
-const holds = (v) => v !== undefined && v !== null && v !== false && v !== "" && !(Array.isArray(v) && !v.length) && !(plain(v) && !Object.keys(v).length);
+/** A port key holding something: a label written in full (Tool.model_dump()) has null, false, [] or {} for what is
+ *  unset, Tool's defaults. "" is a value: core reads pattern "" as matching only "", and refuses an empty path. */
+const holds = (v) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length) && !(plain(v) && !Object.keys(v).length);
 const sideName = (side) => (side === "inputs" ? "input" : "output");
 
 /** The types a port on `side` may have: only inputs read a config. */
@@ -172,7 +172,7 @@ export function moreSettings(contract) {
       .map((k) => `${p.name}'s ${k}`);
   }));
   return [
-    ...MORE_KEYS.filter((k) => holds(contract[k])),
+    ...MORE_KEYS.filter((k) => contract[k] === null || holds(contract[k])),   // workdir, env, files: null isn't Tool's
     ...((contract.args ?? []).some((a) => typeof a !== "string") ? ["args added when an input is set"] : []),
     ...(wordsText((contract.args ?? []).filter((a) => typeof a === "string")) === null ? ["args holding a \""] : []),
     ...(wordsText(contract.command ?? []) === null ? ["command holding a \""] : []),

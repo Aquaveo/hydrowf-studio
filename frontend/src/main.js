@@ -2578,6 +2578,7 @@ async function readImage() {
 async function addTool(form) {
   const error = $("upload-error"), fields = idFields(form), image = pinnedImage;
   const problem = (image ? null : "read the image first: publishing pins it to a digest") ?? publishProblem(fields, "tool");
+  if (problem && problem === readTags(fields.tags).problem) $("add-about-more").open = true;   // the field it names, shown
   if (problem) { error.textContent = problem; return; }
   const start = $("upload-start");
   start.disabled = true;                                    // one publish per click
@@ -2639,10 +2640,8 @@ function toolChecks() {
   $("add-tool-problems").replaceChildren(...problems.map((p) => Object.assign(document.createElement("li"),
     { textContent: p.warn ? `check: ${p.text} (the registry decides)` : p.text })));
   for (const field of $("add-tool-form").querySelectorAll("[data-at]")) {
-    if (problems.some((p) => p.at === field.dataset.at)) {
-      field.setAttribute("aria-invalid", "true");
-      field.closest("details")?.setAttribute("open", "");   // Advanced: a problem isn't left folded away
-    } else field.removeAttribute("aria-invalid");
+    if (problems.some((p) => p.at === field.dataset.at)) field.setAttribute("aria-invalid", "true");
+    else field.removeAttribute("aria-invalid");
   }
   return problems;
 }
@@ -2657,7 +2656,10 @@ function drawTool() {
   $("tool-datatypes").replaceChildren(...[...(datatypes ?? [])].sort().map((id) => new Option(id)));
   $("tool-schemas").replaceChildren(...[...(schemas ?? [])].map((k) => new Option(k)));
   if (toolWork.tab === "text") $("add-tool-contract").value = toolWork.text ?? JSON.stringify(toolWork.value, null, 2);
-  else $("add-tool-form").replaceChildren(portsPart("inputs"), portsPart("outputs"), runPart(), resourcesPart(), advancedPart());
+  else {
+    const opened = $("add-tool-form").querySelector(":scope > details")?.open;   // a redraw keeps Advanced as the user left it
+    $("add-tool-form").replaceChildren(portsPart("inputs"), portsPart("outputs"), runPart(), resourcesPart(), advancedPart(opened));
+  }
   const problems = toolChecks();
   if (toolHow === "summary" && (toolWork.tab === "text" || problems.some((p) => !p.warn))) toolHow = "full";   // shown
   const full = toolHow === "full";
@@ -2831,7 +2833,7 @@ function resourcesPart() {
 }
 
 /** Advanced, folded unless a setting differs from Tool's default: the internet, reuse, where it runs. */
-function advancedPart() {
+function advancedPart(opened = false) {
   const part = document.createElement("details");
   part.className = "optional";
   part.innerHTML = `<summary>Advanced</summary>
@@ -2840,7 +2842,7 @@ function advancedPart() {
     <div data-at="runs_on"><span class="muted small">runs on</span> <label class="tool-check"><input type="checkbox" data-run="argo"> argo</label>
       <label class="tool-check"><input type="checkbox" data-run="hpc"> hpc</label></div>`;
   const v = toolWork.value;
-  part.open = Boolean(v.network || v.memoizable) || (v.runs_on !== undefined && String(v.runs_on) !== String(DEFAULTS.runs_on));
+  part.open = opened || Boolean(v.network || v.memoizable) || (v.runs_on !== undefined && String(v.runs_on) !== String(DEFAULTS.runs_on));
   for (const box of part.querySelectorAll("[data-s]")) {
     box.checked = Boolean(v[box.dataset.s]);
     box.addEventListener("change", () => setContract(withSetting(toolWork.value, box.dataset.s, box.checked)));

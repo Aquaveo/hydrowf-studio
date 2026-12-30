@@ -189,10 +189,12 @@ test("the summary line: what a tool takes and gives, then its cpu and memory, th
 });
 
 test("a label written in full, its unset keys null or empty, holds no more settings than its set ones", () => {
-  const full = { command: ["run"], workdir: null, env: {}, files: [], inputs: [{ name: "run", type: "directory", data: "x/y", path: "run",
-    schemas: [], file_format: null, symbols: [], pattern: null, default: null, default_from: null, many: false, description: "" }],
-    outputs: [{ name: "out", type: "directory", data: "x/y", path: "out", formats: [], pattern: "", schemas: [] }] };
-  assert.deepEqual(moreSettings(full), []);
-  assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], many: true }] }), ["run's many"]);   // set: said
-  assert.deepEqual(moreSettings({ ...full, workdir: "/w", env: { A: "1" } }), ["workdir", "env"]);
+  const full = { command: ["run"], workdir: "/work", env: {}, files: {}, network: false, memoizable: false,   // Tool.model_dump()'s shape
+    inputs: [{ name: "run", type: "directory", data: "x/y", path: "run", schemas: [], file_format: null, formats: [], symbols: [],
+      pattern: null, default: null, default_from: null, many: false, optional: false, description: "" }],
+    outputs: [{ name: "out", type: "directory", data: "x/y", path: "out", formats: [], pattern: null, schemas: [], many: false }] };
+  assert.deepEqual(moreSettings(full), ["workdir"]);
+  assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], many: true }] }), ["workdir", "run's many"]);   // set: said
+  assert.deepEqual(moreSettings({ ...full, inputs: [{ ...full.inputs[0], pattern: "" }] }), ["workdir", "run's pattern"]);   // "" matches only ""
+  assert.deepEqual(moreSettings({ ...full, workdir: null, env: { A: "1" } }), ["workdir", "env"]);   // null is no workdir: core refuses it
 });
