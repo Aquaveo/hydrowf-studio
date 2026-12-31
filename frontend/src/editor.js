@@ -96,8 +96,9 @@ function curve(x1, y1, x2, y2) {
 }
 
 export class Editor {
-  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => false } = {}) {
-    Object.assign(this, { svg, onChange, onSelect, onProblem, onOpen });
+  constructor(svg, { onChange = () => {}, onSelect = () => {}, onProblem = () => {}, onOpen = () => false,
+                     onRename = () => false } = {}) {
+    Object.assign(this, { svg, onChange, onSelect, onProblem, onOpen, onRename });
     this.draft = P.emptyDraft();
     this.tools = {};
     this.dataSources = [];
@@ -171,6 +172,61 @@ export class Editor {
     this.selected = selection;
     this.onSelect(selection);
     this.render();
+  }
+
+  /** A text box over a step's name or a block's label (`selection`), showing it as drawn: Enter, Tab or leaving the
+   *  box calls `commit` with the trimmed text when it shows something else (`commit` gives back the step's name
+   *  after it: renamed, or refused), Escape cancels. Enter, Tab and Escape put the keyboard back on the node. A zoom
+   *  moves the box with its node; a press on the canvas only saves it. */
+  editName(selection, commit) {
+    const step = selection.kind === "step", k = selection.id, key = `${step ? "step" : "block"}:${k}`;
+    const nodeOf = () => [...this.stepLayer.querySelectorAll(".node")].find((n) => focusKey(n) === key);
+    if (!nodeOf()) return;
+    this.closeName?.(true);                                  // one at a time
+    const title = step ? "" : this.blockTitle(k);
+    const from = step ? k : this.draft.labels?.[k] || title;
+    const input = Object.assign(document.createElement("input"), { className: "canvas-name", value: from, spellcheck: false,
+                                                                   maxLength: step ? 40 : 64, placeholder: title });
+    input.setAttribute("aria-label", step ? `rename step ${k}` : `label for ${title} in this pipeline (empty: its title)`);
+    const place = () => {                                    // over the drawn name, kept inside the canvas
+      const node = nodeOf();
+      if (!node) return;
+      const frame = this.svg.parentNode.getBoundingClientRect(), box = node.querySelector(".node-box, .data-box").getBoundingClientRect();
+      const text = node.querySelector(".node-title, .data-title"), at = text.getBoundingClientRect();
+      const width = Math.max(140, box.width - 8);
+      Object.assign(input.style, {
+        left: `${Math.min(Math.max(box.left - frame.left + 4, 0), frame.width - width)}px`, width: `${width}px`,
+        top: `${Math.min(Math.max(at.top - frame.top + at.height / 2, 14), frame.height - 14)}px`,
+        fontSize: `${Math.max(12, parseFloat(getComputedStyle(text).fontSize) * this.view.k)}px` });
+    };
+    let finished = false;
+    const finish = (save) => {
+      if (finished) return;
+      finished = true;
+      const back = document.activeElement === input;          // the keyboard's, not a click elsewhere
+      const to = input.value.trim();
+      input.remove();
+      this.closeName = this.placeName = null;
+      const named = save && (step ? to : to || title) !== from ? commit(to) ?? k : k;   // an empty label shows the title
+      if (!back) return;
+      this.focusAfter = `${step ? "step" : "block"}:${named}`;
+      this.render();
+    };
+    input.addEventListener("keydown", (e) => {
+      if (!["Enter", "Tab", "Escape"].includes(e.key)) return;
+      e.preventDefault();                                     // Tab too: the panel it would go to is redrawn by the commit
+      finish(e.key !== "Escape");
+    });
+    input.addEventListener("blur", () => { if (document.hasFocus()) finish(true); });   // another window: still editing
+    this.svg.parentNode.append(input);
+    place();
+    Object.assign(this, { closeName: finish, placeName: place });
+    setTimeout(() => { input.focus(); input.select(); });   // after the press that opened it has moved the focus
+  }
+
+  /** A block's title on the canvas when this pipeline gives it no label: its entry's, else its id's name. */
+  blockTitle(k) {
+    return this.dataSources.find((d) => (d.kind === "data" || d.kind === "config") && P.key(d) === k)?.title || k.split("@")[0];
   }
 
   change(draft) {
@@ -361,7 +417,7 @@ export class Editor {
     } else el("rect", { class: "data-box", width: DATA_W, height: DATA_H, rx: 22 }, g);   // round-ended, lighter than a full half-circle at this height
     el("title", {}, g).textContent = [label, data?.title, k].filter(Boolean).join("\n");
     // the title takes two lines, broken between words, before anything is cut; the id is cut in its middle
-    const room = DATA_W - 44, whole = label || data?.title || k.split("@")[0], words = whole.split(" ");
+    const room = DATA_W - 44, whole = label || this.blockTitle(k), words = whole.split(" ");
     const title = el("text", { class: "data-title", x: 22 }, g);
     title.textContent = whole;
     let second = null;
@@ -474,15 +530,23 @@ export class Editor {
 
   pointerDown(e) {
     if (e.button !== 0 || this.drag) return;                    // one gesture at a time
+    if (this.closeName) {                                       // a name being edited: the press only saves it, as
+      e.preventDefault();                                       // what it pressed was drawn under the old name
+      this.closeName(true);
+      return;
+    }
     const port = e.target.closest?.("[data-side]");
     const linkHit = e.target.closest?.("[data-link]");
     const stepHit = e.target.closest?.(".node");
-    const pressed = stepHit?.dataset.block && !port && !linkHit ? stepHit.dataset.block : null;
-    const again = pressed && this.lastPress?.block === pressed && e.timeStamp - this.lastPress.at < DOUBLE_MS;
-    this.lastPress = pressed && !again ? { block: pressed, at: e.timeStamp } : null;   // any other press starts over
-    // a second press on a block opens it (a config's settings): pressing captures the pointer and redraws the block, so
-    // the browser's dblclick never reaches it. A block with nothing to open is dragged as usual.
-    if (again && this.onOpen(pressed)) {
+    const pressed = stepHit && !stepHit.dataset.slot && !port && !linkHit ? focusKey(stepHit) : null;
+    const again = pressed && this.lastPress?.key === pressed && e.timeStamp - this.lastPress.at < DOUBLE_MS;
+    this.lastPress = pressed && !again ? { key: pressed, at: e.timeStamp } : null;   // any other press starts over
+    // a second press opens a block (a config's settings) or renames it, and renames a step pressed on its name:
+    // pressing captures the pointer and redraws the node, so the browser's dblclick never reaches it. Otherwise (a
+    // step's body, nothing to open or rename) it is pressed as usual.
+    const block = stepHit?.dataset.block;
+    if (again && (block ? this.onOpen(block) || this.onRename({ kind: "data", id: block })
+      : e.target.closest(".node-head, .node-title") && this.onRename({ kind: "step", id: stepHit.dataset.step }))) {
       e.preventDefault();
       return;
     }
@@ -595,6 +659,7 @@ export class Editor {
     // a step being dragged: from where it is now, so it stays under the pointer (origin stays the press's, for pointerUp)
     if (this.drag?.kind === "move") Object.assign(this.drag, { from: this.at(this.drag.name), cx: e.clientX, cy: e.clientY });
     this.render();
+    this.placeName?.();                                       // a name being edited follows its node
   }
 }
 

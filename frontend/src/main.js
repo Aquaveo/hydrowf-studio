@@ -15,7 +15,7 @@ import { MAX_CONFIG_FILE, MAX_KEEP, configBody, configEntry, configResults, conf
 import { StorageRefused, StorageUnreachable, nextStep, selection, uploadFailure, uploadPlan, uploadPublishBody, uploadTypes,
   writeAll } from "./upload.js";
 import * as P from "./pipeline.js";
-import { composeId, nameFrom, readTags, splitId } from "./ids.js";
+import { composeId, nameFrom, readTags, splitId, titled } from "./ids.js";
 import { asShown } from "./logs.js";
 import { crumbs, fieldText, fieldValue, focusable, jsonLines, newRow, nextVersion, openTo, pathAtLine, schemaFields, searchRows, widenTo, tableHolds, tableValue, valueAt, withCell, withField } from "./configs.js";
 import { caretLine, drawCrumbs, drawnAt, drawOutline, drawResults, lineNumbers, markRow, scrollToLine } from "./configview.js";
@@ -100,6 +100,7 @@ function failed(err, where = say, unknown = "look in Runs before trying again") 
 
 const editor = new Editor($("canvas"), {
   onChange: (d) => update(d),                                // redraw: the nodes count problems the edit changed
+  onRename: (selection) => renameOnCanvas(selection),
   onOpen: (k) => {                                           // a config block double-clicked: its full view
     if ($("studio").dataset.view !== "build" || !state.dataSources.some((e) => e.kind === "config" && P.key(e) === k)) return false;
     openConfigView(k);
@@ -172,6 +173,39 @@ function refusedReadOnly() {
   if (!d?.readOnly) return false;
   say(`${d.id}@${d.version} is published: Copy to edit to change it`, "error");
   return true;
+}
+
+/** A name box over a step or block on the canvas (a double-click, F2), saved as its panel's name field saves:
+ *  on the Build view only; a published pipeline says why not. Whether the gesture was taken. */
+function renameOnCanvas(selection) {
+  if ($("studio").dataset.view !== "build" || viewing || !["step", "data"].includes(selection?.kind)) return false;
+  if (refusedReadOnly()) return true;
+  editor.editName(selection, (to) => {                      // gives back the step's name after it
+    const kept = state.selected?.kind === selection.kind && state.selected.id === selection.id;
+    try {
+      if (selection.kind === "data") update(P.setLabel(draft(), selection.id, to));
+      else if (update(P.renameStep(draft(), selection.id, to))) {
+        if (panelStep === selection.id) panelStep = to;     // a press in the panel saved it: its click acts on the new name
+        if (kept) editor.select({ kind: "step", id: to });  // the old name is gone
+        return to;
+      }
+    } catch (err) { say(err.message, "error"); }            // refused: the old name stays
+    return selection.id;
+  });
+  return true;
+}
+
+/** The pipeline menu's first row: the open draft's name (its title), renamed in place; a published one's is shown. */
+function pipelineNameRow() {
+  const d = draft();
+  $("pipeline-name").replaceChildren(d.readOnly
+    ? Object.assign(document.createElement("p"), { className: "menu-name", textContent: d.title || d.id })
+    : nameField(d.title ?? "", (title) => {
+      update(titled(draft(), title, splitId(draft().id, NAMESPACES).ns));
+      if (entered) $("pipeline-name").querySelector(".step-name")?.focus();   // Enter: not the page, where Backspace removes the selected step
+    }, { maxlength: 200, ariaLabel: "pipeline name", placeholder: "untitled" }));
+  let entered = false;                                      // the last key was Enter (Tab or a press moves on)
+  $("pipeline-name").firstElementChild.addEventListener("keydown", (e) => { entered = e.key === "Enter"; }, true);   // before the field blurs
 }
 
 /** The pipeline a job ran, laid out, once per job: a draft run's own (its steps answer holds it), else the
@@ -257,7 +291,8 @@ function view(name) {
   if (name === "runs" && state.job) jobPanel();             // an open log gets its place back, now it has a size
 }
 
-let pressing = false, panelLater = false;                    // a press in the panel: redraw after its click lands
+let panelStep = null;                                       // the step the panel shows, renamed by the panel or on the canvas
+let pressing = false, panelLater = false, draftsLater = false;   // a press in the panel or menu: redraw after its click lands
 
 /** Redraws the inspector, keeping focus on the same field. Not while a press in it is held: a field's change
  *  (fired as the press moves focus away) would replace the control being pressed, and the click would be lost. */
@@ -283,30 +318,31 @@ function drawPanel() {
 /** Draws what is selected into the inspector `box`; false when nothing is, and the column goes. */
 function fillPanel(d, box) {
   const step = state.selected?.kind === "step" ? d.steps.find((s) => s.name === state.selected.id) : null;
+  panelStep = step?.name ?? null;
   document.querySelector(".studio").classList.toggle("step-open", Boolean(step));   // a step's form gets room
   if (state.selected?.kind === "entry") { box.replaceChildren(...entryPanel(d, state.selected)); return true; }
   if (step && state.tools[P.key(step.tool)]) {
-    // callbacks read draft() and name when they run: a click waits for the redraw (panel()), after another field's change
-    let name = step.name;
+    // callbacks read draft() and panelStep when they run: a click waits for the redraw (panel()), after another field's
+    // change, and a rename on the canvas saved by that press renames panelStep too
     renderStep(box, {
       step, tool: state.tools[P.key(step.tool)], draft: d, dataSources: state.dataSources, readOnly: Boolean(d.readOnly),
       problems: d.readOnly ? [] : P.problems(d, state.tools, state.dataSources),
-      linkChoices: (port) => P.linkChoices(d, state.tools, { step: name, port: port.name }, state.dataSources),
+      linkChoices: (port) => P.linkChoices(d, state.tools, { step: panelStep, port: port.name }, state.dataSources),
       onSource: (port, src) => {
         try {
-          if (src && P.isLink(src)) update(P.link(P.setSource(draft(), name, port, null), state.tools, src, { step: name, port }, state.dataSources));
+          if (src && P.isLink(src)) update(P.link(P.setSource(draft(), panelStep, port, null), state.tools, src, { step: panelStep, port }, state.dataSources));
           else if (src?.data || src?.config) {                                   // placed as a block
-            update(P.feedData(draft(), state.tools, P.key(src.data ?? src.config), { step: name, port }, state.dataSources));
+            update(P.feedData(draft(), state.tools, P.key(src.data ?? src.config), { step: panelStep, port }, state.dataSources));
           }
-          else update(P.setSource(draft(), name, port, src));
+          else update(P.setSource(draft(), panelStep, port, src));
         } catch (err) { say(err.message, "error"); }
       },
-      onFormat: (output, data) => update(P.setFormat(draft(), name, output, data)),
-      onResult: (output, kept) => update(P.setResult(draft(), name, output, kept)),
-      onRemove: () => { state.selected = null; update(P.removeStep(draft(), name)); },
+      onFormat: (output, data) => update(P.setFormat(draft(), panelStep, output, data)),
+      onResult: (output, kept) => update(P.setResult(draft(), panelStep, output, kept)),
+      onRemove: () => { state.selected = null; update(P.removeStep(draft(), panelStep)); },
       onRename: (to) => {
         try {
-          if (update(P.renameStep(draft(), name, to))) { name = to; editor.select({ kind: "step", id: to }); }   // the old name is gone
+          if (update(P.renameStep(draft(), panelStep, to))) { panelStep = to; editor.select({ kind: "step", id: to }); }   // the old name is gone
         } catch (err) { say(err.message, "error"); panel(); }   // the field shows the name it still has
         if (!$("panel").contains(document.activeElement)) $("panel").querySelector(".step-name")?.focus();   // not the page: Backspace removes the step
       },
@@ -338,7 +374,7 @@ function lostToolPanel(d, step) {
       + (d.readOnly ? "." : ": remove the step, and add a tool from the library in its place.");
   const remove = form.querySelector("button");
   if (d.readOnly || loading) remove.remove();
-  else remove.addEventListener("click", () => { state.selected = null; update(P.removeStep(draft(), step.name)); });
+  else remove.addEventListener("click", () => { state.selected = null; update(P.removeStep(draft(), panelStep)); });
   return form;
 }
 
@@ -430,8 +466,8 @@ function presetSection(d, step, tool) {
   box.querySelector(".preset-apply button").addEventListener("click", () => {
     const preset = choices.find((c) => P.key(c) === pick.value);
     if (!preset) return;
-    if (!update(applyPreset(draft(), step.name, tool, preset.value))) return;
-    say(`${step.name}: ${presetNames(tool, preset.value).join(", ")} set from ${pick.value}`);
+    if (!update(applyPreset(draft(), panelStep, tool, preset.value))) return;
+    say(`${panelStep}: ${presetNames(tool, preset.value).join(", ")} set from ${pick.value}`);
   });
   const id = box.querySelector("[name=id]");
   const ns = namespaced(id, "", "my-settings");
@@ -931,9 +967,9 @@ function pipelineFields(d) {
     input.value = d[name] ?? "";
     input.addEventListener("change", () => {
       const value = input.value.trim();
-      const named = name === "title" && !id.value.trim() && nameFrom(value);   // no name yet: one from the title
-      if (named) id.value = named;
-      update({ ...draft(), [name]: value, ...(named ? { id: composeId(pick?.value, named) } : {}) });
+      const next = name === "title" ? titled(draft(), value, pick?.value) : { ...draft(), [name]: value };
+      if (next.id !== draft().id) id.value = pick ? splitId(next.id, NAMESPACES).name : next.id;   // a name from the title
+      update(next);
     });
   }
   const tags = form.querySelector("[name=tags]");
@@ -1049,8 +1085,11 @@ function open(key) {
   editor.fitView();
 }
 
-/** The drafts in the pipeline menu: picking one opens it; its ✕ deletes it, open or not. */
+/** The pipeline menu: the open draft's name, then the drafts (picking one opens it; its ✕ deletes it, open or not).
+ *  Not while a press in it is held: the press's click would be lost with the row it pressed. */
 function draftList() {
+  if (pressing) { draftsLater = true; return; }
+  pipelineNameRow();
   const drafts = Object.entries(state.drafts).filter(([key]) => key !== PUBLISHED);
   if (!drafts.length) {
     $("drafts").replaceChildren(Object.assign(document.createElement("p"), { className: "menu-empty",
@@ -1092,7 +1131,7 @@ function deleteDraft(key) {
     store();
     draftList();
     sayUndo(said, restore);
-    document.querySelector("#drafts .menu-draft-delete")?.focus();
+    setTimeout(() => document.querySelector("#drafts .menu-draft-delete")?.focus());   // after the list redrawn on release
     return;
   }
   const keys = Object.keys(state.drafts).filter((k) => k !== PUBLISHED);
@@ -3119,14 +3158,17 @@ function wire() {
   };
   $("arrange").addEventListener("click", () => arrangeBy(false));
   $("arrange-down").addEventListener("click", () => arrangeBy(true));
-  $("panel").addEventListener("pointerdown", (e) => {     // a select's popup or a context menu can keep the release
-    if (e.button === 0 && !e.target.closest("select")) pressing = true;
-  }, true);
+  for (const box of ["panel", "pipeline-menu"]) {
+    $(box).addEventListener("pointerdown", (e) => {        // a select's popup or a context menu can keep the release
+      if (e.button === 0 && !e.target.closest("select")) pressing = true;
+    }, true);
+  }
   const released = () => {
     if (!pressing) return;
     setTimeout(() => {                                      // after the click the release makes
       pressing = false;
       if (panelLater) { panelLater = false; panel(); }
+      if (draftsLater) { draftsLater = false; draftList(); }
     });
   };
   document.addEventListener("pointerup", released, true);
@@ -3317,13 +3359,19 @@ function wire() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && viewing && !document.querySelector("dialog[open], :popover-open")) { e.preventDefault(); return closeConfigView(); }
-    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && state.selected.kind !== "entry" && deleting() && !document.querySelector("dialog[open]")) {
+    if ((e.key === "Delete" || e.key === "Backspace") && state.selected && state.selected.kind !== "entry" && deleting() && !document.querySelector("dialog[open], :popover-open")) {
       e.preventDefault();
       const what = { step: `step ${state.selected.id}`, data: `data ${state.selected.id} (and what it fed)` }[state.selected.kind]
         ?? "a link";
       const before = draft();
       editor.deleteSelected();
       if (draft() !== before) sayUndo(`removed ${what}`);   // nothing removed: no Undo that would undo something else
+      return;
+    }
+    // F2 renames the selected step or block on the canvas, wherever the focus is but in a field, a dialog or a menu
+    if (e.key === "F2" && !e.target.closest?.("input, textarea, select, [contenteditable]")
+        && !document.querySelector("dialog[open], :popover-open") && renameOnCanvas(state.selected)) {
+      e.preventDefault();
       return;
     }
     // Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (⌘ on a Mac): on the Build view, not while typing in a field,

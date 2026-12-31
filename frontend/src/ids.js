@@ -25,6 +25,12 @@ export function nameFrom(text) {
   return String(text ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 63).replace(/-+$/, "");
 }
 
+/** `draft` titled `title`; an id with no name yet takes one from the title (nameFrom), in namespace `ns`. */
+export function titled(draft, title, ns) {
+  const named = !splitId(draft.id, []).name && nameFrom(title);
+  return { ...draft, title, ...(named ? { id: composeId(ns, named) } : {}) };
+}
+
 /** `id@version` with `n` characters taken out of the middle of the id, an ellipsis in their place: the start (the
  *  namespace) and the `@version` always show. Without an @, the middle of the whole text. */
 export function cutMiddle(text, n) {

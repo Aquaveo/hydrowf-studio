@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_TAGS, composeId, cutMiddle, nameFrom, readTags, splitId } from "../src/ids.js";
+import { MAX_TAGS, composeId, cutMiddle, nameFrom, readTags, splitId, titled } from "../src/ids.js";
 
 const MINE = ["alice", "studio-a"];
 
@@ -21,6 +21,13 @@ test("the stored id joins namespace and name; a typed namespace wins; no namespa
   assert.equal(composeId("", "studio-a/sixmile"), "studio-a/sixmile");
   assert.equal(composeId("", "sixmile"), "sixmile");                                     // the registry refuses it
   assert.equal(composeId("alice", "  "), "");
+});
+
+test("a title gives an id with no name one, in the namespace given; an id with a name keeps it", () => {
+  assert.deepEqual(titled({ id: "", title: "" }, "Débit à Montréal", "studio-a"), { id: "studio-a/debit-a-montreal", title: "Débit à Montréal" });
+  assert.deepEqual(titled({ id: "team/mine", title: "Old" }, "New name", "studio-a"), { id: "team/mine", title: "New name" });
+  assert.deepEqual(titled({ id: "", title: "x" }, "", "studio-a"), { id: "", title: "" });            // nothing to name it from
+  assert.equal(titled({ id: "" }, "Run it", undefined).id, "run-it");                                 // no namespace known
 });
 
 test("a name is suggested from a title or an image as an entry id's name can be", () => {
