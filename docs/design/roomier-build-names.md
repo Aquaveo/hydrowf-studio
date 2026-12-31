@@ -85,18 +85,30 @@ Publish a pipeline
 
 ### 4.1 Steps and blocks, on the canvas
 
-- **Opening the box:** double-click a step's name or a data block's label on the canvas, or press F2 while it's
-  selected. A text box opens over the name.
-- **Enter, or leaving the box,** renames with the same `renameStep` or block label as the panel, and the same checks.
-  A refused name says why and keeps the old one. Escape cancels. Each rename is one Undo.
-- **A published pipeline** refuses with "Copy to edit to change it".
+- **Opening the box:** double-click a step's name (its head) or a data block, or press F2 while a step or block is
+  selected. A text box opens over the name, holding it as drawn (a block's label, or its title when it has none),
+  selected.
+- **A config block's double-click** still opens its settings, as before; F2 renames it.
+- **F2** works wherever the focus is, but not in a text field, a dialog or a menu: after the config view closes, for
+  example, the focus is on the panel's "Open full view" button.
+- **Enter, Tab, or leaving the box,** renames with the same `renameStep` or block label as the panel, and the same
+  checks. A refused name says why and keeps the old one. Escape cancels. Each rename is one Undo. Enter, Tab and
+  Escape put the keyboard back on the node, renamed. A press on the canvas while the box is open only saves it (what
+  it pressed was drawn under the old name); a press elsewhere keeps its own focus. A zoom moves the box with its node;
+  switching windows leaves it open.
+- **A block's label emptied** goes back to the entry's title, as in the panel.
+- **A published pipeline** refuses with "Copy to edit to change it". The Runs view ignores the gesture: a double-click
+  there selects the step, as before.
 - **The panel's ✎ field** stays.
 
 ### 4.2 The pipeline's name
 
-- **The pipeline menu** (from the header picker) starts with the draft's title as a name field, edited like a step's
-  name. It writes `title`.
-- **The id** is set in the Publish dialog, which suggests it from the title while it's empty.
+- **The pipeline menu** (from the header picker) starts with "This pipeline's name": the draft's title as a name
+  field, edited like a step's name. It writes `title`.
+- **The id** is set in the Publish dialog. While the id has no name, a title (from the menu or the dialog) gives it
+  one (`nameFrom`), in the id's namespace or the user's first; the same Undo takes both back.
+- **Enter** keeps the focus in the field (on the page, Backspace would remove the selected step); Delete and
+  Backspace never act on the canvas while a menu is open.
 - **A published pipeline:** the name is shown, not editable.
 
 ### 4.3 Your published entries

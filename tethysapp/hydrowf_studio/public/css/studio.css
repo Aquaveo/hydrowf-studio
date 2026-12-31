@@ -62,6 +62,9 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .pipeline-menu small { color: var(--muted); }
 .pipeline-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
 .menu-label { margin: 4px 10px; font-size: 12px; color: var(--muted); }
+#pipeline-name { margin: 0 6px 4px; }                    /* the draft's name, renamed in place */
+#pipeline-name .step-name-row { margin: 0; font-size: 14px; }
+.menu-name { margin: 0 4px 4px; font-weight: 600; overflow-wrap: anywhere; }
 .pipeline-menu hr:has(+ #delete-draft[hidden]) { display: none; }   /* a published pipeline: no draft to delete */
 .menu-empty { margin: 4px 10px 8px; max-width: 32ch; font-size: 13px; color: var(--muted); }
 .menu-drafts { max-height: 40vh; overflow: auto; }
@@ -405,6 +408,10 @@ dialog menu { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
 .step-inputs .config-value:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .step-name-row { position: relative; }
+/* a step's name or a block's label edited on the canvas, over the drawn one (docs/design/roomier-build-names.md §4.1) */
+.canvas-name { position: absolute; z-index: 2; transform: translateY(-50%); box-sizing: border-box; padding: 2px 6px;
+  border: 1px solid var(--accent); border-radius: 4px; background: #fff; color: var(--ink); font-family: inherit; font-weight: 600;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15); }
 .step-name { font: inherit; color: inherit; width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 3px 28px 3px 6px; background: var(--field); cursor: text; }
 .step-name:hover { border-color: var(--accent); }
 .step-name:focus { border-color: var(--accent); background: var(--sheet); outline: 2px solid var(--accent); outline-offset: 1px; }
