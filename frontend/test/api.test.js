@@ -138,3 +138,11 @@ test("a failure that says nothing itself says what its status means, and what to
   assert.equal(new ApiError(404, { error: "no such job" }).message, "no such job");   // the server's own words win
   assert.equal(statusText(418), "the request was refused (418)");
 });
+
+test("Edit details patches the entry at its two escaped id parts, with the labels and what the form opened with", async () => {
+  const { get, calls } = fakeFetch(200, [{ id: "alice/my basin", version: "1.0.0", title: "Basin" }]);
+  const api = new Api("/api/", { fetch: get, cookie: () => "csrftoken=t" });
+  await api.editDetails(["alice", "my basin"], { title: "Basin" }, { title: "Basn" });
+  assert.deepEqual([calls[0].method, calls[0].url, calls[0].headers["X-CSRFToken"]], ["PATCH", "/api/entries/alice/my%20basin/", "t"]);
+  assert.equal(calls[0].body, JSON.stringify({ set: { title: "Basin" }, was: { title: "Basn" } }));
+});

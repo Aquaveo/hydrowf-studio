@@ -229,6 +229,7 @@ a { color: var(--accent); text-underline-offset: 2px; }
 .lib-resize:focus-visible { background: rgb(31 111 178 / .35); outline: 2px solid var(--accent); outline-offset: -1px; }
 .open-view { width: 100%; margin: 4px 0 8px; }
 .open-view + .hint { margin: -4px 0 10px; }
+.edit-details { display: block; margin: 6px 0 2px; }
 .tag-chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--sheet); color: var(--ink); font-size: 12px; }
 .tag-chip.official { border-color: var(--rule); font-weight: 600; }
 .tag-suggest { margin: -4px 0 10px; }
