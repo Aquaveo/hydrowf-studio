@@ -86,6 +86,15 @@ def test_an_entry_to_publish_is_an_object(raw):
         api.entry_body(raw)
 
 
+@pytest.mark.parametrize("raw", [b"", b"[]", b"{", b'{"set": {"title": "B"}}', b'{"set": "B", "was": {}}',
+                                 b'{"set": {}, "was": []}'])
+def test_details_to_edit_are_set_and_was_objects(raw):
+    registry = Recorder()
+    with pytest.raises(api.BadRequest):
+        api.edit_labels(api.Clients(None, registry), "alice", "basin", raw)
+    assert registry.calls == []
+
+
 @pytest.mark.parametrize("raw", [b"", b"[]", b"{", b'{"text": 3}', b'{"value": {}}'])
 def test_config_text_is_sent_as_text(raw):
     with pytest.raises(api.BadRequest):
@@ -143,6 +152,7 @@ def test_the_calls_reach_the_right_service():
     api.step_log(clients, "j", "sim", "50")
     api.entries(clients, "")
     assert api.withdraw(clients, "alice", "basin", "0.1.0") == {"withdrawn": "alice/basin@0.1.0"}
+    api.edit_labels(clients, "alice", "basin", b'{"set": {"title": "Basin"}, "was": {"title": "Basn"}}')
     assert ogc.calls == [("execute", "my-flow@0.1.0", {"a": 1}, []), ("describe_draft", {"id": "alice/flow"}),
                          ("execute_draft", {"id": "alice/flow"}, {"a": 1}, ["run/out"]),
                          ("execute", "my-flow@0.1.0", {}, ["to-cng/cng"]),
@@ -154,7 +164,8 @@ def test_the_calls_reach_the_right_service():
                          ("publish_upload", "up1", {"id": "alice/region"}),
                          ("delete_data", "alice", "my-run", "1.0.0"),
                          ("dismiss", "j"), ("resume", "j"), ("step_log", "j", "sim", 200), ("step_log", "j", "sim", 50)]
-    assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None), ("withdraw", "alice/basin", "0.1.0")]
+    assert registry.calls == [("publish", {"id": "my-flow"}), ("entries", None), ("withdraw", "alice/basin", "0.1.0"),
+                              ("edit", "alice/basin", {"title": "Basin"}, {"title": "Basn"})]
 
 
 @pytest.mark.parametrize("raw", [b"", b"[]", b'"x"'])

@@ -149,8 +149,14 @@ def config_text(c: Clients, raw: bytes) -> dict:
     return {"value": load_config_text(text)}
 
 
-def entry(c: Clients, entry_id: str, version: str) -> dict:
-    return c.registry.entry(entry_id, version)
+def edit_labels(c: Clients, namespace: str, name: str, raw: bytes) -> list:
+    """Edit details: an entry's title, description and tags, in place on every version the user sees (hydrowf-core
+    labels.md), from {"set": {...}, "was": {...}}; the registry checks both. The versions, as stored."""
+    body = object_body(raw, "send the details")
+    labels, was = body.get("set"), body.get("was")
+    if not isinstance(labels, dict) or not isinstance(was, dict):
+        raise BadRequest('send the details as {"set": {...}, "was": {...}}')
+    return c.registry.edit(f"{namespace}/{name}", labels, was)
 
 
 def withdraw(c: Clients, namespace: str, name: str, version: str) -> dict:

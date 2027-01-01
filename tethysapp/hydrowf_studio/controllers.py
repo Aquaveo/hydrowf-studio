@@ -19,7 +19,7 @@ PROCESS_ID = r"[0-9A-Za-z._-]+(?::[0-9A-Za-z._-]+)?(?:@[0-9A-Za-z._-]+)?"   # [<
 
 
 @controller(ensure_oauth2_provider=PROVIDER)
-@ensure_csrf_cookie                                      # the page's POST and DELETE send it back (X-CSRFToken)
+@ensure_csrf_cookie                                      # the page's POST, PATCH and DELETE send it back (X-CSRFToken)
 def home(request):
     """The studio page: the editor talks to the api/ routes below. The user's namespaces prefill its id fields."""
     mine = page_namespaces(token_for(request.user))
@@ -64,9 +64,9 @@ def image(request):
                                                         may_add_tools(token()))})
 
 
-@controller(url="api/entries/{entry_id}/{version}", login_required=False)
-def entry(request, entry_id, version):
-    return respond(request, {"GET": lambda c: api.entry(c, entry_id, version)})
+@controller(url="api/entries/{namespace}/{name}", login_required=False)
+def entry(request, namespace, name):
+    return respond(request, {"PATCH": lambda c: api.edit_labels(c, namespace, name, request.body)})
 
 
 @controller(url="api/entries/{namespace}/{name}/{version}", login_required=False)

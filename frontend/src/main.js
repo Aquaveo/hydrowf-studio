@@ -5,7 +5,7 @@ import { Api, ApiError, newest } from "./api.js";
 import { Editor, WIDTH, heightOf, refit } from "./editor.js";
 import { nameField, renderStep, runProblem, runWords } from "./form.js";
 import { PLATFORM, dataFits, dropPlan, entryOnShow, fitLink, groups, matches, portLine, stepsUsing, tagChoices, tagSuggestions, toolFits,
-  nameOf, rowName, withoutLastWord } from "./library.js";
+  labelEdit, nameOf, rowName, withoutLastWord } from "./library.js";
 import { atQuota, catalogLinks, deletedText, fileLinks, idParts, size, usageText } from "./data.js";
 import { AwsClient } from "aws4fetch";
 import { DEFAULTS, portText, labelJson, moreSettings, newPort, portFields, toolProblems, typesFor, unreadable,
@@ -2338,7 +2338,7 @@ function entryPanel(d, sel) {
   if (sel.entryKind === "tools") return toolDetails(versions, mine, picked, pick, add);
   const placed = P.dataBlocks(d).includes(P.key(picked));   // the full view edits the block on the canvas
   if (sel.entryKind === "configs") return configDetails(versions, mine, picked, pick, add, placed ? () => openConfigView(P.key(picked)) : null);
-  if (sel.entryKind === "pipelines") return pipelineDetails(versions, picked, pick);
+  if (sel.entryKind === "pipelines") return pipelineDetails(versions, mine, picked, pick);
   const box = document.createElement("div");
   datumDetails(box, picked, mine, { versions, pick, add });
   return [box];
@@ -2350,7 +2350,8 @@ function toolDetails(versions, mine, picked, pick, add) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
-              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "tools", versions[0]?.tags)].filter(Boolean));
+              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "tools", versions[0]?.tags),
+                  mine && editDetails(head, versions[0])].filter(Boolean));
   const ports = (list) => {
     const ul = el("ul", "", "results");
     ul.append(...(list?.length ? list.map((port) => {
@@ -2406,7 +2407,7 @@ function configDetails(versions, mine, picked, pick, add, openFull = null) {
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
               el("p", [picked.description, picked.type && `follows ${picked.type.id}@${picked.type.version}`].filter(Boolean).join(" · "), "muted small"),
-              ...[tagButtons(picked.tags, "configs", versions[0]?.tags)].filter(Boolean));
+              ...[tagButtons(picked.tags, "configs", versions[0]?.tags), mine && editDetails(head, versions[0])].filter(Boolean));
   const settings = el("div", "", "library-peek");
   drawOutline(settings, picked.value, { open: openTo(picked.value, 2) });
   const full = openFull && Object.assign(el("button", "Open full view", "small open-view"), { type: "button" });
@@ -2415,13 +2416,14 @@ function configDetails(versions, mine, picked, pick, add, openFull = null) {
           el("h5", `Settings of ${picked.version}`), settings, ...(full ? [full] : [])];
 }
 
-/** A published pipeline's details: about it, its versions (`pick(v)` shows one), and Open (as published: run it, or
- *  copy it to change). */
-function pipelineDetails(versions, picked, pick) {
+/** A published pipeline's details: about it (`mine`: Edit details), its versions (`pick(v)` shows one), and Open (as
+ *  published: run it, or copy it to change). */
+function pipelineDetails(versions, mine, picked, pick) {
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const head = el("div");
   head.append(el("h4", `${picked.title || picked.id} · ${picked.id}@${picked.version}`),
-              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "pipelines", versions[0]?.tags)].filter(Boolean));
+              ...[picked.description && el("p", picked.description, "muted small"), tagButtons(picked.tags, "pipelines", versions[0]?.tags),
+                  mine && editDetails(head, versions[0])].filter(Boolean));
   const open = Object.assign(el("button", "Open", "primary"), { type: "button", title: "Open it as published: run it, or copy it to change" });
   open.addEventListener("click", () => openPublished(picked));
   const actions = el("div", "", "entry-use");
@@ -2446,6 +2448,63 @@ async function withdrawEntry(entry, button) {
     refreshCatalogue();                                     // the panel shows what is left
     button.disabled = false;
   }
+}
+
+/** Edit details under an entry's title, in `head` (the entry is in one of the user's namespaces): its title,
+ *  description and tags, changed in place on every version (hydrowf-core labels.md). The form opens with `newest`'s,
+ *  the version the registry compares `was` with. */
+function editDetails(head, newest) {
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "small edit-details", textContent: "Edit details" });
+  button.addEventListener("click", () => openDetailsForm(head, newest));
+  return button;
+}
+
+function openDetailsForm(head, newest) {
+  const opened = { title: newest.title ?? null, description: newest.description ?? "", tags: newest.tags ?? [] };   // the registry's defaults
+  const form = document.createElement("form");
+  form.className = "details-form";
+  form.innerHTML = `<label class="field"><span class="field-title">title *</span><input name="title"></label>
+    <label class="field"><span class="field-title">description</span><textarea name="description" rows="3"></textarea></label>
+    <label class="field"><span class="field-title">tags</span><input name="tags" spellcheck="false" placeholder="nextgen, my-basin"
+      title="Words that help find it: lower-case letters, digits and dashes, commas or spaces between"></label>
+    <p class="muted small">Changes every version's title, description and tags. Pipelines and runs keep working: nothing they read changes.</p>
+    <p class="field-problem" role="alert"></p>
+    <menu class="actions"><button type="submit" class="primary">Save</button><button type="button">Cancel</button></menu>`;
+  const { title, description, tags } = form.elements, problem = form.querySelector(".field-problem");
+  Object.assign(title, { value: opened.title ?? "" });
+  Object.assign(description, { value: opened.description });
+  Object.assign(tags, { value: opened.tags.join(", ") });
+  const save = form.querySelector("[type=submit]");
+  const refocus = () => { if (document.activeElement === document.body) $("panel").querySelector(".edit-details")?.focus(); };
+  const close = () => { panel(); setTimeout(refocus); };     // after a click panel() redraws late (pressing)
+  form.querySelector("[type=button]").addEventListener("click", close);
+  form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const typed = readTags(tags.value);
+    const why = !title.value.trim() ? "a title is needed" : typed.problem;
+    if (why) return void (problem.textContent = why);
+    const edit = labelEdit(opened, { title: title.value.trim(), description: description.value.trim(), tags: typed.tags });
+    if (!edit) return close();
+    save.disabled = true;                                   // one save per click
+    try {
+      await api.editDetails(idParts(newest.id), edit.set, edit.was);
+      answered();
+      say(`saved the details of ${newest.id}`);
+      await refreshCatalogue();                             // every version's panel and row show them
+      refocus();
+    } catch (err) {
+      const stale = err instanceof ApiError && err.status === 409;
+      const again = stale || (err instanceof ApiError && err.outcome === "unknown");   // show what is stored now
+      const tell = (text) => { if (form.isConnected && !again) problem.textContent = text; else say(text, "error"); };
+      if (stale) tell(`someone changed the details of ${newest.id} meanwhile: here they are now`);
+      else failed(err, tell, "it may have been saved: here is what is stored now");
+      if (again) return refreshCatalogue().then(refocus);
+      save.disabled = false;
+    }
+  });
+  head.replaceChildren(head.querySelector("h4"), form);
+  title.focus();
 }
 
 /** Storage use, under the list's Data tab and in the header's bar: its own call, as /ogc may not be able to say it. */
@@ -2500,11 +2559,13 @@ async function datumDetails(box, entry, mine, { versions = null, pick = null, ad
   box.replaceChildren();
   const head = document.createElement("div");
   head.innerHTML = "<h4></h4><p class='muted small'></p>";
-  head.querySelector("h4").textContent = `${detail.title || detail.id} · ${detail.id}@${detail.version}`;
-  head.querySelector("p").textContent = [detail.description, detail.type && `${detail.type.id}@${detail.type.version}`,
+  // labels from the catalogue (`entry`), read again after Edit details; /ogc's copy may be up to a minute old
+  head.querySelector("h4").textContent = `${entry.title || entry.id} · ${detail.id}@${detail.version}`;
+  head.querySelector("p").textContent = [entry.description, detail.type && `${detail.type.id}@${detail.type.version}`,
                                          detail.visibility === "owner" ? "only you" : detail.visibility].filter(Boolean).join(" · ");
   const tags = tagButtons(entry.tags, "data", versions?.[0]?.tags ?? entry.tags);   // the library entry's, which the list filters on
   if (tags) head.append(tags);
+  if (mine && versions) head.append(editDetails(head, versions[0]));
   box.append(head, addToPipeline(add && (() => add(detail))));
   if (versions) {
     box.append(Object.assign(document.createElement("h5"), { textContent: "Versions" }), versionList(versions, false, entry, pick));

@@ -81,6 +81,11 @@ export class Api {
   withdraw([namespace, name], version) {
     return this.call("DELETE", `entries/${part(namespace)}/${part(name)}/${part(version)}/`);
   }
+  /** Edit details: an entry's labels (title, description, tags) on every version the user sees; `was` is what the form
+   *  opened with. The versions, as stored; 409 when someone changed them since. */
+  editDetails([namespace, name], set, was) {
+    return this.call("PATCH", `entries/${part(namespace)}/${part(name)}/`, { set, was });
+  }
   usage() { return this.call("GET", "data/usage/"); }
   startUpload() { return this.call("POST", "uploads/"); }
   saveOutputAsConfig(job, step, output, body) {

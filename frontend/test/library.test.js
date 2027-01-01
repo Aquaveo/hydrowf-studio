@@ -210,3 +210,17 @@ test("a port's line: type, what it carries, list, optional and default", () => {
     "config · a/s@1.0.0, a/s@2.0.0");
   assert.equal(L.portLine({ name: "o", type: "file", data: "a/x", formats: ["a/y", "a/z"] }), "file · formats a/y, a/z");   // formats win
 });
+
+test("Edit details sends only the labels that changed, with the values the form opened with; nothing changed is null", () => {
+  const opened = { title: "Basn", description: "A basin ", tags: ["basin"] };
+  assert.deepEqual(L.labelEdit(opened, { title: "Basin", description: "A basin", tags: ["basin"] }),
+                   { set: { title: "Basin" }, was: { title: "Basn" } });          // the description's space isn't a change
+  assert.deepEqual(L.labelEdit(opened, { title: "Basn", description: "A basin", tags: ["basin", "nextgen"] }),
+                   { set: { tags: ["basin", "nextgen"] }, was: { tags: ["basin"] } });
+  assert.deepEqual(L.labelEdit(opened, { title: "Basn", description: "", tags: [] }),
+                   { set: { description: "", tags: [] }, was: { description: "A basin ", tags: ["basin"] } });
+  assert.equal(L.labelEdit(opened, { title: " Basn", description: "A basin", tags: ["basin"] }), null);
+  assert.equal(L.labelEdit({ ...opened, description: "two\r\nlines" }, { ...opened, description: "two\nlines" }), null);   // a textarea's \n
+  assert.deepEqual(L.labelEdit({ ...opened, title: null }, { ...opened, title: "Basin" }),
+                   { set: { title: "Basin" }, was: { title: null } });                  // stored without one: null, as the registry reads it
+});

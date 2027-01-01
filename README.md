@@ -105,7 +105,7 @@ tethys manage start
 
 ```
 uv run --python 3.12 --no-project --with pytest --with requests --with social-auth-core \
-  --with "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@acff5d3c1129e55a85022170facc4931bc8263bd" \
+  --with "hydrowf-py @ git+https://github.com/Aquaveo/hydrowf-py@bf9e6b4924be94193d62bab6021ce9befe4550d7" \
   python -m pytest -q
 npm test               # node --test frontend/test/*.test.js
 flake8 --max-line-length 120 tethysapp/hydrowf_studio tests

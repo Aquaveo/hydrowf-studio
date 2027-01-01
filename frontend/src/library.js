@@ -131,6 +131,17 @@ export function rowName(entry, peers) {
   return peers.some((e) => e.id !== entry.id && nameOf(e) === name) ? entry.id : name;
 }
 
+/** What Edit details sends (hydrowf-core labels.md): `set`, the labels whose value changed from `opened` (the newest
+ *  version's, as stored), and `was`, those same labels as opened; null when nothing changed. Spaces around text and
+ *  Windows line ends (a textarea gives \n) don't count as a change. */
+export function labelEdit(opened, values) {
+  const plain = (value) => JSON.stringify(typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim() : value);
+  const changed = ["title", "description", "tags"].filter((key) => plain(values[key]) !== plain(opened[key]));
+  if (!changed.length) return null;
+  return { set: Object.fromEntries(changed.map((key) => [key, values[key]])),
+           was: Object.fromEntries(changed.map((key) => [key, opened[key]])) };
+}
+
 /** The steps that use a tool (any version), in the draft's order: for "on canvas ×N". */
 export const stepsUsing = (draft, toolId) => draft.steps.filter((s) => s.tool.id === toolId).map((s) => s.name);
 

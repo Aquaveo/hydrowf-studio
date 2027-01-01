@@ -113,22 +113,29 @@ Publish a pipeline
 
 ### 4.3 Your published entries
 
-- **No version is edited.** The registry never changes a published version, so a rename publishes the next version
-  with new About fields.
-- **Edit details:** the details panel of one of your entries gets **Edit details**. It opens the title, description
-  and tags of the version on show, and a **Publish \<next patch\>** button. The studio republishes that version with
-  those fields changed and everything else kept:
-  - a tool keeps its contract and image pin;
-  - a config keeps its value and schema;
-  - a pipeline keeps its steps;
-  - data keeps its files. The new version points at the same objects, as data sharing files does today.
-
-  Visibility stays the same.
+- **Labels are edited in place, per entry** (decided 2026-12-31; replaces "publish the next patch version"). The
+  registry changes an entry's title, description and tags in place, for every version at once. Nothing a run reads
+  changes, and no version is published (hydrowf-core `docs/design/labels.md`).
+  - Publishing the next version would not have renamed anything people see: pipelines pin versions, and moving one
+    to the new version gives its steps new memo keys.
+  - Each pinned version now carries the new title, so the rename shows on the canvas and in the library.
+- **Edit details:** the details panel of an entry in one of your namespaces gets **Edit details** under its title:
+  a tool, a config, data or a pipeline. It swaps the title, description and tags for a small form, filled from the
+  newest version, with **Save** and **Cancel**.
+  - Escape cancels.
+  - A line says: "Changes every version's title, description and tags. Pipelines and runs keep working: nothing
+    they read changes."
+- **Save** sends only the fields that changed, with the values the form opened with (`was`):
+  - `PATCH entries/<ns>/<name>/` through the studio, then `RegistryClient.edit`;
+  - nothing changed: the form just closes;
+  - afterwards the catalogue is read again, data's cached details are dropped, and the status line says "saved".
+- **Someone changed them in between:** the registry answers 409. The status line says so, the catalogue is read
+  again, and the panel shows the current details. What was typed is lost: two people editing one entry at once is
+  rare.
+- **Refusals:** the registry's message is shown. For example, a tool's labels need tool-authors.
 - **The id never changes:** it is the entry's address. A different id means copying the entry into a new one, which
   is out of scope here.
-- **What uses the old version** keeps it: pipelines pin versions. The library shows the newest version's title.
-- **The next version** is the patch after the newest one listed. If the registry answers that it exists (a withdrawn
-  version is never reused), the message says so, and the version field can be edited.
+- **Visibility** isn't edited here.
 
 ## 5. Steps (one PR each)
 
@@ -136,7 +143,8 @@ Publish a pipeline
    "Before publishing"; the published pipeline's panel gone (the header has it); the help moved into the toolbar.
 2. **Short names:** `rowName`, the two-line rows, tags in the details panel, the header picker.
 3. **Rename in place:** on the canvas (double-click, F2) and the pipeline's name in the menu.
-4. **Edit details** of a published entry, which publishes the next patch version.
+4. **Edit details** of a published entry: its labels, in place, for every version. The registry's `PATCH`,
+   `RegistryClient.edit` and hydrowf-core's design note land first.
 
 ## 6. Edge cases
 
@@ -146,16 +154,14 @@ Publish a pipeline
 - **An untitled draft:** the header shows "untitled", as today. The Publish dialog asks for a title.
 - **Renaming a step** that other steps link to carries its links, place and kept results (`renameStep` already
   does).
-- **A data version** pointing at objects another data version holds: check in step 4 that the registry accepts it.
-  Deleting data already says "the files stay because other data still uses them".
+- **Two editors of one entry at once:** the second Save gets 409 and sees the first one's details (4.3).
 
 ## 7. Tests
 
 - **Node:**
   - `rowName` (a clash, no clash);
   - the id suggested from a title;
-  - the next version for an Edit details;
-  - the republished body for each kind: About fields replaced, the rest equal.
+  - what an Edit details sends: only the changed fields, and `was` with the values it opened with.
 - **Page test:** every id `main.js` looks up exists once.
-- **Live:** each step on the dev portal. Step 4's check publishes a new version, which is permanent, so it is done
-  only with the user's yes, on a test entry.
+- **Live:** each step on the dev portal. Step 4's check edits a test entry's details and puts them back, with the
+  user's yes.
